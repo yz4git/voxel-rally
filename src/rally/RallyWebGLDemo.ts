@@ -8,8 +8,9 @@ import { RallyGhostPlayback, RallyGhostRecorder } from "./RallyGhost";
 import { RallyGhostVisual } from "./RallyGhostVisual";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
+import { RallyRaceMode } from "./RallyRaceMode";
 import { RallyTrack } from "./RallyTrack";
-import type { RallyStats } from "./RallyTypes";
+import type { RallyMode, RallyStats } from "./RallyTypes";
 
 export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly renderer: THREE.WebGLRenderer;
@@ -27,12 +28,14 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly track: RallyTrack;
   private readonly car: RallyCar;
   private readonly race: RallyRace;
+  private readonly raceMode: RallyRaceMode;
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
   private frameId = 0;
   private statsTimer = 0;
   private paused = false;
+  private mode: RallyMode = "time-attack";
 
   constructor(
     private readonly mount: HTMLElement,
@@ -62,6 +65,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.car = new RallyCar(this.track);
     this.scene.add(this.car.group);
     this.race = new RallyRace(this.track, this.car);
+    this.raceMode = new RallyRaceMode(this.track, this.race);
+    this.raceMode.aiCars.forEach((aiCar) => this.scene.add(aiCar.group));
     this.input = new RallyInput({ onCameraMove: this.handleCameraMove });
     this.input.attach(window, this.renderer.domElement);
 
@@ -75,18 +80,26 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   startRace(): void {
     this.audio.activate();
     this.ghostRecorder.begin();
-    this.race.start();
+    if (this.mode === "race") this.raceMode.start();
+    else this.race.start();
   }
 
   resetRace(): void {
     this.audio.activate();
     this.ghostRecorder.cancel();
-    this.race.reset();
+    if (this.mode === "race") this.raceMode.reset();
+    else this.race.reset();
   }
 
   setGhostEnabled(enabled: boolean): void {
     this.ghostPlayback.enabled = enabled;
     this.race.setGhostEnabled(enabled);
+  }
+
+  setRaceMode(mode: RallyMode): void {
+    this.mode = mode;
+    this.raceMode.setMode(mode);
+    if (this.race.phase !== "racing" && this.race.phase !== "countdown") this.race.reset();
   }
 
   setSteering(value: number | null): void {
@@ -122,6 +135,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     this.input.detach();
     this.car.dispose();
+    this.raceMode.dispose();
     this.track.dispose();
     this.effects.dispose();
     this.ghostVisual.dispose();
@@ -165,7 +179,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      this.race.update(this.input.snapshot(), delta);
+      if (this.mode === "race") this.raceMode.update(this.input.snapshot(), delta);
+      else this.race.update(this.input.snapshot(), delta);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.ghostVisual.update(this.ghostPlayback.sampleAt(this.race.lapTime));
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
@@ -175,7 +190,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
         const info = this.renderer.info;
-        this.onStats(this.race.stats("webgl"));
+        this.onStats(this.mode === "race" ? this.raceMode.stats("webgl") : this.race.stats("webgl"));
         this.statsTimer = 0;
         void info;
       }
