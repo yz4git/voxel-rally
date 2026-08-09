@@ -36,6 +36,11 @@ function formatTime(seconds: number): string {
   return `${minutes}:${remainder.toFixed(2).padStart(5, "0")}`;
 }
 
+function formatGhostDelta(delta: number | null): string {
+  if (delta === null) return "—";
+  return `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
+}
+
 export default function Home() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const steerZoneRef = useRef<HTMLDivElement>(null);
@@ -169,6 +174,10 @@ export default function Home() {
           <div className="hud-card hud-progress">
             <span>PROGRESS</span>
             <strong>{Math.round(stats.progress * 100)}<small>%</small></strong>
+          </div>
+          <div className={`hud-card hud-ghost ghost-${stats.ghostState}`}>
+            <span>BEST DELTA</span>
+            <strong>{formatGhostDelta(stats.ghostDelta)}<small> SEC</small></strong>
           </div>
         </div>
 
