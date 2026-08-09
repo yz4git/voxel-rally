@@ -50,6 +50,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.car = new RallyCar(this.track);
     this.race = new RallyRace(this.track, this.car);
     this.raceMode = new RallyRaceMode(this.track, this.race);
+    this.raceMode.setMode(this.mode);
     this.input = new RallyInput({
       onCameraMove: (deltaX, deltaY) => { this.chaseCamera.drag(deltaX, deltaY); },
     });
