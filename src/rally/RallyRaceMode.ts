@@ -35,6 +35,8 @@ export class RallyRaceMode {
       { id: "player", car: playerRace.car, race: playerRace, driver: null, finishTime: null, position: 1 },
       ...ai,
     ];
+    const traffic = this.participants.map((participant) => participant.car);
+    this.participants.forEach((participant) => participant.driver?.setTraffic(traffic));
   }
 
   setMode(mode: RallyMode): void {
