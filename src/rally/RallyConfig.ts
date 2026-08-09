@@ -35,6 +35,12 @@ export const RALLY_CONFIG = {
     suspensionDamping: 24,
     takeoffGap: 0.42,
     landingTolerance: 0.18,
+    driftMinSpeed: 7.5,
+    driftGrip: 4.6,
+    grassDriftGrip: 3.6,
+    driftSlipForce: 0.24,
+    driftBrakeRatio: 0.34,
+    driftRecoveryGrip: 3.8,
   },
   race: {
     checkpointRadius: 8.2,
