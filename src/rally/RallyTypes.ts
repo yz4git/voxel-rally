@@ -2,7 +2,7 @@ export type RallyPhase = "ready" | "countdown" | "racing" | "finished";
 export type RallyMedal = "BRONZE" | "SILVER" | "GOLD";
 export type RallySurface = "road" | "gravel" | "grass";
 export type RallyGhostDeltaState = "ahead" | "behind" | "near";
-export type RallyMode = "time-attack" | "race";
+export type RallyMode = "time-attack" | "race" | "championship";
 import type { RallyVehicleId } from "./VehicleDefinition";
 
 export interface RallyInputState {
