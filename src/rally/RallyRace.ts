@@ -36,7 +36,9 @@ export class RallyRace {
     readonly track: RallyTrack,
     readonly car: RallyCar,
     private readonly persistProgress = true,
+    damageEnabled = false,
   ) {
+    this.car.setDamageEnabled(damageEnabled);
     const progress = loadTrackProgress(this.track.id);
     this.ghostPlayback = new RallyGhostPlayback(this.track.id);
     this.bestLap = progress.bestLap;
