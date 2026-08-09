@@ -10,6 +10,8 @@ import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
 import { RallyRaceMode } from "./RallyRaceMode";
 import { RallyTrack } from "./RallyTrack";
+import { createRallyTrack } from "./RallyTrackCatalog";
+import type { RallySettings } from "./RallySettings";
 import type { RallyMode, RallyStats } from "./RallyTypes";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
@@ -21,16 +23,13 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly chaseCamera = new RallyChaseCamera();
   private readonly audio = new RallyAudio();
   private readonly effects = new RallyEffects();
-  private readonly ghostPlayback = new RallyGhostPlayback("track-01");
+  private readonly ghostPlayback: RallyGhostPlayback;
   private readonly ghostVisual = new RallyGhostVisual();
-  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => {
-    this.ghostPlayback.setRun(run);
-    this.race.setGhostRun(run);
-  });
-  private readonly track: RallyTrack;
-  private readonly car: RallyCar;
-  private readonly race: RallyRace;
-  private readonly raceMode: RallyRaceMode;
+  private readonly ghostRecorder: RallyGhostRecorder;
+  private track: RallyTrack;
+  private car: RallyCar;
+  private race: RallyRace;
+  private raceMode: RallyRaceMode;
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
@@ -42,6 +41,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   constructor(
     private readonly mount: HTMLElement,
     onStats: (stats: RallyStats) => void,
+    trackId = "track-01",
   ) {
     this.onStats = onStats;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -60,7 +60,12 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     sun.position.set(-40, 80, 30);
     this.scene.add(sun);
 
-    this.track = new RallyTrack();
+    this.track = createRallyTrack(trackId);
+    this.ghostPlayback = new RallyGhostPlayback(trackId);
+    this.ghostRecorder = new RallyGhostRecorder(trackId, (run) => {
+      this.ghostPlayback.setRun(run);
+      this.race.setGhostRun(run);
+    });
     this.scene.add(this.track.group);
     this.scene.add(this.effects.group);
     this.scene.add(this.ghostVisual.group);
@@ -111,6 +116,18 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     else this.race.reset();
   }
 
+  setSettings(settings: RallySettings): void {
+    this.input.setSteeringDirection(settings.steeringDirection);
+    this.input.setSteeringSensitivity(settings.touchSteeringSensitivity);
+    this.chaseCamera.setSensitivity(settings.cameraSensitivity);
+    this.chaseCamera.setShakeEnabled(settings.cameraShake);
+    this.audio.setSoundEnabled(settings.soundEnabled);
+    this.audio.setMusicEnabled(settings.musicEnabled);
+    const pixelRatio = settings.graphicsQuality === "low" ? 0.9 : settings.graphicsQuality === "high" ? 2 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio));
+    this.resize();
+  }
+
   setSteering(value: number | null): void {
     this.input.setSteering(value);
   }
@@ -134,7 +151,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   }
 
   getStats(): RallyStats {
-    return this.race.stats("webgl");
+    return this.mode !== "time-attack" ? this.raceMode.stats("webgl") : this.race.stats("webgl");
   }
 
   dispose(): void {
