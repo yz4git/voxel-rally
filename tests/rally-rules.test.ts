@@ -22,6 +22,7 @@ import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
 import { parseRallyChampionshipSave, pointsForChampionshipPosition, recordRallyChampionshipResult, RALLY_CHAMPIONSHIP_SAVE_VERSION } from "../src/rally/RallyChampionship";
 import { damageEffects } from "../src/rally/RallyDamage";
 import { getRallySurfaceProfile, listRallySurfaces } from "../src/rally/RallySurface";
+import { DEFAULT_RALLY_SETTINGS, parseRallySettings, RALLY_SETTINGS_VERSION } from "../src/rally/RallySettings";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -600,4 +601,21 @@ test("surface profiles and weather variants change grip without adding heavy run
   assert.equal(mountain.environmentVariant, "sunset");
   assert.equal(mountain.queryAt(mountain.sampleAtDistance(mountain.length * 0.7).x, mountain.sampleAtDistance(mountain.length * 0.7).z).surface, "rock");
   mountain.dispose();
+});
+
+test("rally settings are versioned, bounded, and safe to recover", () => {
+  const parsed = parseRallySettings({
+    version: RALLY_SETTINGS_VERSION,
+    cameraSensitivity: 9,
+    touchSteeringSensitivity: 0,
+    steeringDirection: "normal",
+    graphicsQuality: "low",
+    debugTelemetry: true,
+  });
+  assert.equal(parsed.cameraSensitivity, 1.6);
+  assert.equal(parsed.touchSteeringSensitivity, 0.6);
+  assert.equal(parsed.steeringDirection, "normal");
+  assert.equal(parsed.graphicsQuality, "low");
+  assert.equal(parsed.debugTelemetry, true);
+  assert.deepEqual(parseRallySettings({ version: 999 }), DEFAULT_RALLY_SETTINGS);
 });
