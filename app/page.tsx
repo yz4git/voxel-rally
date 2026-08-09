@@ -42,6 +42,7 @@ export default function Home() {
   const demoRef = useRef<RallyDemoHandle | null>(null);
   const [stats, setStats] = useState(INITIAL_STATS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ghostEnabled, setGhostEnabled] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,6 +89,10 @@ export default function Home() {
     if (settingsOpen) demoRef.current?.pause();
     else demoRef.current?.resume();
   }, [settingsOpen]);
+
+  useEffect(() => {
+    demoRef.current?.setGhostEnabled(ghostEnabled);
+  }, [ghostEnabled]);
 
   const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const zone = steerZoneRef.current;
@@ -235,6 +240,7 @@ export default function Home() {
               <p><b>GAS</b>で加速、画面左下のエリアを左右へスライドして曲がります。<b>BRAKE</b>は減速と急旋回に使えます。</p>
               <p>コース上の黄色いゲートを3つ通過してから、緑のSTART/GOALゲートへ戻ると1周クリアです。</p>
               <p className="settings-note">キーボードでは W / ↑ がアクセル、S / ↓ がブレーキ、A・D / ←・→ がステアリング。3D画面のドラッグでカメラを回せます。</p>
+              <label className="settings-toggle"><input type="checkbox" checked={ghostEnabled} onChange={(event) => setGhostEnabled(event.target.checked)} /> SELF-BEST GHOST</label>
             </div>
             <button className="settings-done" onClick={() => setSettingsOpen(false)}>BACK TO RACE</button>
           </div>
