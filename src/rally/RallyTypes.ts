@@ -3,6 +3,7 @@ export type RallyMedal = "BRONZE" | "SILVER" | "GOLD";
 export type RallySurface = "road" | "gravel" | "grass";
 export type RallyGhostDeltaState = "ahead" | "behind" | "near";
 export type RallyMode = "time-attack" | "race";
+import type { RallyVehicleId } from "./VehicleDefinition";
 
 export interface RallyInputState {
   throttle: number;
@@ -11,6 +12,7 @@ export interface RallyInputState {
 }
 
 export interface RallyVehicleSnapshot {
+  vehicleId: RallyVehicleId;
   x: number;
   y: number;
   z: number;
@@ -62,5 +64,6 @@ export interface RallyStats {
   message: string;
   grounded: boolean;
   vehicle: RallyVehicleSnapshot;
+  vehicleId: RallyVehicleId;
   renderer: "webgl" | "canvas3d";
 }
