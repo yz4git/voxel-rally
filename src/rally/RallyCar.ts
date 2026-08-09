@@ -312,26 +312,39 @@ export class RallyCar {
     const forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading);
     const rightZ = -Math.sin(this.heading);
-    const samples = [
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-      [-1, -1],
-    ].map(([side, front]) => this.track.queryAt(
-      this.position.x + forwardX * HALF_BODY_LENGTH * front + rightX * HALF_BODY_WIDTH * side,
-      this.position.z + forwardZ * HALF_BODY_LENGTH * front + rightZ * HALF_BODY_WIDTH * side,
+    const frontLeft = this.track.queryAt(
+      this.position.x + forwardX * HALF_BODY_LENGTH + rightX * HALF_BODY_WIDTH,
+      this.position.z + forwardZ * HALF_BODY_LENGTH + rightZ * HALF_BODY_WIDTH,
       hintSegment,
-    ));
-    const frontGround = (samples[0].groundHeight + samples[1].groundHeight) / 2;
-    const rearGround = (samples[2].groundHeight + samples[3].groundHeight) / 2;
-    const averageGround = samples.reduce((sum, sample) => sum + sample.groundHeight, 0) / samples.length;
+    );
+    const frontRight = this.track.queryAt(
+      this.position.x + forwardX * HALF_BODY_LENGTH - rightX * HALF_BODY_WIDTH,
+      this.position.z + forwardZ * HALF_BODY_LENGTH - rightZ * HALF_BODY_WIDTH,
+      hintSegment,
+    );
+    const rearLeft = this.track.queryAt(
+      this.position.x - forwardX * HALF_BODY_LENGTH + rightX * HALF_BODY_WIDTH,
+      this.position.z - forwardZ * HALF_BODY_LENGTH + rightZ * HALF_BODY_WIDTH,
+      hintSegment,
+    );
+    const rearRight = this.track.queryAt(
+      this.position.x - forwardX * HALF_BODY_LENGTH - rightX * HALF_BODY_WIDTH,
+      this.position.z - forwardZ * HALF_BODY_LENGTH - rightZ * HALF_BODY_WIDTH,
+      hintSegment,
+    );
+    const frontGround = (frontLeft.groundHeight + frontRight.groundHeight) / 2;
+    const rearGround = (rearLeft.groundHeight + rearRight.groundHeight) / 2;
+    const averageGround = (frontLeft.groundHeight + frontRight.groundHeight + rearLeft.groundHeight + rearRight.groundHeight) / 4;
     const contactHeight = this.position.y - CAR_HEIGHT + RALLY_CONFIG.vehicle.landingTolerance;
-    const groundedCount = samples.filter((sample) => sample.groundHeight <= contactHeight).length;
+    const groundedCount = (frontLeft.groundHeight <= contactHeight ? 1 : 0)
+      + (frontRight.groundHeight <= contactHeight ? 1 : 0)
+      + (rearLeft.groundHeight <= contactHeight ? 1 : 0)
+      + (rearRight.groundHeight <= contactHeight ? 1 : 0);
     return {
       averageGround,
       frontGround,
       rearGround,
-      groundedRatio: groundedCount / samples.length,
+      groundedRatio: groundedCount / 4,
     };
   }
 }
