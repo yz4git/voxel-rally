@@ -52,7 +52,13 @@ export default function Home() {
         || search.get("preview3d") === "1";
       const webglAvailable = Boolean(document.createElement("canvas").getContext("webgl"));
       if (!forceCanvas && webglAvailable) {
-        demo = new RallyWebGLDemo(mount, setStats);
+        try {
+          demo = new RallyWebGLDemo(mount, setStats);
+        } catch (error) {
+          console.error("[Voxel Rally] WebGL renderer initialization failed; falling back to Canvas 3D", error);
+          mount.replaceChildren();
+          demo = new RallyCanvasPreview(mount, setStats);
+        }
       } else {
         demo = new RallyCanvasPreview(mount, setStats);
       }
@@ -60,6 +66,7 @@ export default function Home() {
       setStats(demo.getStats());
     } catch (error) {
       console.error("[Voxel Rally] renderer initialization failed", error);
+      mount.replaceChildren();
       setPreviewError("3D表示を開始できませんでした。SafariのCanvas対応を確認してください。");
     }
     return () => {
