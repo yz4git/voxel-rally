@@ -32,9 +32,10 @@ export const TRACK_02: RallyTrackDefinition = {
   checkpoints: [0.23, 0.49, 0.74],
   startDistance: 0,
   surfaceZones: [
-    { id: "mountain-gravel-up", start: 0.24, end: 0.42, surface: "gravel" },
-    { id: "mountain-rock-down", start: 0.67, end: 0.81, surface: "gravel" },
+    { id: "mountain-dirt-up", start: 0.24, end: 0.42, surface: "dirt" },
+    { id: "mountain-rock-down", start: 0.67, end: 0.81, surface: "rock" },
   ],
+  environmentVariant: "sunset",
   shortcutZones: [
     { id: "mountain-shortcut", entryX: 25, entryZ: 50, exitX: 8, exitZ: 67, obstacleId: "mountain-wall-01" },
   ],
