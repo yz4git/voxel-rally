@@ -20,6 +20,7 @@ import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
 import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
 import { parseRallyChampionshipSave, pointsForChampionshipPosition, recordRallyChampionshipResult, RALLY_CHAMPIONSHIP_SAVE_VERSION } from "../src/rally/RallyChampionship";
+import { damageEffects } from "../src/rally/RallyDamage";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -551,4 +552,37 @@ test("championship progression unlocks tracks and vehicles with safe versioned s
   const recovered = parseRallyChampionshipSave({ version: 999, points: "bad", results: null });
   assert.deepEqual(recovered.unlockedTracks, ["track-01"]);
   assert.deepEqual(recovered.unlockedVehicles, ["compact"]);
+});
+
+test("arcade damage reduces handling gradually and can be repaired", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track, RALLY_VEHICLES.compact);
+  car.applyDamage(0.6);
+  assert.ok(car.bodyDamage > 0.5);
+  assert.ok(car.snapshot().smokeLevel > 0);
+  assert.ok(damageEffects(car.bodyDamage).maxSpeedRatio < 1);
+  car.setDamageEnabled(false);
+  assert.equal(car.bodyDamage, 0);
+  car.setDamageEnabled(true);
+  car.applyDamage(1);
+  assert.equal(car.bodyDamage, 1);
+  car.repair();
+  assert.equal(car.bodyDamage, 0);
+  car.dispose();
+  track.dispose();
+});
+
+test("time attack disables damage while race participants keep arcade damage", () => {
+  const track = new RallyTrack();
+  const timeAttackCar = new RallyCar(track);
+  const timeAttack = new RallyRace(track, timeAttackCar);
+  assert.equal(timeAttackCar.damageEnabled, false);
+  const raceCar = new RallyCar(track);
+  const race = new RallyRace(track, raceCar, false, true);
+  assert.equal(raceCar.damageEnabled, true);
+  timeAttackCar.dispose();
+  raceCar.dispose();
+  track.dispose();
+  void timeAttack;
+  void race;
 });
