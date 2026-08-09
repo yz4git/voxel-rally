@@ -45,11 +45,12 @@ export const TRACK_03: RallyTrackDefinition = {
   checkpoints: [0.2, 0.47, 0.74],
   startDistance: 0,
   surfaceZones: [
-    { id: "badlands-dirt-1", start: 0.08, end: 0.3, surface: "gravel" },
+    { id: "badlands-dirt-1", start: 0.08, end: 0.3, surface: "dirt" },
     { id: "badlands-grass-1", start: 0.3, end: 0.42, surface: "grass" },
-    { id: "badlands-dirt-2", start: 0.52, end: 0.68, surface: "gravel" },
+    { id: "badlands-mud-2", start: 0.52, end: 0.68, surface: "mud" },
     { id: "badlands-grass-2", start: 0.82, end: 0.96, surface: "grass" },
   ],
+  environmentVariant: "dry",
   shortcutZones: [
     { id: "badlands-shortcut-west", entryX: -43, entryZ: 72, exitX: -28, exitZ: 99, obstacleId: "badlands-wall-01" },
     { id: "badlands-shortcut-east", entryX: 42, entryZ: 47, exitX: 24, exitZ: 81, obstacleId: "badlands-wall-02" },
