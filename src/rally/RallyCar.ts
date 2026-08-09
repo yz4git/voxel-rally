@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import type { RallyInputState, RallySurface, RallyTelemetry, RallyVehicleSnapshot } from "./RallyTypes";
 import { RallyTrack } from "./RallyTrack";
+import { collisionDamage, damageEffects, RALLY_DAMAGE_LIMIT } from "./RallyDamage";
 import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
@@ -30,6 +31,9 @@ export class RallyCar {
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
+  bodyDamage = 0;
+  smokeLevel = 0;
+  damageEnabled = true;
   grounded = true;
   airTime = 0;
   surface: RallySurface = "road";
@@ -65,6 +69,8 @@ export class RallyCar {
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
+    this.bodyDamage = 0;
+    this.smokeLevel = 0;
     this.airTime = 0;
     this.surface = "road";
     this.lastSteer = 0;
@@ -120,12 +126,13 @@ export class RallyCar {
     const aerodynamicDrag = this.forwardVelocity * Math.abs(this.forwardVelocity) * RALLY_CONFIG.vehicle.aerodynamicDrag;
     this.forwardVelocity -= (resistance + aerodynamicDrag) * delta;
     if (Math.abs(this.forwardVelocity) < 0.04 && throttle < 0.02 && brake < 0.02) this.forwardVelocity = 0;
-    this.forwardVelocity = Math.max(-REVERSE_SPEED, Math.min(this.definition.maxSpeed, this.forwardVelocity));
+    const effects = damageEffects(this.bodyDamage);
+    this.forwardVelocity = Math.max(-REVERSE_SPEED, Math.min(this.definition.maxSpeed * effects.maxSpeedRatio, this.forwardVelocity));
 
     const speedFactor = Math.min(1, Math.abs(this.forwardVelocity) / 12);
     const steeringRate = RALLY_CONFIG.vehicle.steeringRateLowSpeed
       + (RALLY_CONFIG.vehicle.steeringRateHighSpeed - RALLY_CONFIG.vehicle.steeringRateLowSpeed) * speedFactor;
-    this.heading += steeringRate * this.definition.handling * steer * Math.sign(this.forwardVelocity || 1) * delta;
+    this.heading += steeringRate * this.definition.handling * effects.steeringRatio * steer * Math.sign(this.forwardVelocity || 1) * delta;
     const counterSteering = this.lateralVelocity !== 0 && steer * this.lateralVelocity < 0;
     const targetLateralVelocity = steer
       * this.forwardVelocity
@@ -207,9 +214,11 @@ export class RallyCar {
       const canBreakShortcut = collision.destructible
         && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower;
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
+        if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
         this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
       } else {
+        if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, collision.destructible));
         this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
         this.lateralVelocity *= -0.25;
         this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
@@ -246,6 +255,8 @@ export class RallyCar {
       groundedRatio: this.groundedRatio,
       airborne: !this.grounded,
       collisionImpact: this.collisionImpact,
+      bodyDamage: this.bodyDamage,
+      smokeLevel: this.smokeLevel,
       grounded: this.grounded,
     };
   }
@@ -274,6 +285,22 @@ export class RallyCar {
     this.reset();
   }
 
+  setDamageEnabled(enabled: boolean): void {
+    this.damageEnabled = enabled;
+    if (!enabled) this.repair();
+  }
+
+  applyDamage(amount: number): void {
+    if (!this.damageEnabled || !Number.isFinite(amount) || amount <= 0) return;
+    this.bodyDamage = Math.min(RALLY_DAMAGE_LIMIT, this.bodyDamage + amount);
+    this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
+  }
+
+  repair(): void {
+    this.bodyDamage = 0;
+    this.smokeLevel = 0;
+  }
+
   dispose(): void {
     this.group.traverse((object) => {
       const mesh = object as THREE.Mesh;
@@ -296,6 +323,7 @@ export class RallyCar {
     this.grounded = true;
     this.groundedRatio = 1;
     this.collisionImpact = 0;
+    this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
     this.airTime = 0;
     this.surface = "road";
     this.lastSteer = 0;
@@ -357,6 +385,8 @@ export class RallyCar {
     this.frontWheelPivots.forEach((pivot) => { pivot.rotation.y = steer * 0.35; });
     const wheelSpin = this.forwardVelocity * delta * 2.8;
     this.wheels.forEach((wheel) => { wheel.rotation.x += wheelSpin; });
+    this.bodyMaterial?.color.setHex(this.definition.bodyColor).multiplyScalar(1 - this.bodyDamage * 0.32);
+    this.accentMaterial?.color.setHex(this.definition.accentColor).multiplyScalar(1 - this.bodyDamage * 0.2);
   }
 
   private sampleSuspension(hintSegment: number): {
