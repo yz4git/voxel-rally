@@ -45,6 +45,8 @@ export const RALLY_CONFIG = {
     driftBrakeRatio: 0.34,
     driftRecoveryGrip: 3.8,
     collisionSpeedRatio: 0.34,
+    shortcutBreakSpeed: 9,
+    shortcutBreakSpeedRatio: 0.78,
   },
   race: {
     countdownSeconds: 3.2,
