@@ -1,9 +1,10 @@
 import { RALLY_CONFIG } from "./RallyConfig";
 import { RallyCar } from "./RallyCar";
+import { RallyGhostPlayback, type RallyGhostComparison, type RallyGhostRun } from "./RallyGhost";
 import { loadTrackProgress, medalForLapTime, saveTrackProgress, type RallyMedal } from "./RallyProgress";
 import { RallyTrack } from "./RallyTrack";
 import { RallyFixedStepClock } from "./RallySimulation";
-import type { RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
+import type { RallyGhostDeltaState, RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
 
 const COUNTDOWN_SECONDS = RALLY_CONFIG.race.countdownSeconds;
 
@@ -23,6 +24,7 @@ export class RallyRace {
   bestSplits: number[] = [];
   currentRouteId: string | null = null;
   routeHistory: string[] = [];
+  private readonly ghostPlayback: RallyGhostPlayback;
   private currentSplits: number[] = [];
   private splitStartTime = 0;
   private previousX = 0;
@@ -35,6 +37,7 @@ export class RallyRace {
     readonly car: RallyCar,
   ) {
     const progress = loadTrackProgress(this.track.id);
+    this.ghostPlayback = new RallyGhostPlayback(this.track.id);
     this.bestLap = progress.bestLap;
     this.bestSplits = progress.bestSplits;
   }
@@ -98,6 +101,18 @@ export class RallyRace {
 
   telemetry(): RallyTelemetry {
     return this.car.telemetry();
+  }
+
+  setGhostEnabled(enabled: boolean): void {
+    this.ghostPlayback.enabled = enabled;
+  }
+
+  setGhostRun(run: RallyGhostRun | null): void {
+    this.ghostPlayback.setRun(run);
+  }
+
+  ghostComparison(): RallyGhostComparison {
+    return this.ghostPlayback.compareAtProgress(this.progress, this.lapTime);
   }
 
   private simulateStep(input: RallyInputState, delta: number): void {
@@ -199,6 +214,7 @@ export class RallyRace {
   }
 
   stats(renderer: "webgl" | "canvas3d"): RallyStats {
+    const ghost = this.phase === "racing" ? this.ghostComparison() : { delta: null, state: "near" as RallyGhostDeltaState };
     return {
       phase: this.phase,
       countdown: this.countdown,
@@ -213,6 +229,8 @@ export class RallyRace {
       sector: this.sector,
       medal: this.medal,
       bestDelta: this.bestDelta,
+      ghostDelta: ghost.delta,
+      ghostState: ghost.state,
       bestSplits: this.bestSplits,
       message: this.message,
       grounded: this.car.grounded,
