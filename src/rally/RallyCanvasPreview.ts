@@ -9,6 +9,8 @@ import { RallyRace } from "./RallyRace";
 import { RallyRaceMode } from "./RallyRaceMode";
 import { RallyTrack } from "./RallyTrack";
 import type { RallyMode, RallyStats } from "./RallyTypes";
+import { getRallyVehicleDefinition } from "./VehicleDefinition";
+import type { RallyVehicleId } from "./VehicleDefinition";
 
 export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly canvas: HTMLCanvasElement;
@@ -62,6 +64,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   resetRace(): void { this.audio.activate(); this.ghostRecorder.cancel(); if (this.mode === "race") this.raceMode.reset(); else this.race.reset(); }
   setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; this.race.setGhostEnabled(enabled); }
   setRaceMode(mode: RallyMode): void { this.mode = mode; this.raceMode.setMode(mode); if (this.race.phase !== "racing" && this.race.phase !== "countdown") this.race.reset(); }
+  setVehicleClass(id: RallyVehicleId): void { this.car.setDefinition(getRallyVehicleDefinition(id)); if (this.mode === "race") this.raceMode.reset(); else this.race.reset(); }
   setSteering(value: number | null): void { this.input.setSteering(value); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
