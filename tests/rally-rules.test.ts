@@ -5,6 +5,7 @@ import { RallyCar } from "../src/rally/RallyCar";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { RallyAudio } from "../src/rally/RallyAudio";
 import { medalForLapTime } from "../src/rally/RallyProgress";
+import { RallyGhostPlayback } from "../src/rally/RallyGhost";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
@@ -278,6 +279,24 @@ test("time attack medal thresholds are ordered and achievable", () => {
   assert.equal(medalForLapTime(35.9), "SILVER");
   assert.equal(medalForLapTime(44.9), "BRONZE");
   assert.equal(medalForLapTime(45.1), null);
+});
+
+test("ghost playback interpolates position and heading samples", () => {
+  const playback = new RallyGhostPlayback("test-track");
+  playback.setRun({
+    duration: 2,
+    samples: [
+      { time: 0, x: 0, y: 1, z: 0, heading: 0, speed: 5 },
+      { time: 1, x: 10, y: 2, z: 4, heading: Math.PI / 2, speed: 15 },
+      { time: 2, x: 20, y: 1, z: 8, heading: Math.PI, speed: 5 },
+    ],
+  });
+  const sample = playback.sampleAt(0.5);
+  assert.ok(sample);
+  assert.equal(sample.x, 5);
+  assert.equal(sample.z, 2);
+  assert.equal(sample.speed, 10);
+  assert.ok(Math.abs(sample.heading - Math.PI / 4) < 0.001);
 });
 
 test("reset returns the race to the start gate without losing best time", () => {
