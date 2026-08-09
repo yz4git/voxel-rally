@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
-import { TRACK_01_DEFINITION, type TrackControlPoint } from "./TrackDefinition";
+import { TRACK_01 } from "./tracks/Track01";
+import type { RallyTrackDefinition, TrackControlPoint } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
 
 export interface TrackSample {
@@ -55,15 +56,13 @@ export interface RallyTrackQuery extends TrackNearestPoint {
 }
 
 const {
-  segments: SEGMENTS,
-  width: TRACK_WIDTH,
-  centerZ: TRACK_CENTER_Z,
   terrainStep: TERRAIN_STEP,
   terrainMinX: TERRAIN_MIN_X,
   terrainMaxX: TERRAIN_MAX_X,
   terrainMinZ: TERRAIN_MIN_Z,
   terrainMaxZ: TERRAIN_MAX_Z,
 } = RALLY_CONFIG.track;
+const DEFAULT_SEGMENTS = RALLY_CONFIG.track.segments;
 
 function lerp(a: number, b: number, amount: number): number {
   return a + (b - a) * amount;
@@ -102,25 +101,32 @@ function appendQuad(
 
 export class RallyTrack {
   readonly group = new THREE.Group();
+  readonly definition: RallyTrackDefinition;
+  readonly id: string;
+  readonly name: string;
+  readonly segments: number;
   readonly length: number;
-  readonly width = TRACK_WIDTH;
-  readonly checkpoints = [0.25, 0.5, 0.75].map((fraction) => fraction);
-  readonly obstacles: RallyObstacle[] = [
-    { id: "rock-01", x: 38, z: 39, radius: 2.1, kind: "rock", destructible: false, active: true },
-    { id: "tree-01", x: -37, z: 31, radius: 1.7, kind: "tree", destructible: false, active: true },
-    { id: "barrier-01", x: -35, z: 95, radius: 1.5, kind: "barrier", destructible: false, active: true },
-    { id: "rock-02", x: 36, z: 84, radius: 2.4, kind: "rock", destructible: false, active: true },
-    { id: "tree-02", x: 6, z: 148, radius: 1.8, kind: "tree", destructible: false, active: true },
-    { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "barrier", destructible: true, active: true },
-  ];
-  readonly shortcutZones: readonly RallyShortcutZone[] = [
-    { id: "shortcut-01", entryX: 20, entryZ: 76, exitX: 32, exitZ: 94, obstacleId: "shortcut-wall-01" },
-  ];
+  readonly width: number;
+  readonly checkpoints: readonly number[];
+  readonly obstacles: RallyObstacle[];
+  readonly shortcutZones: readonly RallyShortcutZone[];
   private readonly samples: TrackSample[];
   private lastNearestSegment = 0;
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
 
-  constructor() {
+  constructor(definition: RallyTrackDefinition = TRACK_01) {
+    this.definition = definition;
+    this.id = definition.id;
+    this.name = definition.name;
+    this.segments = definition.segments ?? DEFAULT_SEGMENTS;
+    this.width = definition.roadWidth;
+    this.checkpoints = [...definition.checkpoints];
+    this.obstacles = (definition.obstacles ?? []).map((obstacle) => ({
+      ...obstacle,
+      destructible: obstacle.destructible ?? false,
+      active: true,
+    }));
+    this.shortcutZones = [...(definition.shortcutZones ?? [])];
     this.samples = this.createSamples();
     this.length = this.samples[this.samples.length - 1].distance;
     this.buildVisuals();
@@ -128,8 +134,8 @@ export class RallyTrack {
 
   sampleAtDistance(distance: number): TrackSample {
     const wrapped = wrapDistance(distance, this.length);
-    const index = Math.floor((wrapped / this.length) * SEGMENTS);
-    const nextIndex = (index + 1) % SEGMENTS;
+    const index = Math.floor((wrapped / this.length) * this.segments);
+    const nextIndex = (index + 1) % this.segments;
     const current = this.samples[index];
     const next = this.samples[nextIndex];
     const segmentStart = current.distance;
@@ -169,9 +175,10 @@ export class RallyTrack {
     const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (nearest.roadWidth * 0.72));
     const groundHeight = lerp(this.baseGroundHeight(x, z), nearest.y, roadBlend * roadBlend);
     const onRoad = Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 0.62;
-    const surface = onRoad
+    const defaultSurface: RallySurface = onRoad
       ? "road"
       : Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 1.35 ? "gravel" : "grass";
+    const surface = this.surfaceAtProgress(nearest.distance / this.length, defaultSurface);
     return {
       ...nearest,
       groundHeight,
@@ -179,6 +186,17 @@ export class RallyTrack {
       surface,
       progress: this.length > 0 ? nearest.distance / this.length : 0,
     };
+  }
+
+  private surfaceAtProgress(progress: number, fallback: RallySurface): RallySurface {
+    for (const zone of this.definition.surfaceZones ?? []) {
+      const wraps = zone.start > zone.end;
+      const inside = wraps
+        ? progress >= zone.start || progress < zone.end
+        : progress >= zone.start && progress < zone.end;
+      if (inside) return zone.surface;
+    }
+    return fallback;
   }
 
   groundHeight(x: number, z: number): number {
@@ -230,16 +248,16 @@ export class RallyTrack {
     let bestLateral = 0;
     let bestSegmentIndex = 0;
     const candidateIndices = hintSegment === undefined
-      ? Array.from({ length: SEGMENTS }, (_, index) => index)
+      ? Array.from({ length: this.segments }, (_, index) => index)
       : Array.from({ length: (radius ?? 0) * 2 + 1 }, (_, offset) => {
         const raw = hintSegment + offset - (radius ?? 0);
-        return (raw % SEGMENTS + SEGMENTS) % SEGMENTS;
+        return (raw % this.segments + this.segments) % this.segments;
       });
     for (const index of candidateIndices) {
       const current = this.samples[index];
-      const next = this.samples[(index + 1) % SEGMENTS];
+      const next = this.samples[(index + 1) % this.segments];
       const nextDistance = next.distance || this.length;
-      const segmentLength = (index === SEGMENTS - 1 ? this.length : nextDistance) - current.distance;
+      const segmentLength = (index === this.segments - 1 ? this.length : nextDistance) - current.distance;
       const dx = next.x - current.x;
       const dz = next.z - current.z;
       const lengthSquared = dx * dx + dz * dz;
@@ -298,18 +316,18 @@ export class RallyTrack {
   private createSamples(): TrackSample[] {
     const samples: TrackSample[] = [];
     const raw: Array<{ x: number; y: number; z: number; roadWidth: number }> = [];
-    const pointCount = TRACK_01_DEFINITION.length;
+    const pointCount = this.definition.controlPoints.length;
     const catmull = (a: number, b: number, c: number, d: number, amount: number): number => {
       const amountSquared = amount * amount;
       const amountCubed = amountSquared * amount;
       return 0.5 * ((2 * b) + (-a + c) * amount + (2 * a - 5 * b + 4 * c - d) * amountSquared
         + (-a + 3 * b - 3 * c + d) * amountCubed);
     };
-    for (let index = 0; index < SEGMENTS; index += 1) {
-      const routePosition = (index / SEGMENTS) * pointCount;
+    for (let index = 0; index < this.segments; index += 1) {
+      const routePosition = (index / this.segments) * pointCount;
       const pointIndex = Math.floor(routePosition);
       const amount = routePosition - pointIndex;
-      const point = (offset: number): TrackControlPoint => TRACK_01_DEFINITION[
+      const point = (offset: number): TrackControlPoint => this.definition.controlPoints[
         (pointIndex + offset + pointCount) % pointCount
       ];
       const previous = point(-1);
@@ -320,14 +338,14 @@ export class RallyTrack {
         x: catmull(previous.x, current.x, next.x, following.x, amount),
         y: catmull(previous.y, current.y, next.y, following.y, amount),
         z: catmull(previous.z, current.z, next.z, following.z, amount),
-        roadWidth: lerp(current.width, next.width, amount),
+      roadWidth: lerp(current.width ?? this.definition.roadWidth, next.width ?? this.definition.roadWidth, amount),
       });
     }
     let distance = 0;
-    for (let index = 0; index < SEGMENTS; index += 1) {
+    for (let index = 0; index < this.segments; index += 1) {
       const current = raw[index];
-      const next = raw[(index + 1) % SEGMENTS];
-      const previous = raw[(index + SEGMENTS - 1) % SEGMENTS];
+      const next = raw[(index + 1) % this.segments];
+      const previous = raw[(index + this.segments - 1) % this.segments];
       const tangentX = next.x - previous.x;
       const tangentZ = next.z - previous.z;
       const tangentLength = Math.hypot(tangentX, tangentZ) || 1;
@@ -403,8 +421,8 @@ export class RallyTrack {
     const rightIndices: number[] = [];
     const centerLeftIndices: number[] = [];
     const centerRightIndices: number[] = [];
-    for (let index = 0; index <= SEGMENTS; index += 1) {
-      const sample = this.sampleAtDistance((this.length * index) / SEGMENTS);
+    for (let index = 0; index <= this.segments; index += 1) {
+      const sample = this.sampleAtDistance((this.length * index) / this.segments);
       const sideX = -sample.tangentZ;
       const sideZ = sample.tangentX;
       const halfWidth = sample.roadWidth / 2;
@@ -436,15 +454,18 @@ export class RallyTrack {
   private buildVoxelScenery(): THREE.InstancedMesh {
     const geometry = new THREE.BoxGeometry(3.6, 3.6, 3.6);
     const material = new THREE.MeshLambertMaterial({ color: 0x6c8f58, flatShading: true });
-    const count = 72;
+    const scenery = this.definition.scenery ?? { count: 72, radiusX: 38, radiusZ: 82 };
+    const count = scenery.count;
+    const centerZ = this.definition.controlPoints.reduce((sum, point) => sum + point.z, 0)
+      / Math.max(1, this.definition.controlPoints.length);
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     const transform = new THREE.Object3D();
     let placed = 0;
     for (let index = 0; index < count; index += 1) {
       const theta = (Math.PI * 2 * index) / count;
-      const radiusX = 38 + (index % 4) * 4;
+      const radiusX = scenery.radiusX + (index % 4) * 4;
       const x = Math.sin(theta * 1.7) * radiusX;
-      const z = TRACK_CENTER_Z + Math.cos(theta * 1.3) * 82;
+      const z = centerZ + Math.cos(theta * 1.3) * scenery.radiusZ;
       const y = this.groundHeight(x, z) + 1.25 + (index % 3) * 1.8;
       transform.position.set(x, y, z);
       transform.scale.set(1, 0.7 + (index % 3) * 0.4, 1);
@@ -503,7 +524,7 @@ export class RallyTrack {
 }
 
 export const RALLY_TRACK_CONSTANTS = {
-  segments: SEGMENTS,
-  width: TRACK_WIDTH,
-  centerZ: TRACK_CENTER_Z,
+  segments: DEFAULT_SEGMENTS,
+  width: RALLY_CONFIG.track.width,
+  centerZ: RALLY_CONFIG.track.centerZ,
 };
