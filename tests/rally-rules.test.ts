@@ -6,6 +6,7 @@ import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { RallyAudio } from "../src/rally/RallyAudio";
 import { medalForLapTime } from "../src/rally/RallyProgress";
 import { RallyGhostPlayback } from "../src/rally/RallyGhost";
+import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
@@ -315,6 +316,24 @@ test("ghost playback interpolates position and heading samples", () => {
   assert.equal(sample.z, 2);
   assert.equal(sample.speed, 10);
   assert.ok(Math.abs(sample.heading - Math.PI / 4) < 0.001);
+});
+
+test("renderer selection falls back after WebGL initialization failure", () => {
+  let webglAttempts = 0;
+  let canvasAttempts = 0;
+  let loggedError: unknown = null;
+  const selected = createRallyRenderer(
+    false,
+    true,
+    () => { webglAttempts += 1; throw new Error("renderer unavailable"); },
+    () => { canvasAttempts += 1; return "canvas"; },
+    (error) => { loggedError = error; },
+  );
+  assert.equal(selected, "canvas");
+  assert.equal(webglAttempts, 1);
+  assert.equal(canvasAttempts, 1);
+  assert.ok(loggedError instanceof Error);
+  assert.equal(createRallyRenderer(true, true, () => "webgl", () => "canvas", () => undefined), "canvas");
 });
 
 test("reset returns the race to the start gate without losing best time", () => {
