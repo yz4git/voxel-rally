@@ -14,6 +14,14 @@ export interface TrackSample {
 export interface TrackNearestPoint extends TrackSample {
   lateralDistance: number;
   distanceSquared: number;
+  segmentIndex: number;
+}
+
+export interface RallyTrackQuery extends TrackNearestPoint {
+  groundHeight: number;
+  onRoad: boolean;
+  surface: "road" | "offroad";
+  progress: number;
 }
 
 const {
@@ -70,6 +78,7 @@ export class RallyTrack {
   readonly width = TRACK_WIDTH;
   readonly checkpoints = [0.25, 0.5, 0.75].map((fraction) => fraction);
   private readonly samples: TrackSample[];
+  private lastNearestSegment = 0;
 
   constructor() {
     this.samples = this.createSamples();
@@ -104,11 +113,50 @@ export class RallyTrack {
     return this.sampleAtDistance(this.length * fraction);
   }
 
-  nearest(x: number, z: number): TrackNearestPoint {
+  nearest(x: number, z: number, hintSegment?: number): TrackNearestPoint {
+    return this.queryAt(x, z, hintSegment);
+  }
+
+  queryAt(x: number, z: number, hintSegment = this.lastNearestSegment): RallyTrackQuery {
+    const local = this.searchNearest(x, z, hintSegment, 6);
+    // A teleport, reset, or off-road shortcut can move the car farther than
+    // the local window. Only then pay for a complete fallback search.
+    const nearest = local.distanceSquared > 16 * 16
+      ? this.searchNearest(x, z, undefined)
+      : local;
+    this.lastNearestSegment = nearest.segmentIndex;
+    const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (TRACK_WIDTH * 0.72));
+    const groundHeight = lerp(this.baseGroundHeight(x, z), nearest.y, roadBlend * roadBlend);
+    const onRoad = Math.abs(nearest.lateralDistance) <= TRACK_WIDTH * 0.62;
+    return {
+      ...nearest,
+      groundHeight,
+      onRoad,
+      surface: onRoad ? "road" : "offroad",
+      progress: this.length > 0 ? nearest.distance / this.length : 0,
+    };
+  }
+
+  groundHeight(x: number, z: number): number {
+    return this.queryAt(x, z).groundHeight;
+  }
+
+  isOnRoad(x: number, z: number): boolean {
+    return this.queryAt(x, z).onRoad;
+  }
+
+  private searchNearest(x: number, z: number, hintSegment?: number, radius?: number): TrackNearestPoint {
     let best = this.samples[0];
     let bestDistanceSquared = Number.POSITIVE_INFINITY;
     let bestLateral = 0;
-    for (let index = 0; index < SEGMENTS; index += 1) {
+    let bestSegmentIndex = 0;
+    const candidateIndices = hintSegment === undefined
+      ? Array.from({ length: SEGMENTS }, (_, index) => index)
+      : Array.from({ length: (radius ?? 0) * 2 + 1 }, (_, offset) => {
+        const raw = hintSegment + offset - (radius ?? 0);
+        return (raw % SEGMENTS + SEGMENTS) % SEGMENTS;
+      });
+    for (const index of candidateIndices) {
       const current = this.samples[index];
       const next = this.samples[(index + 1) % SEGMENTS];
       const nextDistance = next.distance || this.length;
@@ -136,29 +184,25 @@ export class RallyTrack {
           tangentZ,
           heading: Math.atan2(tangentX, tangentZ),
           distance: wrapDistance(current.distance + segmentLength * amount, this.length),
+          segmentIndex: index,
         };
         bestLateral = (x - sampleX) * tangentZ - (z - sampleZ) * tangentX;
+        bestSegmentIndex = index;
       }
     }
     return {
       ...best,
       lateralDistance: bestLateral,
       distanceSquared: bestDistanceSquared,
+      segmentIndex: bestSegmentIndex,
     };
   }
 
-  groundHeight(x: number, z: number): number {
-    const base = 0.2
+  private baseGroundHeight(x: number, z: number): number {
+    return 0.2
       + Math.sin(x * 0.13) * 0.38
       + Math.cos(z * 0.075 + x * 0.04) * 0.28
       + Math.sin((x + z) * 0.045) * 0.22;
-    const nearest = this.nearest(x, z);
-    const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (TRACK_WIDTH * 0.72));
-    return lerp(base, nearest.y, roadBlend * roadBlend);
-  }
-
-  isOnRoad(x: number, z: number): boolean {
-    return Math.abs(this.nearest(x, z).lateralDistance) <= TRACK_WIDTH * 0.62;
   }
 
   dispose(): void {
