@@ -20,7 +20,10 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly effects = new RallyEffects();
   private readonly ghostPlayback = new RallyGhostPlayback("track-01");
   private readonly ghostVisual = new RallyGhostVisual();
-  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => this.ghostPlayback.setRun(run));
+  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => {
+    this.ghostPlayback.setRun(run);
+    this.race.setGhostRun(run);
+  });
   private readonly track: RallyTrack;
   private readonly car: RallyCar;
   private readonly race: RallyRace;
@@ -83,6 +86,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
 
   setGhostEnabled(enabled: boolean): void {
     this.ghostPlayback.enabled = enabled;
+    this.race.setGhostEnabled(enabled);
   }
 
   setSteering(value: number | null): void {
@@ -162,7 +166,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
       this.race.update(this.input.snapshot(), delta);
-      this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap);
+      this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.ghostVisual.update(this.ghostPlayback.sampleAt(this.race.lapTime));
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
       this.audio.update(this.car, this.race.phase, delta);
