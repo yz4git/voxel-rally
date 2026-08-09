@@ -1,0 +1,79 @@
+import * as THREE from "three";
+import { RallyCar } from "./RallyCar";
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+function approach(current: number, target: number, amount: number): number {
+  if (current < target) return Math.min(target, current + amount);
+  return Math.max(target, current - amount);
+}
+
+export class RallyChaseCamera {
+  readonly position = new THREE.Vector3();
+  readonly target = new THREE.Vector3();
+  fov = 58;
+
+  private orbit = 0;
+  private pitch = 0.28;
+  private returnDelay = 0;
+  private elapsed = 0;
+  private initialized = false;
+  private readonly forward = new THREE.Vector3();
+  private readonly desiredPosition = new THREE.Vector3();
+  private readonly desiredTarget = new THREE.Vector3();
+
+  drag(deltaX: number, deltaY: number): void {
+    this.orbit = clamp(this.orbit - deltaX * 0.006, -0.72, 0.72);
+    this.pitch = clamp(this.pitch - deltaY * 0.004, -0.05, 0.72);
+    this.returnDelay = 0.8;
+  }
+
+  update(car: RallyCar, deltaSeconds: number): void {
+    const delta = Math.min(0.05, Math.max(0, deltaSeconds));
+    this.elapsed += delta;
+    this.returnDelay = Math.max(0, this.returnDelay - delta);
+    if (this.returnDelay === 0) {
+      this.orbit = approach(this.orbit, 0, delta * 0.55);
+      this.pitch = approach(this.pitch, 0.28, delta * 0.28);
+    }
+
+    const speedFactor = Math.min(1, Math.abs(car.speed) / 28);
+    const sinHeading = Math.sin(car.heading);
+    const cosHeading = Math.cos(car.heading);
+    const cosOrbit = Math.cos(this.orbit);
+    const sinOrbit = Math.sin(this.orbit);
+    this.forward.set(
+      sinHeading * cosOrbit + cosHeading * sinOrbit,
+      0,
+      cosHeading * cosOrbit - sinHeading * sinOrbit,
+    );
+    const distance = 9.6 + speedFactor * 4.2 + (car.drifting ? 0.8 : 0);
+    const height = 4.2 + speedFactor * 1.6;
+    this.desiredPosition.set(
+      car.position.x - this.forward.x * distance,
+      car.position.y + height + Math.sin(this.pitch) * 2,
+      car.position.z - this.forward.z * distance,
+    );
+    const lookAhead = 3.1 + speedFactor * 2.8;
+    this.desiredTarget.set(
+      car.position.x + sinHeading * lookAhead + car.velocity.x * (car.drifting ? 0.11 : 0.035),
+      car.position.y + 1.1 + Math.sin(this.pitch) * 1.8,
+      car.position.z + cosHeading * lookAhead + car.velocity.z * (car.drifting ? 0.11 : 0.035),
+    );
+    const shake = Math.min(1, car.landingImpact + car.collisionImpact);
+    this.desiredPosition.x += Math.sin(this.elapsed * 67) * shake * 0.12;
+    this.desiredPosition.y += Math.cos(this.elapsed * 53) * shake * 0.07;
+    const blend = 1 - Math.exp(-8 * delta);
+    if (!this.initialized) {
+      this.position.copy(this.desiredPosition);
+      this.target.copy(this.desiredTarget);
+      this.initialized = true;
+    } else {
+      this.position.lerp(this.desiredPosition, blend);
+      this.target.lerp(this.desiredTarget, blend);
+    }
+    this.fov = 58 + speedFactor * 13;
+  }
+}
