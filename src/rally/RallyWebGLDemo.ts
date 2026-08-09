@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
+import { RallyChaseCamera } from "./RallyChaseCamera";
 import type { RallyDemoHandle } from "./RallyDemo";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
@@ -10,6 +11,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 260);
+  private readonly chaseCamera = new RallyChaseCamera();
   private readonly track: RallyTrack;
   private readonly car: RallyCar;
   private readonly race: RallyRace;
@@ -19,10 +21,6 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private frameId = 0;
   private statsTimer = 0;
   private paused = false;
-  private cameraOrbit = 0;
-  private cameraPitch = 0.28;
-  private cameraPosition = new THREE.Vector3();
-  private cameraTarget = new THREE.Vector3();
 
   constructor(
     private readonly mount: HTMLElement,
@@ -110,8 +108,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
 
   private readonly handleCameraMove = (deltaX: number, deltaY: number): void => {
     if (this.paused) return;
-    this.cameraOrbit -= deltaX * 0.006;
-    this.cameraPitch = Math.max(-0.05, Math.min(0.72, this.cameraPitch - deltaY * 0.004));
+    this.chaseCamera.drag(deltaX, deltaY);
   };
 
   private readonly resize = (): void => {
@@ -157,21 +154,10 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   };
 
   private updateCamera(delta: number): void {
-    const forward = new THREE.Vector3(Math.sin(this.car.heading), 0, Math.cos(this.car.heading));
-    forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.cameraOrbit);
-    const distance = 10.5;
-    const height = 4.7 + Math.max(0, this.car.speed) * 0.045;
-    const desiredX = this.car.position.x - forward.x * distance;
-    const desiredZ = this.car.position.z - forward.z * distance;
-    const desiredY = this.car.position.y + height + Math.sin(this.cameraPitch) * 2;
-    this.cameraPosition.set(desiredX, desiredY, desiredZ);
-    const blend = 1 - Math.exp(-8 * delta);
-    this.camera.position.lerp(this.cameraPosition, blend);
-    this.cameraTarget.set(
-      this.car.position.x + Math.sin(this.car.heading) * 3,
-      this.car.position.y + 1.1 + Math.sin(this.cameraPitch) * 2,
-      this.car.position.z + Math.cos(this.car.heading) * 3,
-    );
-    this.camera.lookAt(this.cameraTarget);
+    this.chaseCamera.update(this.car, delta);
+    this.camera.position.copy(this.chaseCamera.position);
+    this.camera.fov = this.chaseCamera.fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.chaseCamera.target);
   }
 }
