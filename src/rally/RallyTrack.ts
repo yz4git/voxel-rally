@@ -55,7 +55,10 @@ function appendQuad(
   c: number,
   d: number,
 ): void {
-  indices.push(a, b, d, b, c, d);
+  // Terrain and road vertices are laid out in increasing z order. Winding
+  // this way keeps their front faces pointing upward (+Y), so WebGL's
+  // default back-face culling does not hide the driving surface.
+  indices.push(a, d, b, b, d, c);
 }
 
 export class RallyTrack {
