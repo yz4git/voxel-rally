@@ -27,7 +27,7 @@ export class RallyRaceMode {
     const profiles = [RALLY_AI_PROFILES.easy, RALLY_AI_PROFILES.normal, RALLY_AI_PROFILES.hard];
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
       const car = new RallyCar(track, profiles[index].id === "easy" ? RALLY_VEHICLES.compact : profiles[index].id === "normal" ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
-      const race = new RallyRace(track, car, false);
+      const race = new RallyRace(track, car, false, true);
       const driver = new RallyAIDriver(car, track, profiles[index]);
       return { id, car, race, driver, finishTime: null, position: index + 2 };
     });
@@ -42,6 +42,7 @@ export class RallyRaceMode {
 
   setMode(mode: RallyMode): void {
     this.mode = mode;
+    this.playerRace.car.setDamageEnabled(mode !== "time-attack");
   }
 
   start(): void {
