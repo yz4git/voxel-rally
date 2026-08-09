@@ -307,11 +307,14 @@ test("time attack medal thresholds are ordered and achievable", () => {
 test("ghost playback interpolates position and heading samples", () => {
   const playback = new RallyGhostPlayback("test-track");
   playback.setRun({
+    version: 2,
+    trackId: "test-track",
+    physicsVersion: "arcade-vehicle-v2",
     duration: 2,
     samples: [
       { time: 0, x: 0, y: 1, z: 0, heading: 0, speed: 5 },
-      { time: 1, x: 10, y: 2, z: 4, heading: Math.PI / 2, speed: 15 },
-      { time: 2, x: 20, y: 1, z: 8, heading: Math.PI, speed: 5 },
+      { time: 1, x: 10, y: 2, z: 4, heading: Math.PI / 2, speed: 15, progress: 0.5 },
+      { time: 2, x: 20, y: 1, z: 8, heading: Math.PI, speed: 5, progress: 1 },
     ],
   });
   const sample = playback.sampleAt(0.5);
@@ -320,6 +323,12 @@ test("ghost playback interpolates position and heading samples", () => {
   assert.equal(sample.z, 2);
   assert.equal(sample.speed, 10);
   assert.ok(Math.abs(sample.heading - Math.PI / 4) < 0.001);
+  const ahead = playback.compareAtProgress(0.5, 0.6);
+  assert.ok(ahead.delta !== null && ahead.delta < 0);
+  assert.equal(ahead.state, "ahead");
+  const behind = playback.compareAtProgress(0.5, 1.4);
+  assert.ok(behind.delta !== null && behind.delta > 0);
+  assert.equal(behind.state, "behind");
 });
 
 test("renderer selection falls back after WebGL initialization failure", () => {
