@@ -221,6 +221,8 @@ export class RallyRace {
   stats(renderer: "webgl" | "canvas3d"): RallyStats {
     const ghost = this.phase === "racing" ? this.ghostComparison() : { delta: null, state: "near" as RallyGhostDeltaState };
     return {
+      trackId: this.track.id,
+      trackName: this.track.name,
       phase: this.phase,
       countdown: this.countdown,
       lapTime: this.lapTime,
@@ -237,6 +239,7 @@ export class RallyRace {
       ghostDelta: ghost.delta,
       ghostState: ghost.state,
       environmentVariant: this.track.environmentVariant,
+      telemetry: this.telemetry(),
       mode: "time-attack",
       position: 1,
       racers: 1,
