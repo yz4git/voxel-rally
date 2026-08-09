@@ -30,6 +30,8 @@ export default function Home() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const steerZoneRef = useRef<HTMLDivElement>(null);
   const steerPointerRef = useRef<number | null>(null);
+  const gasPointersRef = useRef(new Set<number>());
+  const brakePointersRef = useRef(new Set<number>());
   const demoRef = useRef<RallyDemoHandle | null>(null);
   const [stats, setStats] = useState(INITIAL_STATS);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -92,13 +94,40 @@ export default function Home() {
     if (steerPointerRef.current !== event.pointerId) return;
     steerPointerRef.current = null;
     demoRef.current?.setSteering(null);
+    if (steerZoneRef.current?.hasPointerCapture(event.pointerId)) {
+      steerZoneRef.current.releasePointerCapture(event.pointerId);
+    }
   };
 
   const startSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
+    if (steerPointerRef.current !== null) return;
     steerPointerRef.current = event.pointerId;
     steerZoneRef.current?.setPointerCapture(event.pointerId);
     updateSteer(event);
+  };
+
+  const pressPedal = (kind: "gas" | "brake", event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const pointers = kind === "gas" ? gasPointersRef.current : brakePointersRef.current;
+    if (pointers.size === 0) {
+      if (kind === "gas") demoRef.current?.setThrottle(true);
+      else demoRef.current?.setBrake(true);
+    }
+    pointers.add(event.pointerId);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const releasePedal = (kind: "gas" | "brake", event: ReactPointerEvent<HTMLButtonElement>) => {
+    const pointers = kind === "gas" ? gasPointersRef.current : brakePointersRef.current;
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) {
+      if (kind === "gas") demoRef.current?.setThrottle(false);
+      else demoRef.current?.setBrake(false);
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   };
 
   const startRace = () => demoRef.current?.startRace();
@@ -139,7 +168,6 @@ export default function Home() {
           onPointerMove={updateSteer}
           onPointerUp={releaseSteer}
           onPointerCancel={releaseSteer}
-          onPointerLeave={releaseSteer}
           aria-label="Steering control"
           role="slider"
           aria-valuemin={-1}
@@ -156,19 +184,17 @@ export default function Home() {
         <div className="pedal-controls">
           <button
             className="pedal-button brake-button"
-            onPointerDown={(event) => { event.preventDefault(); demoRef.current?.setBrake(true); }}
-            onPointerUp={() => demoRef.current?.setBrake(false)}
-            onPointerCancel={() => demoRef.current?.setBrake(false)}
-            onPointerLeave={() => demoRef.current?.setBrake(false)}
+            onPointerDown={(event) => pressPedal("brake", event)}
+            onPointerUp={(event) => releasePedal("brake", event)}
+            onPointerCancel={(event) => releasePedal("brake", event)}
           >
             BRAKE
           </button>
           <button
             className="pedal-button gas-button"
-            onPointerDown={(event) => { event.preventDefault(); demoRef.current?.setThrottle(true); }}
-            onPointerUp={() => demoRef.current?.setThrottle(false)}
-            onPointerCancel={() => demoRef.current?.setThrottle(false)}
-            onPointerLeave={() => demoRef.current?.setThrottle(false)}
+            onPointerDown={(event) => pressPedal("gas", event)}
+            onPointerUp={(event) => releasePedal("gas", event)}
+            onPointerCancel={(event) => releasePedal("gas", event)}
           >
             GAS
           </button>
