@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
-import type { RallyInputState, RallyVehicleSnapshot } from "./RallyTypes";
+import type { RallyInputState, RallySurface, RallyTelemetry, RallyVehicleSnapshot } from "./RallyTypes";
 import { RallyTrack } from "./RallyTrack";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
@@ -29,12 +29,17 @@ export class RallyCar {
   landingImpact = 0;
   collisionImpact = 0;
   grounded = true;
+  airTime = 0;
+  surface: RallySurface = "road";
 
   private readonly wheels: THREE.Mesh[] = [];
   private readonly frontWheelPivots: THREE.Group[] = [];
   private visualPitch = 0;
   private visualRoll = 0;
   private nearestSegmentHint = 0;
+  private lastSteer = 0;
+  private lastThrottle = 0;
+  private lastBrake = 0;
 
   constructor(private readonly track: RallyTrack) {
     this.buildVisual();
@@ -54,6 +59,11 @@ export class RallyCar {
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
+    this.airTime = 0;
+    this.surface = "road";
+    this.lastSteer = 0;
+    this.lastThrottle = 0;
+    this.lastBrake = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -65,6 +75,9 @@ export class RallyCar {
     const throttle = active ? Math.max(0, Math.min(1, input.throttle)) : 0;
     const brake = active ? Math.max(0, Math.min(1, input.brake)) : 0;
     const steer = active ? Math.max(-1, Math.min(1, input.steer)) : 0;
+    this.lastThrottle = throttle;
+    this.lastBrake = brake;
+    this.lastSteer = steer;
 
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
@@ -133,6 +146,7 @@ export class RallyCar {
 
     const query = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = query.segmentIndex;
+    this.surface = query.surface;
     const suspension = this.sampleSuspension(query.segmentIndex);
     const targetGroundY = suspension.averageGround + CAR_HEIGHT;
     const heightError = targetGroundY - this.position.y;
@@ -142,6 +156,7 @@ export class RallyCar {
       this.verticalVelocity = Math.min(this.verticalVelocity, 0);
     }
     if (!this.grounded) {
+      this.airTime += delta;
       this.verticalVelocity -= RALLY_CONFIG.vehicle.gravity * delta;
       this.position.y += this.verticalVelocity * delta;
       if (this.position.y <= targetGroundY + RALLY_CONFIG.vehicle.landingTolerance && this.verticalVelocity <= 0) {
@@ -151,6 +166,7 @@ export class RallyCar {
         this.grounded = true;
       }
     } else {
+      this.airTime = 0;
       this.verticalVelocity = approach(
         this.verticalVelocity,
         heightError * RALLY_CONFIG.vehicle.suspensionSpring,
@@ -225,6 +241,22 @@ export class RallyCar {
     };
   }
 
+  telemetry(): RallyTelemetry {
+    return {
+      speed: this.speed,
+      forwardSpeed: this.forwardVelocity,
+      lateralSpeed: this.lateralVelocity,
+      slipAngle: this.slipAngle,
+      steer: this.lastSteer,
+      throttle: this.lastThrottle,
+      brake: this.lastBrake,
+      grounded: this.grounded,
+      surface: this.surface,
+      drifting: this.drifting,
+      airTime: this.airTime,
+    };
+  }
+
   dispose(): void {
     this.group.traverse((object) => {
       const mesh = object as THREE.Mesh;
@@ -247,6 +279,11 @@ export class RallyCar {
     this.grounded = true;
     this.groundedRatio = 1;
     this.collisionImpact = 0;
+    this.airTime = 0;
+    this.surface = "road";
+    this.lastSteer = 0;
+    this.lastThrottle = 0;
+    this.lastBrake = 0;
     this.syncVisual(0, 0);
   }
 
