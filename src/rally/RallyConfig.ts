@@ -51,6 +51,7 @@ export const RALLY_CONFIG = {
     minimumLapSeconds: 5,
     wrongWaySpeed: 2.2,
     gateLateralTolerance: 0.82,
+    medalThresholds: { bronze: 45, silver: 36, gold: 30 },
   },
 } as const;
 
