@@ -1,5 +1,5 @@
 import { RallyCar } from "./RallyCar";
-import type { RallyPhase } from "./RallyTypes";
+import type { RallyGhostDeltaState, RallyPhase } from "./RallyTypes";
 
 export interface RallyGhostSample {
   time: number;
@@ -8,14 +8,26 @@ export interface RallyGhostSample {
   z: number;
   heading: number;
   speed: number;
+  progress?: number;
 }
 
 export interface RallyGhostRun {
+  version: number;
+  trackId: string;
+  physicsVersion: string;
   duration: number;
   samples: RallyGhostSample[];
 }
 
-const GHOST_STORAGE_KEY = "voxel-rally.ghost.v1";
+export interface RallyGhostComparison {
+  delta: number | null;
+  state: RallyGhostDeltaState;
+}
+
+export const RALLY_GHOST_DATA_VERSION = 2;
+export const RALLY_GHOST_PHYSICS_VERSION = "arcade-vehicle-v2";
+const GHOST_STORAGE_KEY = "voxel-rally.ghost.v2";
+const LEGACY_GHOST_STORAGE_KEY = "voxel-rally.ghost.v1";
 const SAMPLE_INTERVAL = 1 / 15;
 const MAX_SAMPLES = 900;
 
@@ -29,16 +41,32 @@ function storage(): Storage | null {
 }
 
 export function loadGhostRun(trackId: string): RallyGhostRun | null {
-  const saved = storage()?.getItem(GHOST_STORAGE_KEY);
+  const target = storage();
+  const saved = target?.getItem(GHOST_STORAGE_KEY) ?? target?.getItem(LEGACY_GHOST_STORAGE_KEY);
   if (!saved) return null;
   try {
     const parsed = JSON.parse(saved) as { tracks?: Record<string, RallyGhostRun> };
-    const run = parsed.tracks?.[trackId];
+    const run = parsed.tracks?.[trackId] as Partial<RallyGhostRun> | undefined;
     if (!run || !Array.isArray(run.samples) || run.samples.length < 2) return null;
-    const samples = run.samples.filter((sample) => Number.isFinite(sample.time)
+    if (typeof run.physicsVersion === "string" && run.physicsVersion !== RALLY_GHOST_PHYSICS_VERSION) return null;
+    const validSamples = run.samples.filter((sample) => Number.isFinite(sample.time)
       && Number.isFinite(sample.x) && Number.isFinite(sample.y) && Number.isFinite(sample.z)
       && Number.isFinite(sample.heading) && Number.isFinite(sample.speed)).slice(0, MAX_SAMPLES);
-    return samples.length >= 2 ? { duration: Math.max(0, Number(run.duration) || samples[samples.length - 1].time), samples } : null;
+    if (validSamples.length < 2) return null;
+    const duration = Math.max(0, Number(run.duration) || validSamples[validSamples.length - 1].time);
+    const samples = validSamples.map((sample, index) => ({
+      ...sample,
+      progress: Number.isFinite(sample.progress)
+        ? Math.max(0, Math.min(1, sample.progress as number))
+        : index / Math.max(1, validSamples.length - 1),
+    }));
+    return {
+      version: RALLY_GHOST_DATA_VERSION,
+      trackId,
+      physicsVersion: RALLY_GHOST_PHYSICS_VERSION,
+      duration,
+      samples,
+    };
   } catch {
     return null;
   }
@@ -51,7 +79,13 @@ export function saveGhostRun(trackId: string, run: RallyGhostRun): void {
     const saved = target.getItem(GHOST_STORAGE_KEY);
     const parsed = saved ? JSON.parse(saved) as { tracks?: Record<string, RallyGhostRun> } : {};
     const tracks = parsed.tracks ?? {};
-    tracks[trackId] = { duration: run.duration, samples: run.samples.slice(0, MAX_SAMPLES) };
+    tracks[trackId] = {
+      version: RALLY_GHOST_DATA_VERSION,
+      trackId,
+      physicsVersion: RALLY_GHOST_PHYSICS_VERSION,
+      duration: run.duration,
+      samples: run.samples.slice(0, MAX_SAMPLES),
+    };
     target.setItem(GHOST_STORAGE_KEY, JSON.stringify({ tracks }));
   } catch {
     // Storage failures should never stop the race.
@@ -72,6 +106,8 @@ export class RallyGhostPlayback {
   enabled = true;
   private run: RallyGhostRun | null;
   private cursor = 0;
+  private progressCursor = 0;
+  private lastProgress = 0;
 
   constructor(trackId: string) {
     this.run = loadGhostRun(trackId);
@@ -80,6 +116,8 @@ export class RallyGhostPlayback {
   setRun(run: RallyGhostRun | null): void {
     this.run = run;
     this.cursor = 0;
+    this.progressCursor = 0;
+    this.lastProgress = 0;
   }
 
   sampleAt(time: number): RallyGhostSample | null {
@@ -99,6 +137,34 @@ export class RallyGhostPlayback {
       z: lerp(first.z, second.z, amount),
       heading: lerpAngle(first.heading, second.heading, amount),
       speed: lerp(first.speed, second.speed, amount),
+      progress: lerp(first.progress ?? 0, second.progress ?? 1, amount),
+    };
+  }
+
+  timeAtProgress(progress: number): number | null {
+    if (!this.enabled || !this.run) return null;
+    const samples = this.run.samples;
+    const clampedProgress = Math.max(0, Math.min(1, progress));
+    if (clampedProgress + 0.25 < this.lastProgress) this.progressCursor = 0;
+    this.lastProgress = clampedProgress;
+    while (this.progressCursor < samples.length - 2
+      && (samples[this.progressCursor + 1].progress ?? 0) < clampedProgress) this.progressCursor += 1;
+    while (this.progressCursor > 0 && (samples[this.progressCursor].progress ?? 0) > clampedProgress) this.progressCursor -= 1;
+    const first = samples[this.progressCursor];
+    const second = samples[Math.min(samples.length - 1, this.progressCursor + 1)];
+    const firstProgress = first.progress ?? 0;
+    const secondProgress = second.progress ?? 1;
+    const span = secondProgress - firstProgress;
+    return lerp(first.time, second.time, span > 0 ? (clampedProgress - firstProgress) / span : 0);
+  }
+
+  compareAtProgress(progress: number, currentTime: number): RallyGhostComparison {
+    const ghostTime = this.timeAtProgress(progress);
+    if (ghostTime === null) return { delta: null, state: "near" };
+    const delta = currentTime - ghostTime;
+    return {
+      delta,
+      state: Math.abs(delta) < 0.15 ? "near" : delta < 0 ? "ahead" : "behind",
     };
   }
 }
@@ -124,7 +190,7 @@ export class RallyGhostRecorder {
     this.samples = [];
   }
 
-  update(car: RallyCar, phase: RallyPhase, lapTime: number, bestLap: number | null): void {
+  update(car: RallyCar, phase: RallyPhase, lapTime: number, bestLap: number | null, progress: number): void {
     if (!this.recording) return;
     if (phase === "racing" && this.samples.length < MAX_SAMPLES && lapTime >= this.nextSampleTime) {
       this.samples.push({
@@ -134,13 +200,20 @@ export class RallyGhostRecorder {
         z: car.position.z,
         heading: car.heading,
         speed: car.speed,
+        progress,
       });
       this.nextSampleTime += SAMPLE_INTERVAL;
     }
     if (phase !== "finished") return;
     this.recording = false;
     if (this.samples.length < 2 || bestLap === null || lapTime > bestLap + 0.001) return;
-    const run = { duration: lapTime, samples: this.samples.slice(0, MAX_SAMPLES) };
+    const run: RallyGhostRun = {
+      version: RALLY_GHOST_DATA_VERSION,
+      trackId: this.trackId,
+      physicsVersion: RALLY_GHOST_PHYSICS_VERSION,
+      duration: lapTime,
+      samples: this.samples.slice(0, MAX_SAMPLES),
+    };
     saveGhostRun(this.trackId, run);
     this.onSaved(run);
   }
