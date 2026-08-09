@@ -74,9 +74,33 @@ test("car accelerates, steers, and follows the terrain height", () => {
   }
   assert.ok(car.speed > 8);
   assert.ok(car.forwardVelocity > 8);
+  assert.equal(car.grounded, true);
+  assert.equal(car.groundedRatio, 1);
   assert.ok(Math.abs(car.position.x - startX) > 1);
   const expectedY = track.groundHeight(car.position.x, car.position.z) + 0.62;
   assert.ok(Math.abs(car.position.y - expectedY) < 0.35);
+  car.dispose();
+  track.dispose();
+});
+
+test("suspension exposes four-point contact state and landing recovery", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  car.position.y += 2;
+  car.grounded = false;
+  car.verticalVelocity = 0;
+  car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  assert.equal(car.grounded, false);
+  assert.equal(car.groundedRatio, 0);
+  for (let frame = 0; frame < 120 && !car.grounded; frame += 1) {
+    car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  }
+  assert.equal(car.grounded, true);
+  assert.ok(car.groundedRatio > 0.5);
+  assert.ok(car.landingImpact >= 0);
+  car.respawn();
+  assert.equal(car.speed, 0);
+  assert.equal(car.grounded, true);
   car.dispose();
   track.dispose();
 });
