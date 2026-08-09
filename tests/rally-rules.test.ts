@@ -19,6 +19,7 @@ import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
 import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
+import { parseRallyChampionshipSave, pointsForChampionshipPosition, recordRallyChampionshipResult, RALLY_CHAMPIONSHIP_SAVE_VERSION } from "../src/rally/RallyChampionship";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -532,4 +533,22 @@ test("vehicle classes share RallyCar physics while changing handling roles", () 
   muscle.dispose();
   buggy.dispose();
   track.dispose();
+});
+
+test("championship progression unlocks tracks and vehicles with safe versioned saves", () => {
+  let save = parseRallyChampionshipSave({ version: RALLY_CHAMPIONSHIP_SAVE_VERSION, points: 0, unlockedTracks: ["track-01"], unlockedVehicles: ["compact"], results: {} });
+  assert.deepEqual(save.unlockedTracks, ["track-01"]);
+  assert.equal(pointsForChampionshipPosition(1), 10);
+  assert.equal(pointsForChampionshipPosition(4), 3);
+  save = recordRallyChampionshipResult(save, { trackId: "track-01", position: 1, medal: "GOLD" });
+  assert.equal(save.points, 10);
+  assert.ok(save.unlockedTracks.includes("track-02"));
+  assert.ok(save.unlockedVehicles.includes("muscle"));
+  save = recordRallyChampionshipResult(save, { trackId: "track-02", position: 2, medal: "GOLD" });
+  assert.equal(save.points, 17);
+  assert.ok(save.unlockedTracks.includes("track-03"));
+  assert.ok(save.unlockedVehicles.includes("buggy"));
+  const recovered = parseRallyChampionshipSave({ version: 999, points: "bad", results: null });
+  assert.deepEqual(recovered.unlockedTracks, ["track-01"]);
+  assert.deepEqual(recovered.unlockedVehicles, ["compact"]);
 });
