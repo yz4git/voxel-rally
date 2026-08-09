@@ -24,6 +24,7 @@ const INITIAL_STATS: RallyStats = {
   bestDelta: null,
   ghostDelta: null,
   ghostState: "near",
+  environmentVariant: "dry",
   mode: "time-attack",
   position: 1,
   racers: 1,
