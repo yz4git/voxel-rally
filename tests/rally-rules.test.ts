@@ -11,6 +11,7 @@ import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
+import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
 import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 
 test("track exposes a closed course with ordered checkpoints", () => {
@@ -395,4 +396,14 @@ test("vehicle telemetry exposes the current input, surface, drift, and air time"
   assert.ok(car.telemetry().airTime > 0);
   car.dispose();
   track.dispose();
+});
+
+test("track catalog exposes data-driven definitions by stable id", () => {
+  const definitions = listRallyTrackDefinitions();
+  assert.ok(definitions.length >= 1);
+  assert.equal(definitions[0].id, "track-01");
+  assert.equal(getRallyTrackDefinition("track-01")?.name, definitions[0].name);
+  assert.equal(getRallyTrackDefinition("missing-track"), null);
+  assert.ok(definitions[0].controlPoints.length >= 4);
+  assert.ok(definitions[0].medalTimes.gold < definitions[0].medalTimes.silver);
 });
