@@ -17,6 +17,10 @@ const INITIAL_STATS: RallyStats = {
   progress: 0,
   wrongWay: false,
   missedCheckpoint: false,
+  sector: 0,
+  medal: null,
+  bestDelta: null,
+  bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
   vehicle: { x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, grounded: true },
@@ -208,6 +212,7 @@ export default function Home() {
             <span className="race-kicker">VOXEL RALLY · TRACK 01</span>
             <strong>{stats.phase === "finished" ? "GOAL!" : "READY?"}</strong>
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
+            {stats.phase === "finished" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
             <button className="start-button" onClick={stats.phase === "finished" ? resetRace : startRace}>
               {stats.phase === "finished" ? "RESTART" : "START"}
             </button>
