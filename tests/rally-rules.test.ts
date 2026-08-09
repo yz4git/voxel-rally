@@ -194,21 +194,50 @@ test("race requires checkpoints before accepting the goal line", () => {
   for (let frame = 0; frame < 240; frame += 1) race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
   assert.equal(race.phase, "racing");
   assert.equal(race.nextCheckpoint, 0);
-  for (let index = 0; index < track.checkpoints.length; index += 1) {
-    const checkpoint = track.sampleCheckpoint(index);
-    car.position.set(checkpoint.x, checkpoint.y + 0.62, checkpoint.z);
+  const crossGate = (index: number): void => {
+    const gate = track.sampleCheckpoint(index);
+    car.position.set(gate.x - gate.tangentX * 3, gate.y + 0.62, gate.z - gate.tangentZ * 3);
     race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+    car.position.set(gate.x + gate.tangentX * 3, gate.y + 0.62, gate.z + gate.tangentZ * 3);
+    race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  };
+  for (let index = 0; index < track.checkpoints.length; index += 1) {
+    crossGate(index);
     assert.equal(race.nextCheckpoint, index + 1);
   }
-  const goal = track.sampleCheckpoint(track.checkpoints.length);
-  car.position.set(goal.x, goal.y + 0.62, goal.z);
-  for (let frame = 0; frame < 360 && race.phase !== "finished"; frame += 1) {
-    race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
-    car.position.set(goal.x, goal.y + 0.62, goal.z);
-  }
+  for (let frame = 0; frame < 300; frame += 1) race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  crossGate(track.checkpoints.length);
   assert.equal(race.phase, "finished");
   assert.ok(race.bestLap !== null);
   car.dispose();
+  track.dispose();
+});
+
+test("checkpoint progress accepts a fast gate sweep and flags reverse crossing", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const race = new RallyRace(track, car);
+  race.start();
+  for (let frame = 0; frame < 240; frame += 1) race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  const gate = track.sampleCheckpoint(0);
+  car.position.set(gate.x - gate.tangentX * 20, gate.y + 0.62, gate.z - gate.tangentZ * 20);
+  race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  car.position.set(gate.x + gate.tangentX * 20, gate.y + 0.62, gate.z + gate.tangentZ * 20);
+  race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  assert.equal(race.nextCheckpoint, 1);
+  assert.ok(race.progress >= 0 && race.progress <= 1);
+
+  const reverseRace = new RallyRace(track, new RallyCar(track));
+  reverseRace.start();
+  const reverseCar = reverseRace.car;
+  reverseCar.position.set(gate.x + gate.tangentX * 3, gate.y + 0.62, gate.z + gate.tangentZ * 3);
+  for (let frame = 0; frame < 240; frame += 1) reverseRace.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  reverseCar.position.set(gate.x - gate.tangentX * 3, gate.y + 0.62, gate.z - gate.tangentZ * 3);
+  reverseRace.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  assert.equal(reverseRace.nextCheckpoint, 0);
+  assert.equal(reverseRace.missedCheckpoint, true);
+  car.dispose();
+  reverseCar.dispose();
   track.dispose();
 });
 
