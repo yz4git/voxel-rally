@@ -6,6 +6,8 @@ import { RallyTrack } from "./RallyTrack";
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
 const CAR_HEIGHT = RALLY_CONFIG.vehicle.height;
+const HALF_BODY_WIDTH = RALLY_CONFIG.vehicle.bodyWidth / 2;
+const HALF_BODY_LENGTH = RALLY_CONFIG.vehicle.bodyLength / 2;
 
 function approach(current: number, target: number, amount: number): number {
   if (current < target) return Math.min(target, current + amount);
@@ -23,6 +25,8 @@ export class RallyCar {
   verticalVelocity = 0;
   slipAngle = 0;
   drifting = false;
+  groundedRatio = 1;
+  landingImpact = 0;
   grounded = true;
 
   private readonly wheels: THREE.Mesh[] = [];
@@ -46,6 +50,8 @@ export class RallyCar {
     this.verticalVelocity = 0;
     this.slipAngle = 0;
     this.drifting = false;
+    this.groundedRatio = 1;
+    this.landingImpact = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -105,17 +111,38 @@ export class RallyCar {
 
     const query = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = query.segmentIndex;
-    const targetGroundY = query.groundHeight + CAR_HEIGHT;
+    const suspension = this.sampleSuspension(query.segmentIndex);
+    const targetGroundY = suspension.averageGround + CAR_HEIGHT;
     const heightError = targetGroundY - this.position.y;
-    this.verticalVelocity = approach(this.verticalVelocity, heightError * 12, 24 * delta);
-    this.position.y += this.verticalVelocity * delta;
-    if (Math.abs(heightError) < 0.08) {
-      this.position.y = targetGroundY;
-      this.verticalVelocity = 0;
-      this.grounded = true;
-    } else {
-      this.grounded = Math.abs(heightError) < 0.35;
+    const wasGrounded = this.grounded;
+    if (this.grounded && heightError < -RALLY_CONFIG.vehicle.takeoffGap) {
+      this.grounded = false;
+      this.verticalVelocity = Math.min(this.verticalVelocity, 0);
     }
+    if (!this.grounded) {
+      this.verticalVelocity -= RALLY_CONFIG.vehicle.gravity * delta;
+      this.position.y += this.verticalVelocity * delta;
+      if (this.position.y <= targetGroundY + RALLY_CONFIG.vehicle.landingTolerance && this.verticalVelocity <= 0) {
+        this.position.y = targetGroundY;
+        this.landingImpact = Math.min(1, Math.abs(this.verticalVelocity) / 14);
+        this.verticalVelocity = 0;
+        this.grounded = true;
+      }
+    } else {
+      this.verticalVelocity = approach(
+        this.verticalVelocity,
+        heightError * RALLY_CONFIG.vehicle.suspensionSpring,
+        RALLY_CONFIG.vehicle.suspensionDamping * delta,
+      );
+      this.position.y += this.verticalVelocity * delta;
+      if (Math.abs(heightError) < 0.08) {
+        this.position.y = targetGroundY;
+        this.verticalVelocity = 0;
+      }
+    }
+    this.groundedRatio = this.grounded ? suspension.groundedRatio : 0;
+    this.landingImpact = Math.max(0, this.landingImpact - delta * 3.5);
+    if (!wasGrounded && this.grounded) this.landingImpact = Math.max(this.landingImpact, 0.35);
 
     const roadPenalty = query.onRoad
       ? 1
@@ -128,19 +155,7 @@ export class RallyCar {
       );
     }
 
-    const frontQuery = this.track.queryAt(
-      this.position.x + forwardX * 1.4,
-      this.position.z + forwardZ * 1.4,
-      query.segmentIndex,
-    );
-    const rearQuery = this.track.queryAt(
-      this.position.x - forwardX * 1.4,
-      this.position.z - forwardZ * 1.4,
-      query.segmentIndex,
-    );
-    const frontGround = frontQuery.groundHeight;
-    const rearGround = rearQuery.groundHeight;
-    const targetPitch = Math.atan2(frontGround - rearGround, 2.8);
+    const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength);
     const targetRoll = -steer * (0.04 + speedFactor * 0.1);
     this.visualPitch = approach(this.visualPitch, targetPitch, 8 * delta);
     this.visualRoll = approach(this.visualRoll, targetRoll - this.lateralVelocity * 0.018, 8 * delta);
@@ -164,6 +179,8 @@ export class RallyCar {
       lateralSpeed: this.lateralVelocity,
       slipAngle: this.slipAngle,
       drifting: this.drifting,
+      groundedRatio: this.groundedRatio,
+      airborne: !this.grounded,
       grounded: this.grounded,
     };
   }
@@ -176,6 +193,20 @@ export class RallyCar {
       if (Array.isArray(mesh.material)) mesh.material.forEach((material) => material.dispose());
       else mesh.material.dispose();
     });
+  }
+
+  respawn(): void {
+    const safe = this.track.sampleCheckpoint(0);
+    this.position.set(safe.x, safe.y + CAR_HEIGHT, safe.z);
+    this.heading = safe.heading;
+    this.speed = 0;
+    this.forwardVelocity = 0;
+    this.lateralVelocity = 0;
+    this.verticalVelocity = 0;
+    this.velocity.set(0, 0, 0);
+    this.grounded = true;
+    this.groundedRatio = 1;
+    this.syncVisual(0, 0);
   }
 
   private buildVisual(): void {
@@ -228,6 +259,39 @@ export class RallyCar {
     this.frontWheelPivots.forEach((pivot) => { pivot.rotation.y = steer * 0.35; });
     const wheelSpin = this.forwardVelocity * delta * 2.8;
     this.wheels.forEach((wheel) => { wheel.rotation.x += wheelSpin; });
+  }
+
+  private sampleSuspension(hintSegment: number): {
+    averageGround: number;
+    frontGround: number;
+    rearGround: number;
+    groundedRatio: number;
+  } {
+    const forwardX = Math.sin(this.heading);
+    const forwardZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading);
+    const rightZ = -Math.sin(this.heading);
+    const samples = [
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ].map(([side, front]) => this.track.queryAt(
+      this.position.x + forwardX * HALF_BODY_LENGTH * front + rightX * HALF_BODY_WIDTH * side,
+      this.position.z + forwardZ * HALF_BODY_LENGTH * front + rightZ * HALF_BODY_WIDTH * side,
+      hintSegment,
+    ));
+    const frontGround = (samples[0].groundHeight + samples[1].groundHeight) / 2;
+    const rearGround = (samples[2].groundHeight + samples[3].groundHeight) / 2;
+    const averageGround = samples.reduce((sum, sample) => sum + sample.groundHeight, 0) / samples.length;
+    const contactHeight = this.position.y - CAR_HEIGHT + RALLY_CONFIG.vehicle.landingTolerance;
+    const groundedCount = samples.filter((sample) => sample.groundHeight <= contactHeight).length;
+    return {
+      averageGround,
+      frontGround,
+      rearGround,
+      groundedRatio: groundedCount / samples.length,
+    };
   }
 }
 
