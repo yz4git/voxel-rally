@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import { TRACK_01_DEFINITION, type TrackControlPoint } from "./TrackDefinition";
+import type { RallySurface } from "./RallyTypes";
 
 export interface TrackSample {
   x: number;
@@ -49,7 +50,7 @@ export interface RallyShortcutZone {
 export interface RallyTrackQuery extends TrackNearestPoint {
   groundHeight: number;
   onRoad: boolean;
-  surface: "road" | "gravel" | "grass";
+  surface: RallySurface;
   progress: number;
 }
 
