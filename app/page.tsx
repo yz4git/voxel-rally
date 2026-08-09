@@ -28,7 +28,7 @@ function formatTime(seconds: number): string {
 
 export default function Home() {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const steerRef = useRef<HTMLDivElement>(null);
+  const steerZoneRef = useRef<HTMLDivElement>(null);
   const steerPointerRef = useRef<number | null>(null);
   const demoRef = useRef<RallyDemoHandle | null>(null);
   const [stats, setStats] = useState(INITIAL_STATS);
@@ -74,9 +74,9 @@ export default function Home() {
   }, [settingsOpen]);
 
   const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const control = steerRef.current;
-    if (!control || steerPointerRef.current !== event.pointerId) return;
-    const rect = control.getBoundingClientRect();
+    const zone = steerZoneRef.current;
+    if (!zone || steerPointerRef.current !== event.pointerId) return;
+    const rect = zone.getBoundingClientRect();
     const normalized = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     demoRef.current?.setSteering(Math.max(-1, Math.min(1, normalized)));
   };
@@ -90,7 +90,7 @@ export default function Home() {
   const startSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     steerPointerRef.current = event.pointerId;
-    steerRef.current?.setPointerCapture(event.pointerId);
+    steerZoneRef.current?.setPointerCapture(event.pointerId);
     updateSteer(event);
   };
 
@@ -126,8 +126,8 @@ export default function Home() {
         {previewError && <div className="rally-error">{previewError}</div>}
 
         <div
-          ref={steerRef}
-          className="steer-control"
+          ref={steerZoneRef}
+          className="steer-zone"
           onPointerDown={startSteer}
           onPointerMove={updateSteer}
           onPointerUp={releaseSteer}
@@ -139,9 +139,11 @@ export default function Home() {
           aria-valuemax={1}
           aria-valuenow={0}
         >
-          <span className="steer-arrow">‹</span>
-          <span className="steer-center">STEER</span>
-          <span className="steer-arrow">›</span>
+          <div className="steer-control" aria-hidden="true">
+            <span className="steer-arrow">‹</span>
+            <span className="steer-center">STEER</span>
+            <span className="steer-arrow">›</span>
+          </div>
         </div>
 
         <div className="pedal-controls">
@@ -189,7 +191,7 @@ export default function Home() {
               <button onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button>
             </div>
             <div className="settings-content">
-              <p><b>GAS</b>で加速、<b>STEER</b>を左右へスライドして曲がります。<b>BRAKE</b>は減速と急旋回に使えます。</p>
+              <p><b>GAS</b>で加速、画面左下のエリアを左右へスライドして曲がります。<b>BRAKE</b>は減速と急旋回に使えます。</p>
               <p>コース上の黄色いゲートを3つ通過してから、緑のSTART/GOALゲートへ戻ると1周クリアです。</p>
               <p className="settings-note">キーボードでは W / ↑ がアクセル、S / ↓ がブレーキ、A・D / ←・→ がステアリング。3D画面のドラッグでカメラを回せます。</p>
             </div>
