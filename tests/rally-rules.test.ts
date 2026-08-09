@@ -14,6 +14,7 @@ import { RallyTrack } from "../src/rally/RallyTrack";
 import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
 import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
+import { TRACK_03 } from "../src/rally/tracks/Track03";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -419,5 +420,18 @@ test("mountain pass definition has narrow elevation changes and its own medals",
   assert.ok(Math.min(...widths) < Math.min(...TRACK_01_DEFINITION.map((point) => point.width)));
   assert.equal(track.shortcutZones.length, 1);
   assert.ok(track.definition.medalTimes.gold < 45);
+  track.dispose();
+});
+
+test("badlands definition offers wide off-road sections and multiple destructible routes", () => {
+  const track = new RallyTrack(TRACK_03);
+  const surfaces = TRACK_03.surfaceZones ?? [];
+  assert.equal(track.id, "track-03");
+  assert.equal(track.name, "Voxel Badlands");
+  assert.ok(Math.max(...TRACK_03.controlPoints.map((point) => point.width)) >= 14);
+  assert.ok(surfaces.some((zone) => zone.surface === "grass"));
+  assert.ok(track.shortcutZones.length >= 3);
+  assert.ok(track.obstacles.filter((obstacle) => obstacle.destructible).length >= 3);
+  assert.ok(track.length > 400);
   track.dispose();
 });
