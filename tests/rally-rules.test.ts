@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
-import { invertSteering } from "../src/rally/RallyInput";
+import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
 
@@ -37,6 +37,19 @@ test("steering input is inverted consistently", () => {
   assert.equal(invertSteering(-1), 1);
   assert.equal(invertSteering(1), -1);
   assert.equal(invertSteering(0), 0);
+});
+
+test("steering input clamps, smooths, and naturally recenters", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.setSteering(3);
+  const first = input.snapshot().steer;
+  assert.ok(first < 0 && first > -1);
+  let settled = first;
+  for (let frame = 0; frame < 30; frame += 1) settled = input.snapshot().steer;
+  assert.ok(settled < -0.9);
+  input.setSteering(null);
+  for (let frame = 0; frame < 60; frame += 1) settled = input.snapshot().steer;
+  assert.ok(Math.abs(settled) < 0.01);
 });
 
 test("car accelerates, steers, and follows the terrain height", () => {
