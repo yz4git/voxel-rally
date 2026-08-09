@@ -16,6 +16,25 @@ const CONTROL_CODES = new Set([
   "Space",
 ]);
 
+const STEERING_DEAD_ZONE = 0.08;
+const STEERING_RESPONSE = 12;
+
+function clamp(value: number, minimum = -1, maximum = 1): number {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+function applyDeadZone(value: number): number {
+  const magnitude = Math.abs(value);
+  if (magnitude <= STEERING_DEAD_ZONE) return 0;
+  const remapped = (magnitude - STEERING_DEAD_ZONE) / (1 - STEERING_DEAD_ZONE);
+  return Math.sign(value) * clamp(remapped);
+}
+
+function approach(current: number, target: number, amount: number): number {
+  if (current < target) return Math.min(target, current + amount);
+  return Math.max(target, current - amount);
+}
+
 export function invertSteering(value: number): number {
   if (value === 0) return 0;
   return Math.max(-1, Math.min(1, -value));
@@ -29,6 +48,7 @@ export class RallyInput {
   private cameraPointerX = 0;
   private cameraPointerY = 0;
   private manualSteer: number | null = null;
+  private smoothedSteer = 0;
   private manualThrottle = false;
   private manualBrake = false;
 
@@ -65,15 +85,20 @@ export class RallyInput {
     const keyboardThrottle = this.keys.has("KeyW") || this.keys.has("ArrowUp");
     const keyboardBrake = this.keys.has("KeyS") || this.keys.has("ArrowDown");
     const rawSteer = this.manualSteer ?? keyboardSteer;
+    // Screen-left remains a left turn after the single, explicit inversion.
+    // Dead-zone and smoothing happen after inversion so every input source
+    // shares the same steering semantics.
+    const targetSteer = applyDeadZone(invertSteering(rawSteer));
+    this.smoothedSteer = approach(this.smoothedSteer, targetSteer, STEERING_RESPONSE / 60);
     return {
-      steer: invertSteering(rawSteer),
+      steer: this.smoothedSteer,
       throttle: this.manualThrottle || keyboardThrottle ? 1 : 0,
       brake: this.manualBrake || keyboardBrake ? 1 : 0,
     };
   }
 
   setSteering(value: number | null): void {
-    this.manualSteer = value === null ? null : Math.max(-1, Math.min(1, value));
+    this.manualSteer = value === null ? null : clamp(value);
   }
 
   setThrottle(active: boolean): void {
@@ -87,6 +112,7 @@ export class RallyInput {
   clear = (): void => {
     this.keys.clear();
     this.manualSteer = null;
+    this.smoothedSteer = 0;
     this.manualThrottle = false;
     this.manualBrake = false;
     this.endCameraPointer();
@@ -105,6 +131,9 @@ export class RallyInput {
     event.preventDefault();
     const surface = this.surface;
     if (!surface) return;
+    // The first pointer on the render surface owns the camera. Additional
+    // fingers are left alone so they cannot steal the active camera drag.
+    if (this.cameraPointerId !== null) return;
     this.cameraPointerId = event.pointerId;
     this.cameraPointerX = event.clientX;
     this.cameraPointerY = event.clientY;
@@ -131,3 +160,8 @@ export class RallyInput {
     this.cameraPointerId = null;
   }
 }
+
+export const RALLY_INPUT_CONSTANTS = {
+  steeringDeadZone: STEERING_DEAD_ZONE,
+  steeringResponse: STEERING_RESPONSE,
+};
