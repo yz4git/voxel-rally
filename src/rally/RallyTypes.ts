@@ -29,6 +29,9 @@ export interface RallyStats {
   speedKph: number;
   checkpoint: number;
   totalCheckpoints: number;
+  progress: number;
+  wrongWay: boolean;
+  missedCheckpoint: boolean;
   message: string;
   grounded: boolean;
   vehicle: RallyVehicleSnapshot;
