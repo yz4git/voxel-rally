@@ -27,6 +27,7 @@ export class RallyCar {
   drifting = false;
   groundedRatio = 1;
   landingImpact = 0;
+  collisionImpact = 0;
   grounded = true;
 
   private readonly wheels: THREE.Mesh[] = [];
@@ -52,6 +53,7 @@ export class RallyCar {
     this.drifting = false;
     this.groundedRatio = 1;
     this.landingImpact = 0;
+    this.collisionImpact = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -112,8 +114,10 @@ export class RallyCar {
       * (0.55 + speedFactor * 0.45)
       * (counterSteering ? 0.35 : 1);
     const grip = this.drifting
-      ? (currentQuery.onRoad ? RALLY_CONFIG.vehicle.driftGrip : RALLY_CONFIG.vehicle.grassDriftGrip)
-      : (currentQuery.onRoad ? RALLY_CONFIG.vehicle.lateralGrip : RALLY_CONFIG.vehicle.offRoadLateralGrip);
+      ? (currentQuery.surface === "road" ? RALLY_CONFIG.vehicle.driftGrip : RALLY_CONFIG.vehicle.grassDriftGrip)
+      : currentQuery.surface === "road"
+        ? RALLY_CONFIG.vehicle.lateralGrip
+        : currentQuery.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelLateralGrip : RALLY_CONFIG.vehicle.offRoadLateralGrip;
     this.lateralVelocity = approach(
       this.lateralVelocity,
       targetLateralVelocity,
@@ -162,16 +166,27 @@ export class RallyCar {
     this.landingImpact = Math.max(0, this.landingImpact - delta * 3.5);
     if (!wasGrounded && this.grounded) this.landingImpact = Math.max(this.landingImpact, 0.35);
 
-    const roadPenalty = query.onRoad
+    const surfaceSpeedRatio = query.surface === "road"
       ? 1
-      : RALLY_CONFIG.vehicle.offRoadSpeedRatio;
-    if (roadPenalty < 1) {
+      : query.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelSpeedRatio : RALLY_CONFIG.vehicle.offRoadSpeedRatio;
+    if (surfaceSpeedRatio < 1) {
       this.forwardVelocity = approach(
         this.forwardVelocity,
-        this.forwardVelocity * roadPenalty,
-        RALLY_CONFIG.vehicle.offRoadDrag * delta,
+        this.forwardVelocity * surfaceSpeedRatio,
+        (query.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelDrag : RALLY_CONFIG.vehicle.offRoadDrag) * delta,
       );
     }
+
+    const collision = this.track.obstacleCollision(this.position.x, this.position.z, 1.05);
+    if (collision) {
+      this.position.x += collision.normalX * collision.penetration;
+      this.position.z += collision.normalZ * collision.penetration;
+      this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
+      this.lateralVelocity *= -0.25;
+      this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
+      this.collisionImpact = Math.min(1, Math.abs(this.speed) / MAX_SPEED + 0.25);
+    }
+    this.collisionImpact = Math.max(0, this.collisionImpact - delta * 4);
 
     const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength);
     const targetRoll = -steer * (0.04 + speedFactor * 0.1) - (this.drifting ? this.slipAngle * 0.22 : 0);
@@ -199,6 +214,7 @@ export class RallyCar {
       drifting: this.drifting,
       groundedRatio: this.groundedRatio,
       airborne: !this.grounded,
+      collisionImpact: this.collisionImpact,
       grounded: this.grounded,
     };
   }
@@ -224,6 +240,7 @@ export class RallyCar {
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.groundedRatio = 1;
+    this.collisionImpact = 0;
     this.syncVisual(0, 0);
   }
 
