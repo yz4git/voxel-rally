@@ -1,5 +1,6 @@
 import { RALLY_CONFIG } from "./RallyConfig";
 import { RallyCar } from "./RallyCar";
+import { loadTrackProgress, medalForLapTime, saveTrackProgress, type RallyMedal } from "./RallyProgress";
 import { RallyTrack } from "./RallyTrack";
 import type { RallyInputState, RallyPhase, RallyStats } from "./RallyTypes";
 
@@ -15,6 +16,13 @@ export class RallyRace {
   progress = 0;
   wrongWay = false;
   missedCheckpoint = false;
+  sector = 0;
+  medal: RallyMedal | null = null;
+  bestDelta: number | null = null;
+  bestSplits: number[] = [];
+  private readonly trackId = "track-01";
+  private currentSplits: number[] = [];
+  private splitStartTime = 0;
   private previousX = 0;
   private previousZ = 0;
   private progressSegmentHint = 0;
@@ -22,7 +30,11 @@ export class RallyRace {
   constructor(
     readonly track: RallyTrack,
     readonly car: RallyCar,
-  ) {}
+  ) {
+    const progress = loadTrackProgress(this.trackId);
+    this.bestLap = progress.bestLap;
+    this.bestSplits = progress.bestSplits;
+  }
 
   start(): void {
     if (this.phase === "countdown" || this.phase === "racing") return;
@@ -34,6 +46,11 @@ export class RallyRace {
     this.progress = 0;
     this.wrongWay = false;
     this.missedCheckpoint = false;
+    this.sector = 0;
+    this.medal = null;
+    this.bestDelta = null;
+    this.currentSplits = [];
+    this.splitStartTime = 0;
     this.previousX = this.car.position.x;
     this.previousZ = this.car.position.z;
     this.progressSegmentHint = 0;
@@ -49,6 +66,11 @@ export class RallyRace {
     this.progress = 0;
     this.wrongWay = false;
     this.missedCheckpoint = false;
+    this.sector = 0;
+    this.medal = null;
+    this.bestDelta = null;
+    this.currentSplits = [];
+    this.splitStartTime = 0;
     this.previousX = this.car.position.x;
     this.previousZ = this.car.position.z;
     this.progressSegmentHint = 0;
@@ -94,10 +116,22 @@ export class RallyRace {
       } else if (this.nextCheckpoint < this.track.checkpoints.length) {
         this.nextCheckpoint += 1;
         this.missedCheckpoint = false;
+        this.sector = this.nextCheckpoint;
+        this.currentSplits.push(this.lapTime - this.splitStartTime);
+        this.splitStartTime = this.lapTime;
         this.message = `CHECKPOINT ${this.nextCheckpoint}/${this.track.checkpoints.length}`;
       } else if (this.lapTime > RALLY_CONFIG.race.minimumLapSeconds) {
+        this.currentSplits.push(this.lapTime - this.splitStartTime);
         this.phase = "finished";
-        this.bestLap = this.bestLap === null ? this.lapTime : Math.min(this.bestLap, this.lapTime);
+        const previousBest = this.bestLap;
+        this.bestDelta = previousBest === null ? null : this.lapTime - previousBest;
+        this.bestLap = previousBest === null ? this.lapTime : Math.min(previousBest, this.lapTime);
+        this.bestSplits = this.bestSplits.map((best, index) => Math.min(best, this.currentSplits[index] ?? best));
+        for (let index = this.bestSplits.length; index < this.currentSplits.length; index += 1) {
+          this.bestSplits.push(this.currentSplits[index]);
+        }
+        this.medal = medalForLapTime(this.lapTime, RALLY_CONFIG.race.medalThresholds);
+        saveTrackProgress({ trackId: this.trackId, bestLap: this.bestLap, bestSplits: this.bestSplits });
         this.message = "GOAL! 1周クリア";
       }
     }
@@ -144,6 +178,10 @@ export class RallyRace {
       progress: this.progress,
       wrongWay: this.wrongWay,
       missedCheckpoint: this.missedCheckpoint,
+      sector: this.sector,
+      medal: this.medal,
+      bestDelta: this.bestDelta,
+      bestSplits: this.bestSplits,
       message: this.message,
       grounded: this.car.grounded,
       vehicle: this.car.snapshot(),
