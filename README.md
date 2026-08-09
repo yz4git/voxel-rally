@@ -1,41 +1,52 @@
 # Voxel Rally
 
-スマートフォン向けの軽量な3Dボクセル・アーケードラリーゲームです。Track 01を走り、地形の起伏、ジャンプ、ドリフト、障害物、checkpoint、破壊ショートカットを使ってラップタイムを縮めます。
+Voxel Rally is a lightweight smartphone arcade rally game built around a three-dimensional voxel-style terrain. Pick a car, choose a route, brake into a drift, jump the rough sections, break a shortcut, and chase a faster lap.
 
-## 操作
+## Playable content
 
-- 画面左下の左半分を左右にスライド: ステアリング
-- GAS: アクセル
-- BRAKE: 減速。速度がある状態でステアリングと組み合わせるとドリフト
-- 3D画面のドラッグ: カメラ回転
-- キーボード: `W` / `↑`、`S` / `↓`、`A`・`D` / `←`・`→`
+- Arcade Rally handling: acceleration, braking, reverse, grip, drift, jump, suspension, collision and recoverable damage.
+- Three tracks: Forest Circuit, Mountain Pass and Voxel Badlands.
+- Time Attack with medals, sector splits, persistent best laps and a personal-best ghost.
+- Race Mode with three CPU drivers using the same RallyCar physics as the player.
+- Championship progression with 1st/2nd/3rd/4th points, track unlocks and vehicle unlocks.
+- Three vehicle classes: Rally Compact, Rally Muscle and Rally Buggy.
+- Multiple route types, off-road surfaces, destructible shortcut walls and lightweight obstacle collision.
+- Dry, wet and sunset environment variants without expensive real-time reflections or shadows.
 
-GASとステアリング、BRAKEとステアリングは同時に操作できます。横画面のiPhone Safariでのタッチ操作を優先しています。
+## Controls
 
-## ゲームルール
+- Touch the lower-left half of the screen and slide left/right to steer.
+- GAS accelerates.
+- BRAKE slows the car; BRAKE + STEER starts an arcade drift.
+- Drag the 3D view to adjust the chase camera.
+- Keyboard fallback: `W` / `↑` gas, `S` / `↓` brake, `A` / `D` or `←` / `→` steer.
 
-1. STARTから出走し、カウントダウン後に走行開始
-2. 黄色い3つのCHECKPOINTを正しい順番・方向で通過
-3. 緑のGOALへ戻ると1周完了
-4. ラップタイム、セクター分割、自己ベストとの差を確認
+Gas and steering, or brake and steering, can be used at the same time. The touch layout, pointer capture, safe areas, landscape orientation and iPhone Safari behavior are prioritized.
 
-Track 01には高速ストレート、S字、ヘアピン、上り下り、ジャンプ頂点、林間区間、砂利・草の路面があります。道路は安全ですが、草地や砂利は速度とグリップが下がります。
+## Race rules
 
-## タイムアタック
+1. Press START and wait for the 3-2-1-GO countdown.
+2. Pass every yellow CHECKPOINT in order and in the correct direction.
+3. Return through the green GOAL gate to finish one lap.
+4. Use the HUD progress, position, live ghost delta, lap time and medal to improve the next run.
 
-ラップベストとcheckpoint分割はlocalStorageに保存されます。目安のメダルはBRONZE 45秒、SILVER 36秒、GOLD 30秒以内です。RESTARTで何度でも挑戦できます。
+The normal route is safe but longer. Grass, dirt, gravel, mud and rock trade speed for risk. Destructible shortcut walls require enough speed; the route graph validates alternate routes so a shortcut cannot skip the required checkpoint sequence.
 
-## Drift / Ghost / Destructible Shortcut
+## Modes and progression
 
-- BRAKE + STEERでリアグリップが下がり、速度を残したアーケードドリフトになります。逆方向へステアすると回収できます。
-- 自己ベスト走行は約15Hzで位置・向き・速度を保存し、次の走行で半透明のGhostとして表示します。設定からON/OFFできます。
-- Track 01のオレンジ色の脆い壁は、速度が足りる状態で衝突すると破壊できます。通常ルートは安全、ショートカットは速い代わりに草地・障害物のリスクがあります。
+TIME ATTACK disables vehicle damage and saves best lap, split and ghost data per track. RACE runs the player against three AI drivers. CHAMPIONSHIP stores a versioned local save, unlocks Track 02 after Track 01, Track 03 after Track 02, and unlocks stronger vehicle classes after Gold results.
 
-## WebGL / Canvas Preview
+All saved data is optional. Invalid or outdated localStorage values are ignored safely. RESET SAVE DATA in Settings clears progression, best laps, ghosts and settings.
 
-通常はthree.js WebGL rendererを使用します。WebGL capability checkまたはrenderer初期化が失敗した場合はCanvas 3D Previewへ自動fallbackします。Canvas版でも車両、ステアリング、アクセル、ブレーキ、ドリフト、track、checkpoint、進行率、Ghost、shortcutを確認できます。
+## WebGL and Canvas Preview
 
-## 開発
+The normal renderer is three.js WebGL. If capability detection fails, WebGL initialization throws, or Canvas mode is forced with `?renderer=canvas3d` / `?test=2d`, the game starts a Canvas 3D Preview. Both renderers use the same RallyCar, RallyRace, track queries, AI, checkpoint rules, ghost data and input state; their visual detail is intentionally different.
+
+## iPhone Safari / PWA
+
+Voxel Rally is designed for a landscape iPhone Safari viewport and can be installed as a PWA. The renderer caps device pixel ratio, reuses instanced scenery and pooled effects, uses fixed-step simulation, and avoids React state updates for vehicle physics. Audio starts only after a user gesture, as required by Safari.
+
+## Development
 
 ```bash
 npm run build
@@ -44,8 +55,8 @@ npm run lint
 npm run build:pages
 ```
 
-`npm run test:worldgen` は旧Voxel Breakゲームのaliasではなく、Track geometryの専用テストです。
+`npm run test:worldgen` is a dedicated track-geometry test, not a legacy Voxel Break alias. The codebase keeps reusable voxel/terrain foundations where they support rally gameplay, while game rules remain outside the renderer.
 
-## 技術
+## Technical boundaries
 
-TypeScript、React、three.js、WebGL、Canvas 2D、PWA基盤を使用しています。ゲームルールはrendererから分離し、WebGLとCanvasで同じRallyCar/RallyRace/RallyTrackを共有します。外部copyright音源は使用していません。
+TypeScript, React, three.js, WebGL, Canvas 2D and PWA infrastructure are used. `RallyTrack`, `RallyCar`, `RallyRace`, AI, Ghost, Championship, Settings and the renderer adapters have separate responsibilities. No external copyrighted audio or vehicle/physics assets are used.
