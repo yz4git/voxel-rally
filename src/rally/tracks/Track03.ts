@@ -65,6 +65,54 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-wall-02", x: 34, z: 65, radius: 2.3, kind: "barrier", destructible: true },
     { id: "badlands-wall-03", x: 15, z: 132, radius: 2.6, kind: "barrier", destructible: true },
   ],
+  routeGraph: {
+    startNodeId: "start",
+    finishNodeId: "finish",
+    nodes: [
+      { id: "start", progress: 0 },
+      { id: "cp-1", progress: 0.2 },
+      { id: "cp-2", progress: 0.47 },
+      { id: "cp-3", progress: 0.74 },
+      { id: "finish", progress: 1 },
+    ],
+    edges: [
+      {
+        id: "badlands-main-1", from: "start", to: "cp-1", kind: "normal", distance: 120, difficulty: 1,
+        speedRequirement: 0, requiresDestruction: false, risk: 0.1, startProgress: 0, endProgress: 0.2,
+        entryX: 0, entryZ: 20, exitX: 47, exitZ: 34, corridorRadius: 18,
+      },
+      {
+        id: "badlands-destroy-1", from: "start", to: "cp-1", kind: "destructible", distance: 92, difficulty: 3,
+        speedRequirement: 10, requiresDestruction: true, risk: 0.55, startProgress: 0, endProgress: 0.2,
+        entryX: 42, entryZ: 28, exitX: 29, exitZ: 68, corridorRadius: 12,
+      },
+      {
+        id: "badlands-main-2", from: "cp-1", to: "cp-2", kind: "normal", distance: 165, difficulty: 2,
+        speedRequirement: 0, requiresDestruction: false, risk: 0.2, startProgress: 0.2, endProgress: 0.47,
+        entryX: 31, entryZ: 74, exitX: -13, exitZ: 111, corridorRadius: 20,
+      },
+      {
+        id: "badlands-jump-2", from: "cp-1", to: "cp-2", kind: "jump", distance: 137, difficulty: 4,
+        speedRequirement: 14, requiresDestruction: false, risk: 0.7, startProgress: 0.2, endProgress: 0.47,
+        entryX: 5, entryZ: 69, exitX: -38, exitZ: 103, corridorRadius: 14,
+      },
+      {
+        id: "badlands-main-3", from: "cp-2", to: "cp-3", kind: "normal", distance: 180, difficulty: 2,
+        speedRequirement: 0, requiresDestruction: false, risk: 0.25, startProgress: 0.47, endProgress: 0.74,
+        entryX: -48, entryZ: 123, exitX: 51, exitZ: 108, corridorRadius: 22,
+      },
+      {
+        id: "badlands-ruin-3", from: "cp-2", to: "cp-3", kind: "destructible", distance: 143, difficulty: 4,
+        speedRequirement: 11, requiresDestruction: true, risk: 0.6, startProgress: 0.47, endProgress: 0.74,
+        entryX: -35, entryZ: 148, exitX: 18, exitZ: 111, corridorRadius: 15,
+      },
+      {
+        id: "badlands-finish", from: "cp-3", to: "finish", kind: "off-road", distance: 150, difficulty: 2,
+        speedRequirement: 0, requiresDestruction: false, risk: 0.3, startProgress: 0.74, endProgress: 1,
+        entryX: 35, entryZ: 92, exitX: 0, exitZ: 20, corridorRadius: 24,
+      },
+    ],
+  },
   scenery: { count: 88, radiusX: 46, radiusZ: 88 },
   medalTimes: { gold: 42, silver: 53, bronze: 68 },
 };
