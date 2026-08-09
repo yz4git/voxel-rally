@@ -20,15 +20,20 @@ export class RallyChaseCamera {
   private returnDelay = 0;
   private elapsed = 0;
   private initialized = false;
+  private sensitivity = 1;
+  private shakeEnabled = true;
   private readonly forward = new THREE.Vector3();
   private readonly desiredPosition = new THREE.Vector3();
   private readonly desiredTarget = new THREE.Vector3();
 
   drag(deltaX: number, deltaY: number): void {
-    this.orbit = clamp(this.orbit - deltaX * 0.006, -0.72, 0.72);
-    this.pitch = clamp(this.pitch - deltaY * 0.004, -0.05, 0.72);
+    this.orbit = clamp(this.orbit - deltaX * 0.006 * this.sensitivity, -0.72, 0.72);
+    this.pitch = clamp(this.pitch - deltaY * 0.004 * this.sensitivity, -0.05, 0.72);
     this.returnDelay = 0.8;
   }
+
+  setSensitivity(value: number): void { this.sensitivity = clamp(value, 0.5, 1.6); }
+  setShakeEnabled(enabled: boolean): void { this.shakeEnabled = enabled; }
 
   update(car: RallyCar, deltaSeconds: number): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
@@ -62,7 +67,7 @@ export class RallyChaseCamera {
       car.position.y + 1.1 + Math.sin(this.pitch) * 1.8,
       car.position.z + cosHeading * lookAhead + car.velocity.z * (car.drifting ? 0.11 : 0.035),
     );
-    const shake = Math.min(1, car.landingImpact + car.collisionImpact);
+    const shake = this.shakeEnabled ? Math.min(1, car.landingImpact + car.collisionImpact) : 0;
     this.desiredPosition.x += Math.sin(this.elapsed * 67) * shake * 0.12;
     this.desiredPosition.y += Math.cos(this.elapsed * 53) * shake * 0.07;
     const blend = 1 - Math.exp(-8 * delta);
