@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
+import { RallyAudio } from "./RallyAudio";
 import { RallyChaseCamera } from "./RallyChaseCamera";
 import type { RallyDemoHandle } from "./RallyDemo";
 import { RallyInput } from "./RallyInput";
@@ -14,6 +15,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly car: RallyCar;
   private readonly race: RallyRace;
   private readonly chaseCamera = new RallyChaseCamera();
+  private readonly audio = new RallyAudio();
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
@@ -46,8 +48,8 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.animate();
   }
 
-  startRace(): void { this.race.start(); }
-  resetRace(): void { this.race.reset(); }
+  startRace(): void { this.audio.activate(); this.race.start(); }
+  resetRace(): void { this.audio.activate(); this.race.reset(); }
   setSteering(value: number | null): void { this.input.setSteering(value); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
@@ -62,6 +64,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.input.detach();
     this.car.dispose();
     this.track.dispose();
+    this.audio.dispose();
     this.canvas.remove();
   }
 
@@ -81,6 +84,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     if (!this.paused) {
       this.race.update(this.input.snapshot(), delta);
       this.chaseCamera.update(this.car, delta);
+      this.audio.update(this.car, this.race.phase, delta);
       this.draw();
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
@@ -151,6 +155,15 @@ export class RallyCanvasPreview implements RallyDemoHandle {
 
     const carX = width / 2;
     const carY = height * 0.75;
+    if (this.car.drifting || !this.car.grounded) {
+      context.fillStyle = "rgba(215, 191, 126, .48)";
+      for (let index = 0; index < 4; index += 1) {
+        const radius = 4 + index * 3;
+        context.beginPath();
+        context.arc(carX + (index % 2 === 0 ? -16 : 16), carY + 22 + index * 2, radius, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
     context.save();
     context.translate(carX, carY);
     context.rotate(-this.car.heading + Math.PI / 2);
