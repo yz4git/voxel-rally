@@ -253,13 +253,11 @@ export class RallyTrack {
     let bestDistanceSquared = Number.POSITIVE_INFINITY;
     let bestLateral = 0;
     let bestSegmentIndex = 0;
-    const candidateIndices = hintSegment === undefined
-      ? Array.from({ length: this.segments }, (_, index) => index)
-      : Array.from({ length: (radius ?? 0) * 2 + 1 }, (_, offset) => {
-        const raw = hintSegment + offset - (radius ?? 0);
-        return (raw % this.segments + this.segments) % this.segments;
-      });
-    for (const index of candidateIndices) {
+    const searchRadius = radius ?? 0;
+    const candidateCount = hintSegment === undefined ? this.segments : searchRadius * 2 + 1;
+    for (let offset = 0; offset < candidateCount; offset += 1) {
+      const raw = hintSegment === undefined ? offset : hintSegment + offset - searchRadius;
+      const index = (raw % this.segments + this.segments) % this.segments;
       const current = this.samples[index];
       const next = this.samples[(index + 1) % this.segments];
       const nextDistance = next.distance || this.length;
