@@ -5,10 +5,15 @@ import type { RallyDemoHandle } from "../src/rally/RallyDemo";
 import { RallyCanvasPreview } from "../src/rally/RallyCanvasPreview";
 import { RallyWebGLDemo } from "../src/rally/RallyWebGLDemo";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
+import { RallyChampionship, loadRallyChampionship } from "../src/rally/RallyChampionship";
+import { listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
+import { DEFAULT_RALLY_SETTINGS, loadRallySettings, resetRallySaveData, saveRallySettings, type RallySettings } from "../src/rally/RallySettings";
 import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
 import type { RallyVehicleId } from "../src/rally/VehicleDefinition";
 
 const INITIAL_STATS: RallyStats = {
+  trackId: "track-01",
+  trackName: "Forest Circuit",
   phase: "ready",
   countdown: 0,
   lapTime: 0,
@@ -25,6 +30,7 @@ const INITIAL_STATS: RallyStats = {
   ghostDelta: null,
   ghostState: "near",
   environmentVariant: "dry",
+  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, airTime: 0 },
   mode: "time-attack",
   position: 1,
   racers: 1,
@@ -54,12 +60,26 @@ export default function Home() {
   const gasPointersRef = useRef(new Set<number>());
   const brakePointersRef = useRef(new Set<number>());
   const demoRef = useRef<RallyDemoHandle | null>(null);
+  const championshipRef = useRef<RallyChampionship | null>(null);
+  const finishRecordedRef = useRef(false);
   const [stats, setStats] = useState(INITIAL_STATS);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [ghostEnabled, setGhostEnabled] = useState(true);
+  const [settings, setSettings] = useState<RallySettings>(() => loadRallySettings());
   const [raceMode, setRaceMode] = useState<RallyMode>("time-attack");
-  const [vehicleClass, setVehicleClass] = useState<RallyVehicleId>("compact");
+  const [vehicleClass, setVehicleClass] = useState<RallyVehicleId>(() => loadRallySettings().selectedVehicle);
+  const [trackId, setTrackId] = useState("track-01");
+  const [progression, setProgression] = useState(() => loadRallyChampionship());
   const [previewError, setPreviewError] = useState<string | null>(null);
+
+  if (championshipRef.current === null) championshipRef.current = new RallyChampionship(progression);
+
+  const updateSettings = (patch: Partial<RallySettings>) => {
+    setSettings((current) => {
+      const next = { ...current, ...patch };
+      saveRallySettings(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
@@ -80,8 +100,8 @@ export default function Home() {
       demo = createRallyRenderer(
         forceCanvas,
         webglAvailable,
-        () => new RallyWebGLDemo(mount, setStats),
-        () => new RallyCanvasPreview(mount, setStats),
+        () => new RallyWebGLDemo(mount, setStats, trackId),
+        () => new RallyCanvasPreview(mount, setStats, trackId),
         (error) => {
           console.error("[Voxel Rally] WebGL renderer initialization failed; falling back to Canvas 3D", error);
           mount.replaceChildren();
@@ -98,7 +118,7 @@ export default function Home() {
       demoRef.current?.dispose();
       demoRef.current = null;
     };
-  }, []);
+  }, [trackId]);
 
   useEffect(() => {
     if (settingsOpen) demoRef.current?.pause();
@@ -106,8 +126,9 @@ export default function Home() {
   }, [settingsOpen]);
 
   useEffect(() => {
-    demoRef.current?.setGhostEnabled(ghostEnabled);
-  }, [ghostEnabled]);
+    demoRef.current?.setGhostEnabled(settings.ghostEnabled);
+    demoRef.current?.setSettings(settings);
+  }, [settings]);
 
   useEffect(() => {
     demoRef.current?.setRaceMode(raceMode);
@@ -116,6 +137,14 @@ export default function Home() {
   useEffect(() => {
     demoRef.current?.setVehicleClass(vehicleClass);
   }, [vehicleClass]);
+
+  useEffect(() => {
+    if (stats.phase !== "racing") finishRecordedRef.current = false;
+    if (raceMode !== "championship" || stats.phase !== "finished" || finishRecordedRef.current) return;
+    const result = championshipRef.current?.record({ trackId: stats.trackId, position: stats.position, medal: stats.medal ?? null });
+    if (result) setProgression(result);
+    finishRecordedRef.current = true;
+  }, [raceMode, stats.phase, stats.trackId, stats.position, stats.medal]);
 
   const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const zone = steerZoneRef.current;
@@ -167,6 +196,11 @@ export default function Home() {
 
   const startRace = () => demoRef.current?.startRace();
   const resetRace = () => demoRef.current?.resetRace();
+  const chooseVehicle = (id: RallyVehicleId) => {
+    if (!progression.unlockedVehicles.includes(id)) return;
+    setVehicleClass(id);
+    updateSettings({ selectedVehicle: id });
+  };
 
   return (
     <main className="rally-shell">
@@ -197,6 +231,11 @@ export default function Home() {
           </div>
           {stats.mode !== "time-attack" && <div className="hud-card hud-position"><span>POSITION</span><strong>{stats.position}<small> / {stats.racers}</small></strong></div>}
         </div>
+        {settings.debugTelemetry && <div className="debug-panel" aria-label="Vehicle telemetry">
+          <span>DEBUG · {stats.telemetry.surface.toUpperCase()}</span>
+          <small>FWD {stats.telemetry.forwardSpeed.toFixed(1)} · LAT {stats.telemetry.lateralSpeed.toFixed(1)} · SLIP {stats.telemetry.slipAngle.toFixed(2)}</small>
+          <small>STEER {stats.telemetry.steer.toFixed(2)} · AIR {stats.telemetry.airTime.toFixed(2)} · DAMAGE {stats.vehicle.bodyDamage.toFixed(2)}</small>
+        </div>}
 
         <div className={`rally-message phase-${stats.phase}`}>
           <span>{stats.message}</span>
@@ -247,17 +286,25 @@ export default function Home() {
 
         {(stats.phase === "ready" || stats.phase === "finished") && (
           <div className="race-panel">
-            <span className="race-kicker">VOXEL RALLY · TRACK 01</span>
+            <span className="race-kicker">VOXEL RALLY · {stats.trackName.toUpperCase()}</span>
             <strong>{stats.phase === "finished" ? "GOAL!" : "READY?"}</strong>
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
             {stats.phase === "ready" && <>
               <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button><button className={raceMode === "championship" ? "selected" : ""} onClick={() => setRaceMode("championship")}>CHAMPIONSHIP</button></div>
+              <div className="track-select" aria-label="Select rally track">
+                <span>TRACK</span>
+                {listRallyTrackDefinitions().map((definition) => {
+                  const unlocked = progression.unlockedTracks.includes(definition.id);
+                  return <button key={definition.id} disabled={!unlocked} className={trackId === definition.id ? "selected" : ""} onClick={() => setTrackId(definition.id)}>{definition.id.replace("track-", "T")} {unlocked ? "" : "🔒"}</button>;
+                })}
+              </div>
               <div className="vehicle-select" aria-label="Select rally vehicle">
                 <span>CAR</span>
                 {(["compact", "muscle", "buggy"] as RallyVehicleId[]).map((id) => (
-                  <button key={id} className={vehicleClass === id ? "selected" : ""} onClick={() => setVehicleClass(id)}>{id.toUpperCase()}</button>
+                  <button key={id} disabled={!progression.unlockedVehicles.includes(id)} className={`${vehicleClass === id ? "selected" : ""}${progression.unlockedVehicles.includes(id) ? "" : " locked"}`} onClick={() => chooseVehicle(id)}>{id.toUpperCase()}{progression.unlockedVehicles.includes(id) ? "" : " 🔒"}</button>
                 ))}
               </div>
+              {raceMode === "championship" && <small>CHAMPIONSHIP POINTS {progression.points}</small>}
             </>}
             {stats.phase === "finished" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
             <button className="start-button" onClick={stats.phase === "finished" ? resetRace : startRace}>
@@ -266,6 +313,11 @@ export default function Home() {
             {stats.bestLap !== null && <small>BEST {formatTime(stats.bestLap)}</small>}
           </div>
         )}
+        {!settings.onboardingSeen && stats.phase === "ready" && <div className="tutorial-card">
+          <strong>QUICK START</strong>
+          <span><b>GAS</b> accelerate · <b>STEER</b> turn · <b>BRAKE</b> to drift · pass every checkpoint</span>
+          <button onClick={() => updateSettings({ onboardingSeen: true })}>GOT IT</button>
+        </div>}
 
         <button className="settings-button" onClick={() => setSettingsOpen(true)} aria-label="Open controls and settings">☰</button>
         <span className="renderer-badge">{stats.renderer === "webgl" ? "WEBGL" : "CANVAS 3D"}</span>
@@ -282,7 +334,18 @@ export default function Home() {
               <p><b>GAS</b>で加速、画面左下のエリアを左右へスライドして曲がります。<b>BRAKE</b>は減速と急旋回に使えます。</p>
               <p>コース上の黄色いゲートを3つ通過してから、緑のSTART/GOALゲートへ戻ると1周クリアです。</p>
               <p className="settings-note">キーボードでは W / ↑ がアクセル、S / ↓ がブレーキ、A・D / ←・→ がステアリング。3D画面のドラッグでカメラを回せます。</p>
-              <label className="settings-toggle"><input type="checkbox" checked={ghostEnabled} onChange={(event) => setGhostEnabled(event.target.checked)} /> SELF-BEST GHOST</label>
+              <div className="settings-grid">
+                <label className="settings-toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={(event) => updateSettings({ soundEnabled: event.target.checked })} /> SOUND</label>
+                <label className="settings-toggle"><input type="checkbox" checked={settings.musicEnabled} onChange={(event) => updateSettings({ musicEnabled: event.target.checked })} /> MUSIC</label>
+                <label className="settings-toggle"><input type="checkbox" checked={settings.ghostEnabled} onChange={(event) => updateSettings({ ghostEnabled: event.target.checked })} /> GHOST ON</label>
+                <label className="settings-toggle"><input type="checkbox" checked={settings.cameraShake} onChange={(event) => updateSettings({ cameraShake: event.target.checked })} /> CAMERA SHAKE</label>
+                <label className="settings-toggle"><input type="checkbox" checked={settings.debugTelemetry} onChange={(event) => updateSettings({ debugTelemetry: event.target.checked })} /> DEBUG TELEMETRY</label>
+              </div>
+              <label className="settings-range">CAMERA SENSITIVITY <input type="range" min="0.5" max="1.6" step="0.1" value={settings.cameraSensitivity} onChange={(event) => updateSettings({ cameraSensitivity: Number(event.target.value) })} /></label>
+              <label className="settings-range">TOUCH STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
+              <div className="settings-choice"><span>STEERING DIRECTION</span><button className={settings.steeringDirection === "inverted" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "inverted" })}>SCREEN LEFT = LEFT</button><button className={settings.steeringDirection === "normal" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "normal" })}>NORMAL</button></div>
+              <div className="settings-choice"><span>GRAPHICS</span>{(["low", "normal", "high"] as const).map((quality) => <button key={quality} className={settings.graphicsQuality === quality ? "selected" : ""} onClick={() => updateSettings({ graphicsQuality: quality })}>{quality.toUpperCase()}</button>)}</div>
+              <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
             </div>
             <button className="settings-done" onClick={() => setSettingsOpen(false)}>BACK TO RACE</button>
           </div>
