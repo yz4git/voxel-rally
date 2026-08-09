@@ -1,5 +1,6 @@
 export type RallyPhase = "ready" | "countdown" | "racing" | "finished";
 export type RallyMedal = "BRONZE" | "SILVER" | "GOLD";
+export type RallySurface = "road" | "gravel" | "grass";
 
 export interface RallyInputState {
   throttle: number;
@@ -20,6 +21,20 @@ export interface RallyVehicleSnapshot {
   airborne: boolean;
   collisionImpact: number;
   grounded: boolean;
+}
+
+export interface RallyTelemetry {
+  speed: number;
+  forwardSpeed: number;
+  lateralSpeed: number;
+  slipAngle: number;
+  steer: number;
+  throttle: number;
+  brake: number;
+  grounded: boolean;
+  surface: RallySurface;
+  drifting: boolean;
+  airTime: number;
 }
 
 export interface RallyStats {
