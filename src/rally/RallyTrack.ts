@@ -242,6 +242,10 @@ export class RallyTrack {
     const indices: number[] = [];
     const roadColor = new THREE.Color(0x46596a);
     const edgeColor = new THREE.Color(0x8b9a9d);
+    const leftIndices: number[] = [];
+    const rightIndices: number[] = [];
+    const centerLeftIndices: number[] = [];
+    const centerRightIndices: number[] = [];
     for (let index = 0; index <= SEGMENTS; index += 1) {
       const sample = this.sampleAtDistance((this.length * index) / SEGMENTS);
       const sideX = -sample.tangentZ;
@@ -249,16 +253,20 @@ export class RallyTrack {
       const halfWidth = TRACK_WIDTH / 2;
       const left = appendVertex(positions, colors, sample.x + sideX * halfWidth, sample.y + 0.035, sample.z + sideZ * halfWidth, edgeColor);
       const right = appendVertex(positions, colors, sample.x - sideX * halfWidth, sample.y + 0.035, sample.z - sideZ * halfWidth, edgeColor);
+      leftIndices.push(left);
+      rightIndices.push(right);
       if (index > 0) {
-        const previousLeft = left - 2;
-        const previousRight = right - 2;
-        appendQuad(indices, previousLeft, previousRight, right, left);
+        appendQuad(indices, leftIndices[index - 1], rightIndices[index - 1], right, left);
       }
       if (index % 2 === 0) {
         const centerLeft = appendVertex(positions, colors, sample.x + sideX * 0.18, sample.y + 0.045, sample.z + sideZ * 0.18, roadColor);
         const centerRight = appendVertex(positions, colors, sample.x - sideX * 0.18, sample.y + 0.045, sample.z - sideZ * 0.18, roadColor);
-        if (index > 1) appendQuad(indices, centerLeft - 2, centerRight - 2, centerRight, centerLeft);
+        centerLeftIndices.push(centerLeft);
+        centerRightIndices.push(centerRight);
       }
+    }
+    for (let index = 1; index < centerLeftIndices.length; index += 1) {
+      appendQuad(indices, centerLeftIndices[index - 1], centerRightIndices[index - 1], centerRightIndices[index], centerLeftIndices[index]);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
