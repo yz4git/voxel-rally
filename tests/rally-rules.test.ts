@@ -435,3 +435,14 @@ test("badlands definition offers wide off-road sections and multiple destructibl
   assert.ok(track.length > 400);
   track.dispose();
 });
+
+test("route graph keeps branch choices connected between checkpoint nodes", () => {
+  const track = new RallyTrack(TRACK_03);
+  assert.ok(track.routeGraph);
+  assert.equal(track.routeGraph.edgesFrom("start").length, 2);
+  assert.equal(track.routeGraph.isValidTransition(null, "badlands-main-1"), true);
+  assert.equal(track.routeGraph.isValidTransition(null, "badlands-main-2"), false);
+  assert.equal(track.routeGraph.isValidTransition("badlands-main-1", "badlands-jump-2"), true);
+  assert.equal(track.routeGraph.edgeById("badlands-destroy-1")?.kind, "destructible");
+  track.dispose();
+});
