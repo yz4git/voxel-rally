@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
@@ -12,6 +13,22 @@ test("track exposes a closed course with ordered checkpoints", () => {
   const loopedStart = track.sampleAtDistance(track.length);
   assert.ok(Math.hypot(start.x - loopedStart.x, start.z - loopedStart.z) < 0.01);
   assert.notEqual(track.sampleCheckpoint(1).distance, track.sampleCheckpoint(0).distance);
+  track.dispose();
+});
+
+test("terrain mesh faces upward for WebGL back-face culling", () => {
+  const track = new RallyTrack();
+  const terrain = track.group.children[0] as THREE.Mesh;
+  const positions = terrain.geometry.getAttribute("position");
+  const index = terrain.geometry.getIndex();
+  assert.ok(index);
+
+  const a = new THREE.Vector3().fromBufferAttribute(positions, index.getX(0));
+  const b = new THREE.Vector3().fromBufferAttribute(positions, index.getX(1));
+  const c = new THREE.Vector3().fromBufferAttribute(positions, index.getX(2));
+  const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+  assert.ok(normal.y > 0, "terrain front-face normal should point upward");
+
   track.dispose();
 });
 
