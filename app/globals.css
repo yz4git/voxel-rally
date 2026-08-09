@@ -27,6 +27,9 @@ button { font: inherit; cursor: pointer; }
 .hud-lap { min-width: 106px; }
 .hud-checkpoint strong { color: #9de6dc; }
 .hud-progress strong { color: #b8c7ff; }
+.hud-ghost strong { color: #9af4e7; }
+.hud-ghost.ghost-behind strong { color: #ffcf8a; }
+.hud-ghost.ghost-ahead strong { color: #8affd9; }
 .wrong-way-warning { position: absolute; z-index: 3; top: max(112px, calc(env(safe-area-inset-top) + 106px)); left: 50%; padding: 6px 13px; transform: translateX(-50%); border: 1px solid rgba(255, 118, 103, .72); border-radius: 99px; color: #fff0e8; background: rgba(132, 35, 33, .72); font-size: 11px; font-weight: 950; letter-spacing: .16em; pointer-events: none; }
 
 .rally-message { position: absolute; z-index: 3; top: max(76px, calc(env(safe-area-inset-top) + 70px)); left: 50%; display: grid; gap: 5px; min-width: 160px; padding: 8px 16px; transform: translateX(-50%); border-radius: 99px; color: #f1ffff; background: rgba(5, 20, 28, .5); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-align: center; text-shadow: 0 2px 7px rgba(0,0,0,.3); pointer-events: none; }
