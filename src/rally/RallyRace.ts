@@ -39,6 +39,7 @@ export class RallyRace {
   start(): void {
     if (this.phase === "countdown" || this.phase === "racing") return;
     this.car.reset();
+    this.track.resetObstacles();
     this.phase = "countdown";
     this.countdown = COUNTDOWN_SECONDS;
     this.lapTime = 0;
@@ -59,6 +60,7 @@ export class RallyRace {
 
   reset(): void {
     this.car.reset();
+    this.track.resetObstacles();
     this.phase = "ready";
     this.countdown = 0;
     this.lapTime = 0;
