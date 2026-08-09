@@ -6,6 +6,7 @@ import { RallyCanvasPreview } from "../src/rally/RallyCanvasPreview";
 import { RallyWebGLDemo } from "../src/rally/RallyWebGLDemo";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
+import type { RallyVehicleId } from "../src/rally/VehicleDefinition";
 
 const INITIAL_STATS: RallyStats = {
   phase: "ready",
@@ -29,7 +30,8 @@ const INITIAL_STATS: RallyStats = {
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, grounded: true },
+  vehicleId: "compact",
   renderer: "webgl",
 };
 
@@ -55,6 +57,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ghostEnabled, setGhostEnabled] = useState(true);
   const [raceMode, setRaceMode] = useState<RallyMode>("time-attack");
+  const [vehicleClass, setVehicleClass] = useState<RallyVehicleId>("compact");
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,6 +111,10 @@ export default function Home() {
   useEffect(() => {
     demoRef.current?.setRaceMode(raceMode);
   }, [raceMode]);
+
+  useEffect(() => {
+    demoRef.current?.setVehicleClass(vehicleClass);
+  }, [vehicleClass]);
 
   const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const zone = steerZoneRef.current;
@@ -242,7 +249,15 @@ export default function Home() {
             <span className="race-kicker">VOXEL RALLY · TRACK 01</span>
             <strong>{stats.phase === "finished" ? "GOAL!" : "READY?"}</strong>
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
-            {stats.phase === "ready" && <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button></div>}
+            {stats.phase === "ready" && <>
+              <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button></div>
+              <div className="vehicle-select" aria-label="Select rally vehicle">
+                <span>CAR</span>
+                {(["compact", "muscle", "buggy"] as RallyVehicleId[]).map((id) => (
+                  <button key={id} className={vehicleClass === id ? "selected" : ""} onClick={() => setVehicleClass(id)}>{id.toUpperCase()}</button>
+                ))}
+              </div>
+            </>}
             {stats.phase === "finished" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
             <button className="start-button" onClick={stats.phase === "finished" ? resetRace : startRace}>
               {stats.phase === "finished" ? "RESTART" : "START"}
