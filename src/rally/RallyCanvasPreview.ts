@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
 import { RallyAudio } from "./RallyAudio";
+import { RallyGhostPlayback, RallyGhostRecorder } from "./RallyGhost";
 import { RallyChaseCamera } from "./RallyChaseCamera";
 import type { RallyDemoHandle } from "./RallyDemo";
 import { RallyInput } from "./RallyInput";
@@ -16,6 +17,8 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly race: RallyRace;
   private readonly chaseCamera = new RallyChaseCamera();
   private readonly audio = new RallyAudio();
+  private readonly ghostPlayback = new RallyGhostPlayback("track-01");
+  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => this.ghostPlayback.setRun(run));
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
@@ -48,8 +51,9 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.animate();
   }
 
-  startRace(): void { this.audio.activate(); this.race.start(); }
-  resetRace(): void { this.audio.activate(); this.race.reset(); }
+  startRace(): void { this.audio.activate(); this.ghostRecorder.begin(); this.race.start(); }
+  resetRace(): void { this.audio.activate(); this.ghostRecorder.cancel(); this.race.reset(); }
+  setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; }
   setSteering(value: number | null): void { this.input.setSteering(value); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
@@ -82,9 +86,10 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      this.race.update(this.input.snapshot(), delta);
+    this.race.update(this.input.snapshot(), delta);
       this.chaseCamera.update(this.car, delta);
       this.audio.update(this.car, this.race.phase, delta);
+      this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap);
       this.draw();
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
@@ -155,6 +160,17 @@ export class RallyCanvasPreview implements RallyDemoHandle {
 
     const carX = width / 2;
     const carY = height * 0.75;
+    const ghost = this.ghostPlayback.sampleAt(this.race.lapTime);
+    if (ghost) {
+      const projectedGhost = project(ghost.x, ghost.y, ghost.z);
+      context.save();
+      context.globalAlpha = 0.3;
+      context.translate(projectedGhost.x, projectedGhost.y);
+      context.rotate(-ghost.heading + Math.PI / 2);
+      context.fillStyle = "#9af4e7";
+      context.fillRect(-12, -22, 24, 44);
+      context.restore();
+    }
     if (this.car.drifting || !this.car.grounded) {
       context.fillStyle = "rgba(215, 191, 126, .48)";
       for (let index = 0; index < 4; index += 1) {
