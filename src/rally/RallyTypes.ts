@@ -44,6 +44,8 @@ export interface RallyTelemetry {
 }
 
 export interface RallyStats {
+  trackId: string;
+  trackName: string;
   phase: RallyPhase;
   countdown: number;
   lapTime: number;
@@ -60,6 +62,7 @@ export interface RallyStats {
   ghostDelta: number | null;
   ghostState: RallyGhostDeltaState;
   environmentVariant: "dry" | "wet" | "sunset";
+  telemetry: RallyTelemetry;
   mode: RallyMode;
   position: number;
   racers: number;
