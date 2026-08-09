@@ -105,6 +105,28 @@ test("suspension exposes four-point contact state and landing recovery", () => {
   track.dispose();
 });
 
+test("brake and steering create a recoverable arcade drift", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  for (let frame = 0; frame < 120; frame += 1) {
+    car.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true);
+  }
+  const speedBeforeDrift = car.speed;
+  for (let frame = 0; frame < 24; frame += 1) {
+    car.update({ throttle: 0, brake: 1, steer: 0.8 }, 1 / 60, true);
+  }
+  assert.equal(car.drifting, true);
+  assert.ok(Math.abs(car.slipAngle) > 0.05);
+  assert.ok(car.speed > speedBeforeDrift * 0.45);
+  const slidingSpeed = Math.abs(car.lateralVelocity);
+  for (let frame = 0; frame < 45; frame += 1) {
+    car.update({ throttle: 0, brake: 1, steer: -0.8 }, 1 / 60, true);
+  }
+  assert.ok(Math.abs(car.lateralVelocity) < slidingSpeed);
+  car.dispose();
+  track.dispose();
+});
+
 test("arcade car exposes forward and lateral velocity with speed-limited steering", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
