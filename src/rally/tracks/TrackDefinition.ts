@@ -1,6 +1,7 @@
 import type { RallySurface } from "../RallyTypes";
 import type { RallyObstacleKind } from "../RallyTrack";
 import type { RallyRouteGraphDefinition } from "../RallyRouteGraph";
+import type { RallyEnvironmentVariant } from "../RallySurface";
 
 export interface TrackControlPoint {
   x: number;
@@ -52,6 +53,7 @@ export interface RallyTrackDefinition {
   shortcutZones?: readonly TrackShortcutDefinition[];
   obstacles?: readonly TrackObstacleDefinition[];
   scenery?: TrackSceneryRules;
+  environmentVariant?: RallyEnvironmentVariant;
   routeGraph?: RallyRouteGraphDefinition;
   medalTimes: Readonly<{ bronze: number; silver: number; gold: number }>;
 }
