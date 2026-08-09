@@ -47,6 +47,7 @@ button { font: inherit; cursor: pointer; }
 .race-kicker { color: #89e9d6; font-size: 8px; font-weight: 900; letter-spacing: .2em; }
 .race-panel strong { color: #fbffff; font-size: 36px; line-height: 1; letter-spacing: .06em; }
 .race-panel p { margin: 0; color: #b7d2d5; font-size: 12px; }
+.race-medal { color: #ffe17a !important; font-size: 17px !important; letter-spacing: .18em; }
 .start-button { min-width: 150px; margin-top: 7px; padding: 12px 24px; border: 1px solid rgba(255, 227, 116, .8); border-radius: 11px; color: #2b2508; background: #ffda63; font-size: 12px; font-weight: 950; letter-spacing: .14em; box-shadow: 0 6px 18px rgba(255, 207, 80, .18); }
 .start-button:active { transform: scale(.96); }
 .race-panel small { color: #9ddbd2; font-size: 10px; letter-spacing: .12em; }
