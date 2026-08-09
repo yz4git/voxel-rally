@@ -35,6 +35,7 @@ export class RallyRace {
   constructor(
     readonly track: RallyTrack,
     readonly car: RallyCar,
+    private readonly persistProgress = true,
   ) {
     const progress = loadTrackProgress(this.track.id);
     this.ghostPlayback = new RallyGhostPlayback(this.track.id);
@@ -178,7 +179,9 @@ export class RallyRace {
           this.bestSplits.push(this.currentSplits[index]);
         }
         this.medal = medalForLapTime(this.lapTime, this.track.definition.medalTimes);
-        saveTrackProgress({ trackId: this.track.id, bestLap: this.bestLap, bestSplits: this.bestSplits });
+        if (this.persistProgress) {
+          saveTrackProgress({ trackId: this.track.id, bestLap: this.bestLap, bestSplits: this.bestSplits });
+        }
         this.message = "GOAL! 1周クリア";
       }
     }
@@ -231,6 +234,9 @@ export class RallyRace {
       bestDelta: this.bestDelta,
       ghostDelta: ghost.delta,
       ghostState: ghost.state,
+      mode: "time-attack",
+      position: 1,
+      racers: 1,
       bestSplits: this.bestSplits,
       message: this.message,
       grounded: this.car.grounded,
