@@ -236,6 +236,7 @@ export class RallyRace {
       bestDelta: this.bestDelta,
       ghostDelta: ghost.delta,
       ghostState: ghost.state,
+      environmentVariant: this.track.environmentVariant,
       mode: "time-attack",
       position: 1,
       racers: 1,
