@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RALLY_CONFIG } from "./RallyConfig";
 
 export interface TrackSample {
   x: number;
@@ -15,16 +16,18 @@ export interface TrackNearestPoint extends TrackSample {
   distanceSquared: number;
 }
 
-const SEGMENTS = 192;
-const TRACK_WIDTH = 9;
-const TRACK_RADIUS_X = 28;
-const TRACK_RADIUS_Z = 52;
-const TRACK_CENTER_Z = 70;
-const TERRAIN_STEP = 4;
-const TERRAIN_MIN_X = -60;
-const TERRAIN_MAX_X = 60;
-const TERRAIN_MIN_Z = -34;
-const TERRAIN_MAX_Z = 186;
+const {
+  segments: SEGMENTS,
+  width: TRACK_WIDTH,
+  radiusX: TRACK_RADIUS_X,
+  radiusZ: TRACK_RADIUS_Z,
+  centerZ: TRACK_CENTER_Z,
+  terrainStep: TERRAIN_STEP,
+  terrainMinX: TERRAIN_MIN_X,
+  terrainMaxX: TERRAIN_MAX_X,
+  terrainMinZ: TERRAIN_MIN_Z,
+  terrainMaxZ: TERRAIN_MAX_Z,
+} = RALLY_CONFIG.track;
 
 function lerp(a: number, b: number, amount: number): number {
   return a + (b - a) * amount;
