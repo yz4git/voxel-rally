@@ -3,6 +3,7 @@ import { RALLY_CONFIG } from "./RallyConfig";
 import { TRACK_01 } from "./tracks/Track01";
 import type { RallyTrackDefinition, TrackControlPoint } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
+import { RallyRouteGraph } from "./RallyRouteGraph";
 
 export interface TrackSample {
   x: number;
@@ -110,6 +111,7 @@ export class RallyTrack {
   readonly checkpoints: readonly number[];
   readonly obstacles: RallyObstacle[];
   readonly shortcutZones: readonly RallyShortcutZone[];
+  readonly routeGraph: RallyRouteGraph | null;
   private readonly samples: TrackSample[];
   private lastNearestSegment = 0;
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
@@ -127,6 +129,7 @@ export class RallyTrack {
       active: true,
     }));
     this.shortcutZones = [...(definition.shortcutZones ?? [])];
+    this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
     this.samples = this.createSamples();
     this.length = this.samples[this.samples.length - 1].distance;
     this.buildVisuals();
