@@ -194,7 +194,7 @@ export default function Home() {
             <span>BEST DELTA</span>
             <strong>{formatGhostDelta(stats.ghostDelta)}<small> SEC</small></strong>
           </div>
-          {stats.mode === "race" && <div className="hud-card hud-position"><span>POSITION</span><strong>{stats.position}<small> / {stats.racers}</small></strong></div>}
+          {stats.mode !== "time-attack" && <div className="hud-card hud-position"><span>POSITION</span><strong>{stats.position}<small> / {stats.racers}</small></strong></div>}
         </div>
 
         <div className={`rally-message phase-${stats.phase}`}>
@@ -250,7 +250,7 @@ export default function Home() {
             <strong>{stats.phase === "finished" ? "GOAL!" : "READY?"}</strong>
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
             {stats.phase === "ready" && <>
-              <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button></div>
+              <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button><button className={raceMode === "championship" ? "selected" : ""} onClick={() => setRaceMode("championship")}>CHAMPIONSHIP</button></div>
               <div className="vehicle-select" aria-label="Select rally vehicle">
                 <span>CAR</span>
                 {(["compact", "muscle", "buggy"] as RallyVehicleId[]).map((id) => (
