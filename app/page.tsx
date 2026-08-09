@@ -16,7 +16,7 @@ const INITIAL_STATS: RallyStats = {
   totalCheckpoints: 3,
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, grounded: true },
+  vehicle: { x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, grounded: true },
   renderer: "webgl",
 };
 
