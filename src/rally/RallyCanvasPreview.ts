@@ -8,6 +8,8 @@ import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
 import { RallyRaceMode } from "./RallyRaceMode";
 import { RallyTrack } from "./RallyTrack";
+import { createRallyTrack } from "./RallyTrackCatalog";
+import type { RallySettings } from "./RallySettings";
 import type { RallyMode, RallyStats } from "./RallyTypes";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
@@ -21,11 +23,8 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly raceMode: RallyRaceMode;
   private readonly chaseCamera = new RallyChaseCamera();
   private readonly audio = new RallyAudio();
-  private readonly ghostPlayback = new RallyGhostPlayback("track-01");
-  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => {
-    this.ghostPlayback.setRun(run);
-    this.race.setGhostRun(run);
-  });
+  private readonly ghostPlayback: RallyGhostPlayback;
+  private readonly ghostRecorder: RallyGhostRecorder;
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
@@ -33,10 +32,12 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private statsTimer = 0;
   private paused = false;
   private mode: RallyMode = "time-attack";
+  private graphicsPixelRatio = 1.5;
 
   constructor(
     private readonly mount: HTMLElement,
     onStats: (stats: RallyStats) => void,
+    trackId = "track-01",
   ) {
     this.onStats = onStats;
     this.canvas = document.createElement("canvas");
@@ -46,7 +47,12 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     if (!context) throw new Error("Canvas 2D is unavailable");
     this.context = context;
     this.mount.appendChild(this.canvas);
-    this.track = new RallyTrack();
+    this.track = createRallyTrack(trackId);
+    this.ghostPlayback = new RallyGhostPlayback(trackId);
+    this.ghostRecorder = new RallyGhostRecorder(trackId, (run) => {
+      this.ghostPlayback.setRun(run);
+      this.race.setGhostRun(run);
+    });
     this.car = new RallyCar(this.track);
     this.race = new RallyRace(this.track, this.car);
     this.raceMode = new RallyRaceMode(this.track, this.race);
@@ -66,6 +72,16 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; this.race.setGhostEnabled(enabled); }
   setRaceMode(mode: RallyMode): void { this.mode = mode; this.raceMode.setMode(mode); if (this.race.phase !== "racing" && this.race.phase !== "countdown") this.race.reset(); }
   setVehicleClass(id: RallyVehicleId): void { this.car.setDefinition(getRallyVehicleDefinition(id)); if (this.mode !== "time-attack") this.raceMode.reset(); else this.race.reset(); }
+  setSettings(settings: RallySettings): void {
+    this.input.setSteeringDirection(settings.steeringDirection);
+    this.input.setSteeringSensitivity(settings.touchSteeringSensitivity);
+    this.chaseCamera.setSensitivity(settings.cameraSensitivity);
+    this.chaseCamera.setShakeEnabled(settings.cameraShake);
+    this.audio.setSoundEnabled(settings.soundEnabled);
+    this.audio.setMusicEnabled(settings.musicEnabled);
+    this.graphicsPixelRatio = settings.graphicsQuality === "low" ? 0.9 : settings.graphicsQuality === "high" ? 2 : 1.5;
+    this.resize();
+  }
   setSteering(value: number | null): void { this.input.setSteering(value); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
@@ -88,7 +104,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly resize = (): void => {
     const width = Math.max(1, this.mount.clientWidth);
     const height = Math.max(1, this.mount.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    const ratio = Math.min(window.devicePixelRatio || 1, this.graphicsPixelRatio);
     this.canvas.width = Math.floor(width * ratio);
     this.canvas.height = Math.floor(height * ratio);
     this.canvas.style.width = `${width}px`;
