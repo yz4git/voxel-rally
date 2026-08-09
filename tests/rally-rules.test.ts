@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
+import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { RallyAudio } from "../src/rally/RallyAudio";
 import { medalForLapTime } from "../src/rally/RallyProgress";
@@ -453,5 +454,24 @@ test("route graph keeps branch choices connected between checkpoint nodes", () =
   assert.equal(track.routeGraph.isValidTransition(null, "badlands-main-2"), false);
   assert.equal(track.routeGraph.isValidTransition("badlands-main-1", "badlands-jump-2"), true);
   assert.equal(track.routeGraph.edgeById("badlands-destroy-1")?.kind, "destructible");
+  track.dispose();
+});
+
+test("AI driver produces bounded inputs from shared track and car state", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const driver = new RallyAIDriver(car, track);
+  for (let frame = 0; frame < 240; frame += 1) {
+    const input = driver.update(1 / 60);
+    assert.ok(input.throttle >= 0 && input.throttle <= 1);
+    assert.ok(input.brake >= 0 && input.brake <= 1);
+    assert.ok(input.steer >= -1 && input.steer <= 1);
+    car.update(input, 1 / 60, true);
+  }
+  assert.ok(Number.isFinite(car.position.x));
+  assert.ok(Number.isFinite(car.position.z));
+  assert.ok(Math.abs(car.speed) > 1);
+  assert.equal(driver.difficulty, "normal");
+  car.dispose();
   track.dispose();
 });
