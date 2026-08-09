@@ -3,6 +3,7 @@ import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
+import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { RallyAudio } from "../src/rally/RallyAudio";
 import { medalForLapTime } from "../src/rally/RallyProgress";
@@ -475,6 +476,14 @@ test("AI driver produces bounded inputs from shared track and car state", () => 
   assert.equal(driver.difficulty, "normal");
   car.dispose();
   track.dispose();
+});
+
+test("AI difficulty changes racecraft parameters without changing shared physics", () => {
+  assert.ok(RALLY_AI_PROFILES.easy.reactionTime > RALLY_AI_PROFILES.normal.reactionTime);
+  assert.ok(RALLY_AI_PROFILES.normal.reactionTime > RALLY_AI_PROFILES.hard.reactionTime);
+  assert.ok(RALLY_AI_PROFILES.hard.shortcutUsage > RALLY_AI_PROFILES.easy.shortcutUsage);
+  assert.ok(RALLY_AI_PROFILES.easy.mistakeProbability > RALLY_AI_PROFILES.hard.mistakeProbability);
+  assert.ok(RALLY_AI_PROFILES.hard.overtakeOffset > RALLY_AI_PROFILES.easy.overtakeOffset);
 });
 
 test("race mode starts a player and three AI cars on a non-overlapping grid", () => {
