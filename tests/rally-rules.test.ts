@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { RallyAudio } from "../src/rally/RallyAudio";
+import { medalForLapTime } from "../src/rally/RallyProgress";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
@@ -270,6 +271,13 @@ test("audio feedback remains safe before a browser audio context exists", () => 
   audio.dispose();
   car.dispose();
   track.dispose();
+});
+
+test("time attack medal thresholds are ordered and achievable", () => {
+  assert.equal(medalForLapTime(29.9), "GOLD");
+  assert.equal(medalForLapTime(35.9), "SILVER");
+  assert.equal(medalForLapTime(44.9), "BRONZE");
+  assert.equal(medalForLapTime(45.1), null);
 });
 
 test("reset returns the race to the start gate without losing best time", () => {
