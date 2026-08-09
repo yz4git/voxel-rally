@@ -21,6 +21,7 @@ import { TRACK_03 } from "../src/rally/tracks/Track03";
 import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
 import { parseRallyChampionshipSave, pointsForChampionshipPosition, recordRallyChampionshipResult, RALLY_CHAMPIONSHIP_SAVE_VERSION } from "../src/rally/RallyChampionship";
 import { damageEffects } from "../src/rally/RallyDamage";
+import { getRallySurfaceProfile, listRallySurfaces } from "../src/rally/RallySurface";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -585,4 +586,18 @@ test("time attack disables damage while race participants keep arcade damage", (
   track.dispose();
   void timeAttack;
   void race;
+});
+
+test("surface profiles and weather variants change grip without adding heavy runtime state", () => {
+  assert.deepEqual(listRallySurfaces(), ["road", "asphalt", "dirt", "gravel", "grass", "mud", "rock"]);
+  const dry = getRallySurfaceProfile("asphalt", "dry");
+  const wet = getRallySurfaceProfile("asphalt", "wet");
+  const mud = getRallySurfaceProfile("mud", "dry");
+  assert.ok(wet.grip < dry.grip);
+  assert.ok(wet.rollingResistance > dry.rollingResistance);
+  assert.ok(mud.speedRatio < dry.speedRatio);
+  const mountain = new RallyTrack(TRACK_02);
+  assert.equal(mountain.environmentVariant, "sunset");
+  assert.equal(mountain.queryAt(mountain.sampleAtDistance(mountain.length * 0.7).x, mountain.sampleAtDistance(mountain.length * 0.7).z).surface, "rock");
+  mountain.dispose();
 });
