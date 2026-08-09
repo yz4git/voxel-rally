@@ -12,6 +12,18 @@ export class RallyAudio {
   private previousPhase: RallyPhase = "ready";
   private collisionCooldown = 0;
   private landingCooldown = 0;
+  private soundEnabled = true;
+  private musicEnabled = true;
+
+  setSoundEnabled(enabled: boolean): void {
+    this.soundEnabled = enabled;
+    if (!enabled) {
+      if (this.engineGain) this.engineGain.value = 0;
+      if (this.skidGain) this.skidGain.value = 0;
+    }
+  }
+
+  setMusicEnabled(enabled: boolean): void { this.musicEnabled = enabled; }
 
   activate(): void {
     if (typeof window === "undefined") return;
@@ -36,10 +48,10 @@ export class RallyAudio {
   update(car: RallyCar, phase: RallyPhase, deltaSeconds: number): void {
     this.collisionCooldown = Math.max(0, this.collisionCooldown - deltaSeconds);
     this.landingCooldown = Math.max(0, this.landingCooldown - deltaSeconds);
-    if (!this.context || !this.engine || !this.engineGain || !this.skidGain) return;
+    if (!this.context || !this.engine || !this.engineGain || !this.skidGain || !this.soundEnabled) return;
     const speed = Math.abs(car.speed);
     this.engine.frequency.value = 70 + speed * 7 + (car.drifting ? 8 : 0);
-    this.engineGain.value = phase === "racing" ? 0.012 + Math.min(0.045, speed / 700) : 0.0001;
+    this.engineGain.value = phase === "racing" && this.musicEnabled ? 0.012 + Math.min(0.045, speed / 700) : 0.0001;
     this.skid.frequency.value = 120 + Math.abs(car.slipAngle) * 500;
     this.skidGain.value = car.drifting ? Math.min(0.05, 0.012 + Math.abs(car.slipAngle) * 0.08) : 0.0001;
     if (phase !== this.previousPhase) {
