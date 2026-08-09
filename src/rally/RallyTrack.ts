@@ -19,10 +19,28 @@ export interface TrackNearestPoint extends TrackSample {
   segmentIndex: number;
 }
 
+export type RallyObstacleKind = "tree" | "rock" | "barrier";
+
+export interface RallyObstacle {
+  id: string;
+  x: number;
+  z: number;
+  radius: number;
+  kind: RallyObstacleKind;
+  destructible: boolean;
+  active: boolean;
+}
+
+export interface RallyObstacleCollision extends RallyObstacle {
+  normalX: number;
+  normalZ: number;
+  penetration: number;
+}
+
 export interface RallyTrackQuery extends TrackNearestPoint {
   groundHeight: number;
   onRoad: boolean;
-  surface: "road" | "offroad";
+  surface: "road" | "gravel" | "grass";
   progress: number;
 }
 
@@ -77,8 +95,16 @@ export class RallyTrack {
   readonly length: number;
   readonly width = TRACK_WIDTH;
   readonly checkpoints = [0.25, 0.5, 0.75].map((fraction) => fraction);
+  readonly obstacles: RallyObstacle[] = [
+    { id: "rock-01", x: 38, z: 39, radius: 2.1, kind: "rock", destructible: false, active: true },
+    { id: "tree-01", x: -37, z: 31, radius: 1.7, kind: "tree", destructible: false, active: true },
+    { id: "barrier-01", x: -35, z: 95, radius: 1.5, kind: "barrier", destructible: false, active: true },
+    { id: "rock-02", x: 36, z: 84, radius: 2.4, kind: "rock", destructible: false, active: true },
+    { id: "tree-02", x: 6, z: 148, radius: 1.8, kind: "tree", destructible: false, active: true },
+  ];
   private readonly samples: TrackSample[];
   private lastNearestSegment = 0;
+  private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
 
   constructor() {
     this.samples = this.createSamples();
@@ -129,11 +155,14 @@ export class RallyTrack {
     const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (nearest.roadWidth * 0.72));
     const groundHeight = lerp(this.baseGroundHeight(x, z), nearest.y, roadBlend * roadBlend);
     const onRoad = Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 0.62;
+    const surface = onRoad
+      ? "road"
+      : Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 1.35 ? "gravel" : "grass";
     return {
       ...nearest,
       groundHeight,
       onRoad,
-      surface: onRoad ? "road" : "offroad",
+      surface,
       progress: this.length > 0 ? nearest.distance / this.length : 0,
     };
   }
@@ -144,6 +173,33 @@ export class RallyTrack {
 
   isOnRoad(x: number, z: number): boolean {
     return this.queryAt(x, z).onRoad;
+  }
+
+  obstacleCollision(x: number, z: number, vehicleRadius: number): RallyObstacleCollision | null {
+    for (const obstacle of this.obstacles) {
+      if (!obstacle.active) continue;
+      const dx = x - obstacle.x;
+      const dz = z - obstacle.z;
+      const distance = Math.hypot(dx, dz);
+      const minimumDistance = obstacle.radius + vehicleRadius;
+      if (distance >= minimumDistance) continue;
+      const normalLength = distance || 1;
+      return {
+        ...obstacle,
+        normalX: dx / normalLength,
+        normalZ: dz / normalLength,
+        penetration: minimumDistance - distance,
+      };
+    }
+    return null;
+  }
+
+  destroyObstacle(id: string): boolean {
+    const obstacle = this.obstacles.find((candidate) => candidate.id === id);
+    if (!obstacle || !obstacle.active || !obstacle.destructible) return false;
+    obstacle.active = false;
+    this.obstacleMeshes.get(id)?.removeFromParent();
+    return true;
   }
 
   private searchNearest(x: number, z: number, hintSegment?: number, radius?: number): TrackNearestPoint {
@@ -272,6 +328,7 @@ export class RallyTrack {
     this.group.add(this.buildTerrainMesh());
     this.group.add(this.buildRoadMesh());
     this.group.add(this.buildVoxelScenery());
+    this.buildObstacleVisuals();
     this.samples.forEach((sample, index) => {
       if (index === 0) this.group.add(this.createGate(sample, 0x61e6c1, "START"));
     });
@@ -377,6 +434,31 @@ export class RallyTrack {
     mesh.count = placed;
     mesh.instanceMatrix.needsUpdate = true;
     return mesh;
+  }
+
+  private buildObstacleVisuals(): void {
+    const geometryByKind: Record<RallyObstacleKind, THREE.BufferGeometry> = {
+      tree: new THREE.ConeGeometry(1.5, 4.8, 6),
+      rock: new THREE.DodecahedronGeometry(1.7, 0),
+      barrier: new THREE.BoxGeometry(2.8, 1.2, 0.65),
+    };
+    const materialByKind: Record<RallyObstacleKind, THREE.Material> = {
+      tree: new THREE.MeshLambertMaterial({ color: 0x2e6f4e, flatShading: true }),
+      rock: new THREE.MeshLambertMaterial({ color: 0x68737a, flatShading: true }),
+      barrier: new THREE.MeshLambertMaterial({ color: 0xe07c4d, flatShading: true }),
+    };
+    for (const obstacle of this.obstacles) {
+      const mesh = new THREE.Mesh(geometryByKind[obstacle.kind], materialByKind[obstacle.kind]);
+      mesh.position.set(
+        obstacle.x,
+        this.groundHeight(obstacle.x, obstacle.z) + (obstacle.kind === "barrier" ? 0.6 : 2.1),
+        obstacle.z,
+      );
+      mesh.scale.setScalar(obstacle.radius / 1.7);
+      mesh.userData.obstacleId = obstacle.id;
+      this.obstacleMeshes.set(obstacle.id, mesh);
+      this.group.add(mesh);
+    }
   }
 
   private createGate(sample: TrackSample, color: number, label: string): THREE.Group {
