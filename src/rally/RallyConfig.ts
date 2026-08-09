@@ -47,9 +47,10 @@ export const RALLY_CONFIG = {
     collisionSpeedRatio: 0.34,
   },
   race: {
-    checkpointRadius: 8.2,
     countdownSeconds: 3.2,
     minimumLapSeconds: 5,
+    wrongWaySpeed: 2.2,
+    gateLateralTolerance: 0.82,
   },
 } as const;
 
