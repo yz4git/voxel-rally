@@ -13,6 +13,7 @@ import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
 import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
 import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
+import { TRACK_02 } from "../src/rally/tracks/Track02";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -406,4 +407,17 @@ test("track catalog exposes data-driven definitions by stable id", () => {
   assert.equal(getRallyTrackDefinition("missing-track"), null);
   assert.ok(definitions[0].controlPoints.length >= 4);
   assert.ok(definitions[0].medalTimes.gold < definitions[0].medalTimes.silver);
+});
+
+test("mountain pass definition has narrow elevation changes and its own medals", () => {
+  const track = new RallyTrack(TRACK_02);
+  const heights = TRACK_02.controlPoints.map((point) => point.y);
+  const widths = TRACK_02.controlPoints.map((point) => point.width);
+  assert.equal(track.id, "track-02");
+  assert.equal(track.name, "Mountain Pass");
+  assert.ok(Math.max(...heights) - Math.min(...heights) > 6);
+  assert.ok(Math.min(...widths) < Math.min(...TRACK_01_DEFINITION.map((point) => point.width)));
+  assert.equal(track.shortcutZones.length, 1);
+  assert.ok(track.definition.medalTimes.gold < 45);
+  track.dispose();
 });
