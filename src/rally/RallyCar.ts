@@ -181,10 +181,16 @@ export class RallyCar {
     if (collision) {
       this.position.x += collision.normalX * collision.penetration;
       this.position.z += collision.normalZ * collision.penetration;
-      this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
-      this.lateralVelocity *= -0.25;
-      this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
-      this.collisionImpact = Math.min(1, Math.abs(this.speed) / MAX_SPEED + 0.25);
+      const canBreakShortcut = collision.destructible && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed;
+      if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
+        this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
+        this.collisionImpact = Math.min(1, Math.abs(this.speed) / MAX_SPEED + 0.18);
+      } else {
+        this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
+        this.lateralVelocity *= -0.25;
+        this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
+        this.collisionImpact = Math.min(1, Math.abs(this.speed) / MAX_SPEED + 0.25);
+      }
     }
     this.collisionImpact = Math.max(0, this.collisionImpact - delta * 4);
 
