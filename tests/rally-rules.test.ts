@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
+import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
@@ -238,6 +239,25 @@ test("checkpoint progress accepts a fast gate sweep and flags reverse crossing",
   assert.equal(reverseRace.missedCheckpoint, true);
   car.dispose();
   reverseCar.dispose();
+  track.dispose();
+});
+
+test("chase camera follows speed, drift, and impact state", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const camera = new RallyChaseCamera();
+  camera.update(car, 1 / 60);
+  assert.equal(camera.fov, 58);
+  car.speed = 28;
+  car.forwardVelocity = 28;
+  car.drifting = true;
+  car.collisionImpact = 1;
+  camera.drag(40, -10);
+  camera.update(car, 1 / 60);
+  assert.ok(camera.fov > 65);
+  assert.ok(camera.position.distanceTo(car.position) > 8);
+  assert.ok(camera.target.distanceTo(car.position) > 2);
+  car.dispose();
   track.dispose();
 });
 
