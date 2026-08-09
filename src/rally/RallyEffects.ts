@@ -11,10 +11,12 @@ export class RallyEffects {
   private readonly velocityX = new Float32Array(MAX_PARTICLES);
   private readonly velocityY = new Float32Array(MAX_PARTICLES);
   private readonly velocityZ = new Float32Array(MAX_PARTICLES);
+  private readonly smoke = new Uint8Array(MAX_PARTICLES);
   private readonly geometry = new THREE.BufferGeometry();
   private readonly points: THREE.Points;
   private cursor = 0;
   private emissionTimer = 0;
+  private smokeTimer = 0;
   private previousCheckpoint = 0;
   private previousLanding = 0;
   private previousCollision = 0;
@@ -42,11 +44,11 @@ export class RallyEffects {
       this.positions[index * 3] += this.velocityX[index] * delta;
       this.positions[index * 3 + 1] += this.velocityY[index] * delta;
       this.positions[index * 3 + 2] += this.velocityZ[index] * delta;
-      this.velocityY[index] -= 2.5 * delta;
+      this.velocityY[index] -= (this.smoke[index] ? 0.35 : 2.5) * delta;
       const brightness = Math.max(0, this.life[index]);
-      this.colors[index * 3] = brightness;
-      this.colors[index * 3 + 1] = brightness * 0.72;
-      this.colors[index * 3 + 2] = brightness * 0.38;
+      this.colors[index * 3] = this.smoke[index] ? brightness * 0.72 : brightness;
+      this.colors[index * 3 + 1] = this.smoke[index] ? brightness * 0.72 : brightness * 0.72;
+      this.colors[index * 3 + 2] = this.smoke[index] ? brightness * 0.75 : brightness * 0.38;
     }
     if (this.emissionTimer <= 0 && (car.drifting || !car.grounded || Math.abs(car.speed) > 10)) {
       this.emit(car, car.drifting ? 2 : 1, car.drifting ? 0.7 : 0.45);
@@ -54,6 +56,11 @@ export class RallyEffects {
     }
     if (car.landingImpact > 0.3 && this.previousLanding <= 0.3) this.emit(car, 10, 1);
     if (car.collisionImpact > 0.45 && this.previousCollision <= 0.45) this.emit(car, 8, 0.9);
+    this.smokeTimer -= delta;
+    if (car.smokeLevel > 0 && this.smokeTimer <= 0) {
+      this.emitSmoke(car, car.smokeLevel > 0.65 ? 2 : 1);
+      this.smokeTimer = 0.14;
+    }
     if (checkpoint > this.previousCheckpoint) this.emit(car, 12, 0.85);
     this.previousLanding = car.landingImpact;
     this.previousCollision = car.collisionImpact;
@@ -72,12 +79,28 @@ export class RallyEffects {
       const index = this.cursor;
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.65 + strength * 0.35;
+      this.smoke[index] = 0;
       this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 1.4;
       this.positions[index * 3 + 1] = car.position.y - 0.35 + Math.random() * 0.25;
       this.positions[index * 3 + 2] = car.position.z + (Math.random() - 0.5) * 1.4;
       this.velocityX[index] = (Math.random() - 0.5) * strength * 2;
       this.velocityY[index] = Math.random() * strength * 1.3;
       this.velocityZ[index] = (Math.random() - 0.5) * strength * 2;
+    }
+  }
+
+  private emitSmoke(car: RallyCar, count: number): void {
+    for (let countIndex = 0; countIndex < count; countIndex += 1) {
+      const index = this.cursor;
+      this.cursor = (this.cursor + 1) % MAX_PARTICLES;
+      this.life[index] = 0.9;
+      this.smoke[index] = 1;
+      this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 0.7;
+      this.positions[index * 3 + 1] = car.position.y + 0.75 + Math.random() * 0.35;
+      this.positions[index * 3 + 2] = car.position.z - 1.1 + (Math.random() - 0.5) * 0.5;
+      this.velocityX[index] = (Math.random() - 0.5) * 0.45;
+      this.velocityY[index] = 0.5 + Math.random() * 0.35;
+      this.velocityZ[index] = (Math.random() - 0.5) * 0.45;
     }
   }
 }
