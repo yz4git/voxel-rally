@@ -28,6 +28,13 @@ export const RALLY_CONFIG = {
     steeringRateHighSpeed: 0.92,
     steeringSlipForce: 0.14,
     reverseAcceleration: 7.5,
+    bodyWidth: 1.8,
+    bodyLength: 2.8,
+    gravity: 26,
+    suspensionSpring: 18,
+    suspensionDamping: 24,
+    takeoffGap: 0.42,
+    landingTolerance: 0.18,
   },
   race: {
     checkpointRadius: 8.2,
