@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
+import { RallyAudio } from "./RallyAudio";
 import { RallyChaseCamera } from "./RallyChaseCamera";
 import type { RallyDemoHandle } from "./RallyDemo";
+import { RallyEffects } from "./RallyEffects";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
 import { RallyTrack } from "./RallyTrack";
@@ -12,6 +14,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 260);
   private readonly chaseCamera = new RallyChaseCamera();
+  private readonly audio = new RallyAudio();
+  private readonly effects = new RallyEffects();
   private readonly track: RallyTrack;
   private readonly car: RallyCar;
   private readonly race: RallyRace;
@@ -45,6 +49,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
 
     this.track = new RallyTrack();
     this.scene.add(this.track.group);
+    this.scene.add(this.effects.group);
     this.car = new RallyCar(this.track);
     this.scene.add(this.car.group);
     this.race = new RallyRace(this.track, this.car);
@@ -59,10 +64,12 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   }
 
   startRace(): void {
+    this.audio.activate();
     this.race.start();
   }
 
   resetRace(): void {
+    this.audio.activate();
     this.race.reset();
   }
 
@@ -100,6 +107,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.input.detach();
     this.car.dispose();
     this.track.dispose();
+    this.effects.dispose();
+    this.audio.dispose();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
     this.renderer.domElement.removeEventListener("webglcontextrestored", this.handleContextRestored);
     this.renderer.dispose();
@@ -140,6 +149,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
       this.race.update(this.input.snapshot(), delta);
+      this.effects.update(this.car, this.race.nextCheckpoint, delta);
+      this.audio.update(this.car, this.race.phase, delta);
       this.updateCamera(delta);
       this.renderer.render(this.scene, this.camera);
       this.statsTimer += delta;
