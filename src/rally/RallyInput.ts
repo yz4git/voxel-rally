@@ -1,5 +1,7 @@
 import type { RallyInputState } from "./RallyTypes";
 
+export type RallySteeringDirection = "normal" | "inverted";
+
 export interface RallyInputCallbacks {
   onCameraMove: (deltaX: number, deltaY: number) => void;
 }
@@ -51,6 +53,8 @@ export class RallyInput {
   private smoothedSteer = 0;
   private manualThrottle = false;
   private manualBrake = false;
+  private steeringDirection: RallySteeringDirection = "inverted";
+  private steeringSensitivity = 1;
 
   constructor(private readonly callbacks: RallyInputCallbacks) {}
 
@@ -88,7 +92,8 @@ export class RallyInput {
     // Screen-left remains a left turn after the single, explicit inversion.
     // Dead-zone and smoothing happen after inversion so every input source
     // shares the same steering semantics.
-    const targetSteer = applyDeadZone(invertSteering(rawSteer));
+    const directedSteer = this.steeringDirection === "inverted" ? invertSteering(rawSteer) : rawSteer;
+    const targetSteer = applyDeadZone(clamp(directedSteer * this.steeringSensitivity));
     this.smoothedSteer = approach(this.smoothedSteer, targetSteer, STEERING_RESPONSE / 60);
     return {
       steer: this.smoothedSteer,
@@ -107,6 +112,14 @@ export class RallyInput {
 
   setBrake(active: boolean): void {
     this.manualBrake = active;
+  }
+
+  setSteeringDirection(direction: RallySteeringDirection): void {
+    this.steeringDirection = direction;
+  }
+
+  setSteeringSensitivity(sensitivity: number): void {
+    this.steeringSensitivity = Math.max(0.6, Math.min(1.5, sensitivity));
   }
 
   clear = (): void => {
