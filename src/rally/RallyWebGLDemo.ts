@@ -82,14 +82,14 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   startRace(): void {
     this.audio.activate();
     this.ghostRecorder.begin();
-    if (this.mode === "race") this.raceMode.start();
+    if (this.mode !== "time-attack") this.raceMode.start();
     else this.race.start();
   }
 
   resetRace(): void {
     this.audio.activate();
     this.ghostRecorder.cancel();
-    if (this.mode === "race") this.raceMode.reset();
+    if (this.mode !== "time-attack") this.raceMode.reset();
     else this.race.reset();
   }
 
@@ -106,7 +106,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
 
   setVehicleClass(id: RallyVehicleId): void {
     this.car.setDefinition(getRallyVehicleDefinition(id));
-    if (this.mode === "race") this.raceMode.reset();
+    if (this.mode !== "time-attack") this.raceMode.reset();
     else this.race.reset();
   }
 
@@ -187,7 +187,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      if (this.mode === "race") this.raceMode.update(this.input.snapshot(), delta);
+      if (this.mode !== "time-attack") this.raceMode.update(this.input.snapshot(), delta);
       else this.race.update(this.input.snapshot(), delta);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.ghostVisual.update(this.ghostPlayback.sampleAt(this.race.lapTime));
@@ -198,7 +198,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
         const info = this.renderer.info;
-        this.onStats(this.mode === "race" ? this.raceMode.stats("webgl") : this.race.stats("webgl"));
+        this.onStats(this.mode !== "time-attack" ? this.raceMode.stats("webgl") : this.race.stats("webgl"));
         this.statsTimer = 0;
         void info;
       }
