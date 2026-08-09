@@ -10,6 +10,7 @@ import { RallyGhostPlayback } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
+import { RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
 import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
@@ -473,5 +474,28 @@ test("AI driver produces bounded inputs from shared track and car state", () => 
   assert.ok(Math.abs(car.speed) > 1);
   assert.equal(driver.difficulty, "normal");
   car.dispose();
+  track.dispose();
+});
+
+test("race mode starts a player and three AI cars on a non-overlapping grid", () => {
+  const track = new RallyTrack();
+  const player = new RallyCar(track);
+  const playerRace = new RallyRace(track, player);
+  const mode = new RallyRaceMode(track, playerRace);
+  mode.start();
+  assert.equal(mode.aiCars.length, 3);
+  const positions = [player, ...mode.aiCars].map((car) => ({ x: car.position.x, z: car.position.z }));
+  for (let first = 0; first < positions.length; first += 1) {
+    for (let second = first + 1; second < positions.length; second += 1) {
+      assert.ok(Math.hypot(positions[first].x - positions[second].x, positions[first].z - positions[second].z) > 1);
+    }
+  }
+  for (let frame = 0; frame < 360; frame += 1) mode.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60);
+  const stats = mode.stats("canvas3d");
+  assert.equal(stats.mode, "race");
+  assert.equal(stats.racers, 4);
+  assert.ok(stats.position >= 1 && stats.position <= 4);
+  mode.dispose();
+  player.dispose();
   track.dispose();
 });
