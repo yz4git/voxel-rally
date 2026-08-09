@@ -4,6 +4,7 @@ import { TRACK_01 } from "./tracks/Track01";
 import type { RallyTrackDefinition, TrackControlPoint } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
+import type { RallyEnvironmentVariant } from "./RallySurface";
 
 export interface TrackSample {
   x: number;
@@ -112,6 +113,7 @@ export class RallyTrack {
   readonly obstacles: RallyObstacle[];
   readonly shortcutZones: readonly RallyShortcutZone[];
   readonly routeGraph: RallyRouteGraph | null;
+  readonly environmentVariant: RallyEnvironmentVariant;
   private readonly samples: TrackSample[];
   private lastNearestSegment = 0;
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
@@ -130,6 +132,7 @@ export class RallyTrack {
     }));
     this.shortcutZones = [...(definition.shortcutZones ?? [])];
     this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
+    this.environmentVariant = definition.environmentVariant ?? "dry";
     this.samples = this.createSamples();
     this.length = this.samples[this.samples.length - 1].distance;
     this.buildVisuals();
@@ -396,7 +399,8 @@ export class RallyTrack {
         const x = TERRAIN_MIN_X + column * TERRAIN_STEP;
         const y = this.groundHeight(x, z) - 0.55;
         const shade = 0.19 + ((row + column) % 3) * 0.025;
-        color.setRGB(0.16 + shade * 0.35, 0.27 + shade * 0.55, 0.22 + shade * 0.35);
+        const tint = this.environmentVariant === "sunset" ? [1.12, 0.88, 0.72] : this.environmentVariant === "wet" ? [0.78, 0.88, 1.02] : [1, 1, 1];
+        color.setRGB((0.16 + shade * 0.35) * tint[0], (0.27 + shade * 0.55) * tint[1], (0.22 + shade * 0.35) * tint[2]);
         vertices[row][column] = appendVertex(positions, colors, x, y, z, color);
       }
     }
@@ -418,8 +422,8 @@ export class RallyTrack {
     const positions: number[] = [];
     const colors: number[] = [];
     const indices: number[] = [];
-    const roadColor = new THREE.Color(0x46596a);
-    const edgeColor = new THREE.Color(0x8b9a9d);
+    const roadColor = new THREE.Color(this.environmentVariant === "wet" ? 0x293d4d : this.environmentVariant === "sunset" ? 0x5b4c4d : 0x46596a);
+    const edgeColor = new THREE.Color(this.environmentVariant === "wet" ? 0x617985 : this.environmentVariant === "sunset" ? 0xa1796d : 0x8b9a9d);
     const leftIndices: number[] = [];
     const rightIndices: number[] = [];
     const centerLeftIndices: number[] = [];
@@ -456,7 +460,7 @@ export class RallyTrack {
 
   private buildVoxelScenery(): THREE.InstancedMesh {
     const geometry = new THREE.BoxGeometry(3.6, 3.6, 3.6);
-    const material = new THREE.MeshLambertMaterial({ color: 0x6c8f58, flatShading: true });
+    const material = new THREE.MeshLambertMaterial({ color: this.environmentVariant === "sunset" ? 0x9a7654 : this.environmentVariant === "wet" ? 0x4f6d68 : 0x6c8f58, flatShading: true });
     const scenery = this.definition.scenery ?? { count: 72, radiusX: 38, radiusZ: 82 };
     const count = scenery.count;
     const centerZ = this.definition.controlPoints.reduce((sum, point) => sum + point.z, 0)
