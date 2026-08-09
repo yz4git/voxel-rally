@@ -1,6 +1,6 @@
 export type RallyPhase = "ready" | "countdown" | "racing" | "finished";
 export type RallyMedal = "BRONZE" | "SILVER" | "GOLD";
-export type RallySurface = "road" | "gravel" | "grass";
+export type RallySurface = "road" | "asphalt" | "dirt" | "gravel" | "grass" | "mud" | "rock";
 export type RallyGhostDeltaState = "ahead" | "behind" | "near";
 export type RallyMode = "time-attack" | "race" | "championship";
 import type { RallyVehicleId } from "./VehicleDefinition";
@@ -59,6 +59,7 @@ export interface RallyStats {
   bestDelta: number | null;
   ghostDelta: number | null;
   ghostState: RallyGhostDeltaState;
+  environmentVariant: "dry" | "wet" | "sunset";
   mode: RallyMode;
   position: number;
   racers: number;
