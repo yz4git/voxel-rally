@@ -133,8 +133,9 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       };
     };
 
+    const currentQuery = this.track.queryAt(this.car.position.x, this.car.position.z);
     for (let segment = 54; segment >= -8; segment -= 1) {
-      const distance = this.track.nearest(this.car.position.x, this.car.position.z).distance + segment * 2.4;
+      const distance = currentQuery.distance + segment * 2.4;
       const sample = this.track.sampleAtDistance(distance);
       const halfWidth = sample.roadWidth / 2;
       const left = project(sample.x - sample.tangentZ * halfWidth, sample.y, sample.z + sample.tangentX * halfWidth);
@@ -155,6 +156,21 @@ export class RallyCanvasPreview implements RallyDemoHandle {
         context.fillStyle = "rgba(232, 210, 133, .85)";
         const lane = project(sample.x, sample.y + 0.04, sample.z);
         context.fillRect(lane.x - 2, lane.y - 2, 4, 4);
+      }
+    }
+
+    for (const obstacle of this.track.obstacles) {
+      if (!obstacle.active) continue;
+      const projected = project(obstacle.x, this.track.groundHeight(obstacle.x, obstacle.z) + obstacle.radius, obstacle.z);
+      if (projected.depth < 2 || projected.depth > 180) continue;
+      context.fillStyle = obstacle.destructible ? "#e7a16d" : "#71817c";
+      context.fillRect(projected.x - 6, projected.y - 12, 12, 12);
+    }
+    for (const shortcut of this.track.shortcutZones) {
+      const projected = project(shortcut.entryX, this.track.groundHeight(shortcut.entryX, shortcut.entryZ) + 0.4, shortcut.entryZ);
+      if (projected.depth >= 2 && projected.depth <= 180) {
+        context.fillStyle = "rgba(245, 185, 102, .9)";
+        context.fillRect(projected.x - 9, projected.y - 3, 18, 6);
       }
     }
 
@@ -196,5 +212,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     context.fillStyle = "#eafcff";
     context.font = "700 12px system-ui, sans-serif";
     context.fillText("CANVAS 3D PREVIEW", 23, 30);
+    context.fillText(`PROGRESS ${Math.round(this.race.progress * 100)}%`, 23, 48);
+    if (this.car.drifting) context.fillText("DRIFT", 23, 66);
   }
 }
