@@ -619,3 +619,25 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
   assert.equal(parsed.debugTelemetry, true);
   assert.deepEqual(parseRallySettings({ version: 999 }), DEFAULT_RALLY_SETTINGS);
 });
+
+test("AI completes Track 01 with shared physics and no teleport step", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track, RALLY_VEHICLES.compact);
+  const race = new RallyRace(track, car, false, true);
+  const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES.normal);
+  race.start();
+  let previousX = car.position.x;
+  let previousZ = car.position.z;
+  let largestStep = 0;
+  for (let frame = 0; frame < 3000 && race.phase !== "finished"; frame += 1) {
+    race.update(driver.update(1 / 60), 1 / 60);
+    largestStep = Math.max(largestStep, Math.hypot(car.position.x - previousX, car.position.z - previousZ));
+    previousX = car.position.x;
+    previousZ = car.position.z;
+  }
+  assert.equal(race.phase, "finished");
+  assert.ok(race.lapTime < 55);
+  assert.ok(largestStep < 1.2);
+  car.dispose();
+  track.dispose();
+});
