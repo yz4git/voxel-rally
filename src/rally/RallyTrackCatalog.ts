@@ -1,8 +1,9 @@
 import { RallyTrack } from "./RallyTrack";
 import { TRACK_01 } from "./tracks/Track01";
+import { TRACK_02 } from "./tracks/Track02";
 import type { RallyTrackDefinition } from "./tracks/TrackDefinition";
 
-const TRACK_DEFINITIONS: readonly RallyTrackDefinition[] = [TRACK_01];
+const TRACK_DEFINITIONS: readonly RallyTrackDefinition[] = [TRACK_01, TRACK_02];
 
 export function listRallyTrackDefinitions(): readonly RallyTrackDefinition[] {
   return TRACK_DEFINITIONS;
