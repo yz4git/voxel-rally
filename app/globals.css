@@ -30,6 +30,10 @@ button { font: inherit; cursor: pointer; }
 .hud-ghost strong { color: #9af4e7; }
 .hud-ghost.ghost-behind strong { color: #ffcf8a; }
 .hud-ghost.ghost-ahead strong { color: #8affd9; }
+.hud-position strong { color: #f7b4ff; }
+.mode-select { display: flex; gap: 6px; margin: 9px 0 2px; }
+.mode-select button { padding: 7px 8px; border: 1px solid rgba(224,255,255,.28); border-radius: 7px; color: rgba(230,250,250,.72); background: rgba(15,47,55,.55); font-size: 8px; font-weight: 900; letter-spacing: .08em; }
+.mode-select button.selected { border-color: #83e6db; color: #05252a; background: #83e6db; }
 .wrong-way-warning { position: absolute; z-index: 3; top: max(112px, calc(env(safe-area-inset-top) + 106px)); left: 50%; padding: 6px 13px; transform: translateX(-50%); border: 1px solid rgba(255, 118, 103, .72); border-radius: 99px; color: #fff0e8; background: rgba(132, 35, 33, .72); font-size: 11px; font-weight: 950; letter-spacing: .16em; pointer-events: none; }
 
 .rally-message { position: absolute; z-index: 3; top: max(76px, calc(env(safe-area-inset-top) + 70px)); left: 50%; display: grid; gap: 5px; min-width: 160px; padding: 8px 16px; transform: translateX(-50%); border-radius: 99px; color: #f1ffff; background: rgba(5, 20, 28, .5); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-align: center; text-shadow: 0 2px 7px rgba(0,0,0,.3); pointer-events: none; }
