@@ -41,6 +41,15 @@ test("track one definition contains readable elevation and width changes", () =>
   track.dispose();
 });
 
+test("track query distinguishes road, gravel, and grass surfaces", () => {
+  const track = new RallyTrack();
+  const sample = track.sampleAtDistance(track.length * 0.12);
+  assert.equal(track.queryAt(sample.x, sample.z).surface, "road");
+  assert.equal(track.queryAt(sample.x + sample.roadWidth, sample.z).surface, "gravel");
+  assert.equal(track.queryAt(sample.x + sample.roadWidth * 2.2, sample.z).surface, "grass");
+  track.dispose();
+});
+
 test("terrain mesh faces upward for WebGL back-face culling", () => {
   const track = new RallyTrack();
   const terrain = track.group.children[0] as THREE.Mesh;
@@ -136,6 +145,25 @@ test("brake and steering create a recoverable arcade drift", () => {
   assert.ok(Math.abs(car.lateralVelocity) < slidingSpeed);
   car.dispose();
   track.dispose();
+});
+
+test("obstacle collision reduces speed and reports impact", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const obstacle = track.obstacles[0];
+  car.position.set(
+    obstacle.x - obstacle.radius - 0.5,
+    track.groundHeight(obstacle.x, obstacle.z) + 0.62,
+    obstacle.z,
+  );
+  car.heading = Math.PI / 2;
+  car.forwardVelocity = 12;
+  car.speed = 12;
+  car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  assert.ok(car.collisionImpact > 0);
+  assert.ok(car.speed < 12);
+  track.dispose();
+  car.dispose();
 });
 
 test("arcade car exposes forward and lateral velocity with speed-limited steering", () => {
