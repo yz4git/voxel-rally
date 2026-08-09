@@ -1,5 +1,6 @@
 import type { RallyStats } from "./RallyTypes";
 import type { RallyVehicleId } from "./VehicleDefinition";
+import type { RallySettings } from "./RallySettings";
 
 export interface RallyDemoHandle {
   startRace(): void;
@@ -11,6 +12,7 @@ export interface RallyDemoHandle {
   pause(): void;
   resume(): void;
   setVehicleClass(id: RallyVehicleId): void;
+  setSettings(settings: RallySettings): void;
   getStats(): RallyStats;
   dispose(): void;
 }
