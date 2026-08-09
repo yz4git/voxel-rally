@@ -24,6 +24,7 @@ export class RallyCar {
   private readonly frontWheelPivots: THREE.Group[] = [];
   private visualPitch = 0;
   private visualRoll = 0;
+  private nearestSegmentHint = 0;
 
   constructor(private readonly track: RallyTrack) {
     this.buildVisual();
@@ -37,6 +38,7 @@ export class RallyCar {
     this.speed = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
+    this.nearestSegmentHint = 0;
     this.syncVisual(0, 0);
   }
 
@@ -64,8 +66,9 @@ export class RallyCar {
     this.position.x += forwardX * this.speed * delta;
     this.position.z += forwardZ * this.speed * delta;
 
-    const nearest = this.track.nearest(this.position.x, this.position.z);
-    const targetGroundY = this.track.groundHeight(this.position.x, this.position.z) + CAR_HEIGHT;
+    const query = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
+    this.nearestSegmentHint = query.segmentIndex;
+    const targetGroundY = query.groundHeight + CAR_HEIGHT;
     const heightError = targetGroundY - this.position.y;
     this.velocity.y = approach(this.velocity.y, heightError * 12, 24 * delta);
     this.position.y += this.velocity.y * delta;
@@ -77,24 +80,31 @@ export class RallyCar {
       this.grounded = Math.abs(heightError) < 0.35;
     }
 
-    const roadPenalty = this.track.isOnRoad(this.position.x, this.position.z)
+    const roadPenalty = query.onRoad
       ? 1
       : RALLY_CONFIG.vehicle.offRoadSpeedRatio;
     if (roadPenalty < 1) {
       this.speed = approach(this.speed, this.speed * roadPenalty, RALLY_CONFIG.vehicle.offRoadDrag * delta);
     }
 
-    const frontGround = this.track.groundHeight(this.position.x + forwardX * 1.4, this.position.z + forwardZ * 1.4);
-    const rearGround = this.track.groundHeight(this.position.x - forwardX * 1.4, this.position.z - forwardZ * 1.4);
+    const frontQuery = this.track.queryAt(
+      this.position.x + forwardX * 1.4,
+      this.position.z + forwardZ * 1.4,
+      query.segmentIndex,
+    );
+    const rearQuery = this.track.queryAt(
+      this.position.x - forwardX * 1.4,
+      this.position.z - forwardZ * 1.4,
+      query.segmentIndex,
+    );
+    const frontGround = frontQuery.groundHeight;
+    const rearGround = rearQuery.groundHeight;
     const targetPitch = Math.atan2(frontGround - rearGround, 2.8);
     const targetRoll = -steer * (0.04 + speedFactor * 0.1);
     this.visualPitch = approach(this.visualPitch, targetPitch, 8 * delta);
     this.visualRoll = approach(this.visualRoll, targetRoll, 8 * delta);
     this.syncVisual(steer, delta);
 
-    // Keep the nearest-point calculation in the hot path explicit: it is the
-    // shared ground/track query used by the race controller and future jumps.
-    void nearest;
   }
 
   snapshot(): RallyVehicleSnapshot {
