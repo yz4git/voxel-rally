@@ -21,7 +21,6 @@ export class RallyRace {
   medal: RallyMedal | null = null;
   bestDelta: number | null = null;
   bestSplits: number[] = [];
-  private readonly trackId = "track-01";
   private currentSplits: number[] = [];
   private splitStartTime = 0;
   private previousX = 0;
@@ -33,7 +32,7 @@ export class RallyRace {
     readonly track: RallyTrack,
     readonly car: RallyCar,
   ) {
-    const progress = loadTrackProgress(this.trackId);
+    const progress = loadTrackProgress(this.track.id);
     this.bestLap = progress.bestLap;
     this.bestSplits = progress.bestSplits;
   }
@@ -147,8 +146,8 @@ export class RallyRace {
         for (let index = this.bestSplits.length; index < this.currentSplits.length; index += 1) {
           this.bestSplits.push(this.currentSplits[index]);
         }
-        this.medal = medalForLapTime(this.lapTime, RALLY_CONFIG.race.medalThresholds);
-        saveTrackProgress({ trackId: this.trackId, bestLap: this.bestLap, bestSplits: this.bestSplits });
+        this.medal = medalForLapTime(this.lapTime, this.track.definition.medalTimes);
+        saveTrackProgress({ trackId: this.track.id, bestLap: this.bestLap, bestSplits: this.bestSplits });
         this.message = "GOAL! 1周クリア";
       }
     }
