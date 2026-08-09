@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
+import { RallyChaseCamera } from "./RallyChaseCamera";
 import type { RallyDemoHandle } from "./RallyDemo";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
@@ -12,13 +13,13 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly track: RallyTrack;
   private readonly car: RallyCar;
   private readonly race: RallyRace;
+  private readonly chaseCamera = new RallyChaseCamera();
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
   private frameId = 0;
   private statsTimer = 0;
   private paused = false;
-  private cameraOrbit = 0;
 
   constructor(
     private readonly mount: HTMLElement,
@@ -36,7 +37,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.car = new RallyCar(this.track);
     this.race = new RallyRace(this.track, this.car);
     this.input = new RallyInput({
-      onCameraMove: (deltaX) => { this.cameraOrbit -= deltaX * 0.006; },
+      onCameraMove: (deltaX, deltaY) => { this.chaseCamera.drag(deltaX, deltaY); },
     });
     this.input.attach(window, this.canvas);
     this.resize();
@@ -79,6 +80,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
       this.race.update(this.input.snapshot(), delta);
+      this.chaseCamera.update(this.car, delta);
       this.draw();
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
@@ -101,8 +103,11 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     context.fillStyle = "#354e39";
     context.fillRect(0, height * 0.48, width, height * 0.52);
 
-    const forwardX = Math.sin(this.car.heading + this.cameraOrbit);
-    const forwardZ = Math.cos(this.car.heading + this.cameraOrbit);
+    const cameraDirectionX = this.chaseCamera.target.x - this.chaseCamera.position.x;
+    const cameraDirectionZ = this.chaseCamera.target.z - this.chaseCamera.position.z;
+    const cameraDirectionLength = Math.hypot(cameraDirectionX, cameraDirectionZ) || 1;
+    const forwardX = cameraDirectionX / cameraDirectionLength;
+    const forwardZ = cameraDirectionZ / cameraDirectionLength;
     const sideX = forwardZ;
     const sideZ = -forwardX;
     const horizon = height * 0.48;
@@ -122,11 +127,13 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     for (let segment = 54; segment >= -8; segment -= 1) {
       const distance = this.track.nearest(this.car.position.x, this.car.position.z).distance + segment * 2.4;
       const sample = this.track.sampleAtDistance(distance);
-      const left = project(sample.x - sample.tangentZ * this.track.width / 2, sample.y, sample.z + sample.tangentX * this.track.width / 2);
-      const right = project(sample.x + sample.tangentZ * this.track.width / 2, sample.y, sample.z - sample.tangentX * this.track.width / 2);
+      const halfWidth = sample.roadWidth / 2;
+      const left = project(sample.x - sample.tangentZ * halfWidth, sample.y, sample.z + sample.tangentX * halfWidth);
+      const right = project(sample.x + sample.tangentZ * halfWidth, sample.y, sample.z - sample.tangentX * halfWidth);
       const next = this.track.sampleAtDistance(distance + 2.4);
-      const nextLeft = project(next.x - next.tangentZ * this.track.width / 2, next.y, next.z + next.tangentX * this.track.width / 2);
-      const nextRight = project(next.x + next.tangentZ * this.track.width / 2, next.y, next.z - next.tangentX * this.track.width / 2);
+      const nextHalfWidth = next.roadWidth / 2;
+      const nextLeft = project(next.x - next.tangentZ * nextHalfWidth, next.y, next.z + next.tangentX * nextHalfWidth);
+      const nextRight = project(next.x + next.tangentZ * nextHalfWidth, next.y, next.z - next.tangentX * nextHalfWidth);
       context.fillStyle = segment % 2 === 0 ? "#556978" : "#4b5f6d";
       context.beginPath();
       context.moveTo(left.x, left.y);
@@ -146,7 +153,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     const carY = height * 0.75;
     context.save();
     context.translate(carX, carY);
-    context.rotate(-this.car.heading - this.cameraOrbit + Math.PI / 2);
+    context.rotate(-this.car.heading + Math.PI / 2);
     context.fillStyle = "#f05b49";
     context.fillRect(-18, -31, 36, 62);
     context.fillStyle = "#7ed9e4";
