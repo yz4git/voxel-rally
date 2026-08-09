@@ -5,7 +5,7 @@ import type { RallyDemoHandle } from "../src/rally/RallyDemo";
 import { RallyCanvasPreview } from "../src/rally/RallyCanvasPreview";
 import { RallyWebGLDemo } from "../src/rally/RallyWebGLDemo";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
-import type { RallyStats } from "../src/rally/RallyTypes";
+import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
 
 const INITIAL_STATS: RallyStats = {
   phase: "ready",
@@ -23,6 +23,9 @@ const INITIAL_STATS: RallyStats = {
   bestDelta: null,
   ghostDelta: null,
   ghostState: "near",
+  mode: "time-attack",
+  position: 1,
+  racers: 1,
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
@@ -51,6 +54,7 @@ export default function Home() {
   const [stats, setStats] = useState(INITIAL_STATS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ghostEnabled, setGhostEnabled] = useState(true);
+  const [raceMode, setRaceMode] = useState<RallyMode>("time-attack");
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -100,6 +104,10 @@ export default function Home() {
   useEffect(() => {
     demoRef.current?.setGhostEnabled(ghostEnabled);
   }, [ghostEnabled]);
+
+  useEffect(() => {
+    demoRef.current?.setRaceMode(raceMode);
+  }, [raceMode]);
 
   const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     const zone = steerZoneRef.current;
@@ -179,6 +187,7 @@ export default function Home() {
             <span>BEST DELTA</span>
             <strong>{formatGhostDelta(stats.ghostDelta)}<small> SEC</small></strong>
           </div>
+          {stats.mode === "race" && <div className="hud-card hud-position"><span>POSITION</span><strong>{stats.position}<small> / {stats.racers}</small></strong></div>}
         </div>
 
         <div className={`rally-message phase-${stats.phase}`}>
@@ -233,6 +242,7 @@ export default function Home() {
             <span className="race-kicker">VOXEL RALLY · TRACK 01</span>
             <strong>{stats.phase === "finished" ? "GOAL!" : "READY?"}</strong>
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
+            {stats.phase === "ready" && <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button></div>}
             {stats.phase === "finished" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
             <button className="start-button" onClick={stats.phase === "finished" ? resetRace : startRace}>
               {stats.phase === "finished" ? "RESTART" : "START"}
