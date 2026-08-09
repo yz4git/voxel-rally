@@ -3,6 +3,7 @@ import { RallyAIDriver } from "./ai/RallyAIDriver";
 import { RallyCar } from "./RallyCar";
 import { RallyRace } from "./RallyRace";
 import { RallyTrack } from "./RallyTrack";
+import { RALLY_VEHICLES } from "./VehicleDefinition";
 import type { RallyInputState, RallyMode, RallyStats } from "./RallyTypes";
 
 interface RaceParticipant {
@@ -25,7 +26,7 @@ export class RallyRaceMode {
   ) {
     const profiles = [RALLY_AI_PROFILES.easy, RALLY_AI_PROFILES.normal, RALLY_AI_PROFILES.hard];
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
-      const car = new RallyCar(track);
+      const car = new RallyCar(track, profiles[index].id === "easy" ? RALLY_VEHICLES.compact : profiles[index].id === "normal" ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
       const race = new RallyRace(track, car, false);
       const driver = new RallyAIDriver(car, track, profiles[index]);
       return { id, car, race, driver, finishTime: null, position: index + 2 };
