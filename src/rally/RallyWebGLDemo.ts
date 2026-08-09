@@ -68,6 +68,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.scene.add(this.car.group);
     this.race = new RallyRace(this.track, this.car);
     this.raceMode = new RallyRaceMode(this.track, this.race);
+    this.raceMode.setMode(this.mode);
     this.raceMode.aiCars.forEach((aiCar) => this.scene.add(aiCar.group));
     this.input = new RallyInput({ onCameraMove: this.handleCameraMove });
     this.input.attach(window, this.renderer.domElement);
