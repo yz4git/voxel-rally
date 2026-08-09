@@ -30,7 +30,7 @@ const INITIAL_STATS: RallyStats = {
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, grounded: true },
   vehicleId: "compact",
   renderer: "webgl",
 };
