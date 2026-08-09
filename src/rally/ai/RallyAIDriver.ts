@@ -1,0 +1,75 @@
+import { RALLY_CONFIG } from "../RallyConfig";
+import { RallyCar } from "../RallyCar";
+import { RallyTrack } from "../RallyTrack";
+import type { RallyInputState } from "../RallyTypes";
+import { RALLY_AI_PROFILES, type AIDriverProfile } from "./AIDriverProfile";
+import { sampleRacingTarget } from "./RacingLine";
+
+function clamp(value: number, minimum = -1, maximum = 1): number {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+function angleDifference(target: number, current: number): number {
+  return ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+}
+
+export class RallyAIDriver {
+  private readonly profile: AIDriverProfile;
+  private segmentHint = 0;
+  private lastInput: RallyInputState = { throttle: 0, brake: 0, steer: 0 };
+
+  constructor(
+    readonly car: RallyCar,
+    readonly track: RallyTrack,
+    profile: AIDriverProfile = RALLY_AI_PROFILES.normal,
+  ) {
+    this.profile = profile;
+  }
+
+  get difficulty(): AIDriverProfile["id"] {
+    return this.profile.id;
+  }
+
+  update(deltaSeconds: number): RallyInputState {
+    void deltaSeconds;
+    const query = this.track.queryAt(this.car.position.x, this.car.position.z, this.segmentHint);
+    this.segmentHint = query.segmentIndex;
+    const target = sampleRacingTarget(this.track, query.distance, this.profile.lookAhead);
+    const forwardX = Math.sin(this.car.heading);
+    const forwardZ = Math.cos(this.car.heading);
+    const rightX = Math.cos(this.car.heading);
+    const rightZ = -Math.sin(this.car.heading);
+    const targetLateral = (target.x - this.car.position.x) * rightX + (target.z - this.car.position.z) * rightZ;
+    const headingError = angleDifference(target.heading, this.car.heading);
+    let steer = clamp(headingError * this.profile.steerGain + targetLateral * this.profile.lateralGain);
+
+    let targetSpeed = this.profile.targetSpeed * (1 - Math.min(0.7, target.curvature * 2.2));
+    if (query.surface === "grass") targetSpeed *= 0.72;
+    else if (query.surface === "gravel") targetSpeed *= 0.86;
+
+    const obstacle = this.track.obstacles.find((candidate) => {
+      if (!candidate.active) return false;
+      const dx = candidate.x - this.car.position.x;
+      const dz = candidate.z - this.car.position.z;
+      const forwardDistance = dx * forwardX + dz * forwardZ;
+      const lateralDistance = Math.abs(dx * rightX + dz * rightZ);
+      return forwardDistance > 0 && forwardDistance < this.profile.obstacleLookAhead
+        && lateralDistance < candidate.radius + RALLY_CONFIG.vehicle.bodyWidth;
+    });
+    if (obstacle) {
+      targetSpeed *= obstacle.destructible ? 0.9 : 0.55;
+      const obstacleSide = (obstacle.x - this.car.position.x) * rightX + (obstacle.z - this.car.position.z) * rightZ;
+      steer += obstacleSide >= 0 ? -0.35 : 0.35;
+    }
+
+    const speed = Math.abs(this.car.forwardVelocity);
+    const brake = speed > targetSpeed + this.profile.brakingMargin ? clamp((speed - targetSpeed) / 8, 0, 1) : 0;
+    const throttle = brake > 0.1 ? 0.12 : clamp((targetSpeed - speed + 4) / 8, 0.2, 1);
+    this.lastInput = { throttle, brake, steer: clamp(steer) };
+    return this.lastInput;
+  }
+
+  input(): RallyInputState {
+    return this.lastInput;
+  }
+}
