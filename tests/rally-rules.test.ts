@@ -17,6 +17,19 @@ test("track exposes a closed course with ordered checkpoints", () => {
   track.dispose();
 });
 
+test("track query returns shared road facts and stays correct with a segment hint", () => {
+  const track = new RallyTrack();
+  const sample = track.sampleAtDistance(track.length * 0.32);
+  const query = track.queryAt(sample.x + 1.2, sample.z, 0);
+  const exact = track.nearest(sample.x + 1.2, sample.z, query.segmentIndex);
+  assert.equal(query.segmentIndex, exact.segmentIndex);
+  assert.ok(Math.abs(query.lateralDistance) <= track.width);
+  assert.equal(query.onRoad, query.surface === "road");
+  assert.ok(query.progress >= 0 && query.progress <= 1);
+  assert.ok(Math.abs(query.groundHeight - track.groundHeight(sample.x + 1.2, sample.z)) < 0.001);
+  track.dispose();
+});
+
 test("terrain mesh faces upward for WebGL back-face culling", () => {
   const track = new RallyTrack();
   const terrain = track.group.children[0] as THREE.Mesh;
