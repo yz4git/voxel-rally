@@ -15,7 +15,8 @@
     "test:worldgen:stress": "node --import tsx --test tests/rally-rules.test.ts",
     "validate:artifact": "bash scripts/validate-artifact.sh",
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .vinext",
-    "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate"
+    "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate",
+    "build:pages": "bash scripts/build-pages.sh"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
