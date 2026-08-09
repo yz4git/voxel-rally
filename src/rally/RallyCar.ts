@@ -66,6 +66,16 @@ export class RallyCar {
 
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
+    const driftRequested = active
+      && brake > 0.18
+      && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.driftMinSpeed
+      && Math.abs(steer) > 0.1
+      && this.grounded;
+    if (driftRequested) {
+      this.drifting = true;
+    } else if (brake < 0.05 || Math.abs(steer) < 0.05 || Math.abs(this.forwardVelocity) < 3) {
+      this.drifting = false;
+    }
     if (throttle > 0.02) {
       this.forwardVelocity += throttle * RALLY_CONFIG.vehicle.acceleration * delta;
     }
@@ -74,7 +84,10 @@ export class RallyCar {
         this.forwardVelocity = approach(
           this.forwardVelocity,
           0,
-          RALLY_CONFIG.vehicle.brakeAcceleration * brake * delta,
+          RALLY_CONFIG.vehicle.brakeAcceleration
+            * brake
+            * (this.drifting ? RALLY_CONFIG.vehicle.driftBrakeRatio : 1)
+            * delta,
         );
       } else if (throttle < 0.02) {
         this.forwardVelocity -= RALLY_CONFIG.vehicle.reverseAcceleration * brake * delta;
@@ -92,14 +105,19 @@ export class RallyCar {
     const steeringRate = RALLY_CONFIG.vehicle.steeringRateLowSpeed
       + (RALLY_CONFIG.vehicle.steeringRateHighSpeed - RALLY_CONFIG.vehicle.steeringRateLowSpeed) * speedFactor;
     this.heading += steeringRate * steer * Math.sign(this.forwardVelocity || 1) * delta;
+    const counterSteering = this.lateralVelocity !== 0 && steer * this.lateralVelocity < 0;
     const targetLateralVelocity = steer
       * this.forwardVelocity
-      * RALLY_CONFIG.vehicle.steeringSlipForce
-      * (0.55 + speedFactor * 0.45);
+      * (RALLY_CONFIG.vehicle.steeringSlipForce + (this.drifting ? RALLY_CONFIG.vehicle.driftSlipForce : 0))
+      * (0.55 + speedFactor * 0.45)
+      * (counterSteering ? 0.35 : 1);
+    const grip = this.drifting
+      ? (currentQuery.onRoad ? RALLY_CONFIG.vehicle.driftGrip : RALLY_CONFIG.vehicle.grassDriftGrip)
+      : (currentQuery.onRoad ? RALLY_CONFIG.vehicle.lateralGrip : RALLY_CONFIG.vehicle.offRoadLateralGrip);
     this.lateralVelocity = approach(
       this.lateralVelocity,
       targetLateralVelocity,
-      (currentQuery.onRoad ? RALLY_CONFIG.vehicle.lateralGrip : RALLY_CONFIG.vehicle.offRoadLateralGrip) * delta,
+      (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * delta,
     );
 
     const forwardX = Math.sin(this.heading);
@@ -156,7 +174,7 @@ export class RallyCar {
     }
 
     const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength);
-    const targetRoll = -steer * (0.04 + speedFactor * 0.1);
+    const targetRoll = -steer * (0.04 + speedFactor * 0.1) - (this.drifting ? this.slipAngle * 0.22 : 0);
     this.visualPitch = approach(this.visualPitch, targetPitch, 8 * delta);
     this.visualRoll = approach(this.visualRoll, targetRoll - this.lateralVelocity * 0.018, 8 * delta);
     this.speed = this.forwardVelocity;
