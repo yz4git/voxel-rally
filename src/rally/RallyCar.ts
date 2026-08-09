@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import type { RallyInputState, RallySurface, RallyTelemetry, RallyVehicleSnapshot } from "./RallyTypes";
 import { RallyTrack } from "./RallyTrack";
+import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -16,6 +17,7 @@ function approach(current: number, target: number, amount: number): number {
 
 export class RallyCar {
   readonly group = new THREE.Group();
+  definition: RallyVehicleDefinition;
   readonly position = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
   heading = 0;
@@ -40,8 +42,12 @@ export class RallyCar {
   private lastSteer = 0;
   private lastThrottle = 0;
   private lastBrake = 0;
+  private bodyMaterial: THREE.MeshLambertMaterial | null = null;
+  private accentMaterial: THREE.MeshLambertMaterial | null = null;
+  private glassMaterial: THREE.MeshLambertMaterial | null = null;
 
-  constructor(private readonly track: RallyTrack) {
+  constructor(private readonly track: RallyTrack, definition = RALLY_VEHICLES.compact) {
+    this.definition = definition;
     this.buildVisual();
     this.reset();
   }
@@ -92,7 +98,7 @@ export class RallyCar {
       this.drifting = false;
     }
     if (throttle > 0.02) {
-      this.forwardVelocity += throttle * RALLY_CONFIG.vehicle.acceleration * delta;
+      this.forwardVelocity += throttle * RALLY_CONFIG.vehicle.acceleration * this.definition.accelerationRatio * delta;
     }
     if (brake > 0) {
       if (this.forwardVelocity > 0.15) {
@@ -114,12 +120,12 @@ export class RallyCar {
     const aerodynamicDrag = this.forwardVelocity * Math.abs(this.forwardVelocity) * RALLY_CONFIG.vehicle.aerodynamicDrag;
     this.forwardVelocity -= (resistance + aerodynamicDrag) * delta;
     if (Math.abs(this.forwardVelocity) < 0.04 && throttle < 0.02 && brake < 0.02) this.forwardVelocity = 0;
-    this.forwardVelocity = Math.max(-REVERSE_SPEED, Math.min(MAX_SPEED, this.forwardVelocity));
+    this.forwardVelocity = Math.max(-REVERSE_SPEED, Math.min(this.definition.maxSpeed, this.forwardVelocity));
 
     const speedFactor = Math.min(1, Math.abs(this.forwardVelocity) / 12);
     const steeringRate = RALLY_CONFIG.vehicle.steeringRateLowSpeed
       + (RALLY_CONFIG.vehicle.steeringRateHighSpeed - RALLY_CONFIG.vehicle.steeringRateLowSpeed) * speedFactor;
-    this.heading += steeringRate * steer * Math.sign(this.forwardVelocity || 1) * delta;
+    this.heading += steeringRate * this.definition.handling * steer * Math.sign(this.forwardVelocity || 1) * delta;
     const counterSteering = this.lateralVelocity !== 0 && steer * this.lateralVelocity < 0;
     const targetLateralVelocity = steer
       * this.forwardVelocity
@@ -129,12 +135,13 @@ export class RallyCar {
     const grip = this.drifting
       ? (currentQuery.surface === "road" ? RALLY_CONFIG.vehicle.driftGrip : RALLY_CONFIG.vehicle.grassDriftGrip)
       : currentQuery.surface === "road"
-        ? RALLY_CONFIG.vehicle.lateralGrip
+        ? RALLY_CONFIG.vehicle.lateralGrip * this.definition.handling
         : currentQuery.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelLateralGrip : RALLY_CONFIG.vehicle.offRoadLateralGrip;
+    const airGrip = this.grounded ? 1 : this.definition.jumpControl * 0.72;
     this.lateralVelocity = approach(
       this.lateralVelocity,
       targetLateralVelocity,
-      (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * delta,
+      (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * airGrip * delta,
     );
 
     const forwardX = Math.sin(this.heading);
@@ -157,7 +164,7 @@ export class RallyCar {
     }
     if (!this.grounded) {
       this.airTime += delta;
-      this.verticalVelocity -= RALLY_CONFIG.vehicle.gravity * delta;
+      this.verticalVelocity -= RALLY_CONFIG.vehicle.gravity / this.definition.jumpControl * delta;
       this.position.y += this.verticalVelocity * delta;
       if (this.position.y <= targetGroundY + RALLY_CONFIG.vehicle.landingTolerance && this.verticalVelocity <= 0) {
         this.position.y = targetGroundY;
@@ -184,7 +191,7 @@ export class RallyCar {
 
     const surfaceSpeedRatio = query.surface === "road"
       ? 1
-      : query.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelSpeedRatio : RALLY_CONFIG.vehicle.offRoadSpeedRatio;
+      : query.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelSpeedRatio : this.definition.offRoadSpeedRatio;
     if (surfaceSpeedRatio < 1) {
       this.forwardVelocity = approach(
         this.forwardVelocity,
@@ -197,15 +204,16 @@ export class RallyCar {
     if (collision) {
       this.position.x += collision.normalX * collision.penetration;
       this.position.z += collision.normalZ * collision.penetration;
-      const canBreakShortcut = collision.destructible && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed;
+      const canBreakShortcut = collision.destructible
+        && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower;
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
         this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
-        this.collisionImpact = Math.min(1, Math.abs(this.speed) / MAX_SPEED + 0.18);
+        this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
       } else {
         this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
         this.lateralVelocity *= -0.25;
         this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
-        this.collisionImpact = Math.min(1, Math.abs(this.speed) / MAX_SPEED + 0.25);
+        this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.25);
       }
     }
     this.collisionImpact = Math.max(0, this.collisionImpact - delta * 4);
@@ -231,6 +239,7 @@ export class RallyCar {
       z: this.position.z,
       heading: this.heading,
       speed: this.speed,
+      vehicleId: this.definition.id,
       lateralSpeed: this.lateralVelocity,
       slipAngle: this.slipAngle,
       drifting: this.drifting,
@@ -255,6 +264,14 @@ export class RallyCar {
       drifting: this.drifting,
       airTime: this.airTime,
     };
+  }
+
+  setDefinition(definition: RallyVehicleDefinition): void {
+    this.definition = definition;
+    this.bodyMaterial?.color.setHex(definition.bodyColor);
+    this.accentMaterial?.color.setHex(definition.accentColor);
+    this.glassMaterial?.color.setHex(definition.glassColor);
+    this.reset();
   }
 
   dispose(): void {
@@ -288,10 +305,13 @@ export class RallyCar {
   }
 
   private buildVisual(): void {
-    const bodyMaterial = new THREE.MeshLambertMaterial({ color: 0xe85d4a, flatShading: true });
-    const accentMaterial = new THREE.MeshLambertMaterial({ color: 0xffcf57, flatShading: true });
-    const glassMaterial = new THREE.MeshLambertMaterial({ color: 0x79d9e6, emissive: 0x1e5360, emissiveIntensity: 0.35, flatShading: true });
+    const bodyMaterial = new THREE.MeshLambertMaterial({ color: this.definition.bodyColor, flatShading: true });
+    const accentMaterial = new THREE.MeshLambertMaterial({ color: this.definition.accentColor, flatShading: true });
+    const glassMaterial = new THREE.MeshLambertMaterial({ color: this.definition.glassColor, emissive: 0x1e5360, emissiveIntensity: 0.35, flatShading: true });
     const tireMaterial = new THREE.MeshLambertMaterial({ color: 0x202933, flatShading: true });
+    this.bodyMaterial = bodyMaterial;
+    this.accentMaterial = accentMaterial;
+    this.glassMaterial = glassMaterial;
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 3.25), bodyMaterial);
     chassis.position.y = 0.62;
