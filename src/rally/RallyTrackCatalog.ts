@@ -1,0 +1,17 @@
+import { RallyTrack } from "./RallyTrack";
+import { TRACK_01 } from "./tracks/Track01";
+import type { RallyTrackDefinition } from "./tracks/TrackDefinition";
+
+const TRACK_DEFINITIONS: readonly RallyTrackDefinition[] = [TRACK_01];
+
+export function listRallyTrackDefinitions(): readonly RallyTrackDefinition[] {
+  return TRACK_DEFINITIONS;
+}
+
+export function getRallyTrackDefinition(trackId: string): RallyTrackDefinition | null {
+  return TRACK_DEFINITIONS.find((definition) => definition.id === trackId) ?? null;
+}
+
+export function createRallyTrack(trackId = TRACK_01.id): RallyTrack {
+  return new RallyTrack(getRallyTrackDefinition(trackId) ?? TRACK_01);
+}
