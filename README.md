@@ -1,45 +1,51 @@
 # Voxel Rally
 
-iPhone Safari向けのthree.js製ボクセル地形アーケードレースゲームです。起伏のあるコースを車で1周し、アクセル・ステアリング・ブレーキだけで、すぐ走って楽しい操作感を目指します。
-
-## 第1段階のプロトタイプ
-
-- 車両表示、アクセル、ステアリング、ブレーキ
-- 三人称追従カメラとドラッグによるカメラ調整
-- 起伏のある簡易コースと地面追従
-- START、3つのCHECKPOINT、GOAL
-- 1周タイム、ベストタイム、Canvas 3D fallback
-- 横画面優先のタッチUI、PWA、Safari safe-area対応
+スマートフォン向けの軽量な3Dボクセル・アーケードラリーゲームです。Track 01を走り、地形の起伏、ジャンプ、ドリフト、障害物、checkpoint、破壊ショートカットを使ってラップタイムを縮めます。
 
 ## 操作
 
-- GAS：アクセル
-- STEER：左右へスライド
-- BRAKE：減速・急旋回
-- 3D画面のドラッグ：カメラ回転
-- キーボード：W/↑、S/↓、A/Dまたは←/→
+- 画面左下の左半分を左右にスライド: ステアリング
+- GAS: アクセル
+- BRAKE: 減速。速度がある状態でステアリングと組み合わせるとドリフト
+- 3D画面のドラッグ: カメラ回転
+- キーボード: `W` / `↑`、`S` / `↓`、`A`・`D` / `←`・`→`
 
-WebGL非対応時、または `?renderer=canvas3d` / `?test=2d` / `?preview3d=1` 指定時は、同じ車両・レース状態を使うCanvas 3D Previewへ切り替わります。
+GASとステアリング、BRAKEとステアリングは同時に操作できます。横画面のiPhone Safariでのタッチ操作を優先しています。
 
-## 責務分離
+## ゲームルール
 
-- `src/rally/RallyTrack.ts`：起伏、道路、ゲート、ボクセル風景のコース基盤
-- `src/rally/RallyCar.ts`：アーケード車両挙動、接地、姿勢、車両表示
-- `src/rally/RallyRace.ts`：START、CHECKPOINT、GOAL、ラップタイム
-- `src/rally/RallyInput.ts`：キーボード・タッチ・カメラ入力
-- `src/rally/RallyWebGLDemo.ts`：three.js WebGL描画と三人称カメラ
-- `src/rally/RallyCanvasPreview.ts`：WebGL非対応時のCanvas 3D表示
+1. STARTから出走し、カウントダウン後に走行開始
+2. 黄色い3つのCHECKPOINTを正しい順番・方向で通過
+3. 緑のGOALへ戻ると1周完了
+4. ラップタイム、セクター分割、自己ベストとの差を確認
 
-採掘、敵、HP、報酬、地下ゴールのルールはレースの第1段階から分離しました。VoxelWorldと破壊可能な地形は、車両走行が成立した後にレースのショートカット設計へ接続します。
+Track 01には高速ストレート、S字、ヘアピン、上り下り、ジャンプ頂点、林間区間、砂利・草の路面があります。道路は安全ですが、草地や砂利は速度とグリップが下がります。
 
-## 開発・検証
+## タイムアタック
+
+ラップベストとcheckpoint分割はlocalStorageに保存されます。目安のメダルはBRONZE 45秒、SILVER 36秒、GOLD 30秒以内です。RESTARTで何度でも挑戦できます。
+
+## Drift / Ghost / Destructible Shortcut
+
+- BRAKE + STEERでリアグリップが下がり、速度を残したアーケードドリフトになります。逆方向へステアすると回収できます。
+- 自己ベスト走行は約15Hzで位置・向き・速度を保存し、次の走行で半透明のGhostとして表示します。設定からON/OFFできます。
+- Track 01のオレンジ色の脆い壁は、速度が足りる状態で衝突すると破壊できます。通常ルートは安全、ショートカットは速い代わりに草地・障害物のリスクがあります。
+
+## WebGL / Canvas Preview
+
+通常はthree.js WebGL rendererを使用します。WebGL capability checkまたはrenderer初期化が失敗した場合はCanvas 3D Previewへ自動fallbackします。Canvas版でも車両、ステアリング、アクセル、ブレーキ、ドリフト、track、checkpoint、進行率、Ghost、shortcutを確認できます。
+
+## 開発
 
 ```bash
-npm install
-npm run dev
 npm run build
 npm test
 npm run lint
+npm run build:pages
 ```
 
-iPhone実機のFPS、発熱、タッチ遅延は、Safari横画面で別途確認します。
+`npm run test:worldgen` は旧Voxel Breakゲームのaliasではなく、Track geometryの専用テストです。
+
+## 技術
+
+TypeScript、React、three.js、WebGL、Canvas 2D、PWA基盤を使用しています。ゲームルールはrendererから分離し、WebGLとCanvasで同じRallyCar/RallyRace/RallyTrackを共有します。外部copyright音源は使用していません。
