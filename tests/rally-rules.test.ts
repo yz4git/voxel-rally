@@ -3,6 +3,7 @@ import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
+import { RallyAudio } from "../src/rally/RallyAudio";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
@@ -257,6 +258,16 @@ test("chase camera follows speed, drift, and impact state", () => {
   assert.ok(camera.fov > 65);
   assert.ok(camera.position.distanceTo(car.position) > 8);
   assert.ok(camera.target.distanceTo(car.position) > 2);
+  car.dispose();
+  track.dispose();
+});
+
+test("audio feedback remains safe before a browser audio context exists", () => {
+  const audio = new RallyAudio();
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  audio.update(car, "ready", 1 / 60);
+  audio.dispose();
   car.dispose();
   track.dispose();
 });
