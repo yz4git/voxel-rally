@@ -37,6 +37,15 @@ export interface RallyObstacleCollision extends RallyObstacle {
   penetration: number;
 }
 
+export interface RallyShortcutZone {
+  id: string;
+  entryX: number;
+  entryZ: number;
+  exitX: number;
+  exitZ: number;
+  obstacleId: string;
+}
+
 export interface RallyTrackQuery extends TrackNearestPoint {
   groundHeight: number;
   onRoad: boolean;
@@ -101,6 +110,10 @@ export class RallyTrack {
     { id: "barrier-01", x: -35, z: 95, radius: 1.5, kind: "barrier", destructible: false, active: true },
     { id: "rock-02", x: 36, z: 84, radius: 2.4, kind: "rock", destructible: false, active: true },
     { id: "tree-02", x: 6, z: 148, radius: 1.8, kind: "tree", destructible: false, active: true },
+    { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "barrier", destructible: true, active: true },
+  ];
+  readonly shortcutZones: readonly RallyShortcutZone[] = [
+    { id: "shortcut-01", entryX: 20, entryZ: 76, exitX: 32, exitZ: 94, obstacleId: "shortcut-wall-01" },
   ];
   private readonly samples: TrackSample[];
   private lastNearestSegment = 0;
@@ -200,6 +213,14 @@ export class RallyTrack {
     obstacle.active = false;
     this.obstacleMeshes.get(id)?.removeFromParent();
     return true;
+  }
+
+  resetObstacles(): void {
+    for (const obstacle of this.obstacles) {
+      obstacle.active = true;
+      const mesh = this.obstacleMeshes.get(obstacle.id);
+      if (mesh && mesh.parent !== this.group) this.group.add(mesh);
+    }
   }
 
   private searchNearest(x: number, z: number, hintSegment?: number, radius?: number): TrackNearestPoint {
