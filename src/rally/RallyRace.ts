@@ -1,9 +1,10 @@
+import { RALLY_CONFIG } from "./RallyConfig";
 import { RallyCar } from "./RallyCar";
 import { RallyTrack } from "./RallyTrack";
 import type { RallyInputState, RallyPhase, RallyStats } from "./RallyTypes";
 
-const CHECKPOINT_RADIUS = 8.2;
-const COUNTDOWN_SECONDS = 3.2;
+const CHECKPOINT_RADIUS = RALLY_CONFIG.race.checkpointRadius;
+const COUNTDOWN_SECONDS = RALLY_CONFIG.race.countdownSeconds;
 
 export class RallyRace {
   phase: RallyPhase = "ready";
@@ -65,7 +66,7 @@ export class RallyRace {
       if (this.nextCheckpoint < this.track.checkpoints.length) {
         this.nextCheckpoint += 1;
         this.message = `CHECKPOINT ${this.nextCheckpoint}/${this.track.checkpoints.length}`;
-      } else if (this.lapTime > 5) {
+      } else if (this.lapTime > RALLY_CONFIG.race.minimumLapSeconds) {
         this.phase = "finished";
         this.bestLap = this.bestLap === null ? this.lapTime : Math.min(this.bestLap, this.lapTime);
         this.message = "GOAL! 1周クリア";
