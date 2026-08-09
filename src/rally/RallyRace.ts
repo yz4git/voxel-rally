@@ -241,6 +241,7 @@ export class RallyRace {
       message: this.message,
       grounded: this.car.grounded,
       vehicle: this.car.snapshot(),
+      vehicleId: this.car.definition.id,
       renderer,
     };
   }
