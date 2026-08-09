@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { RALLY_CONFIG } from "./RallyConfig";
 import type { RallyInputState, RallyVehicleSnapshot } from "./RallyTypes";
 import { RallyTrack } from "./RallyTrack";
 
-const MAX_SPEED = 28;
-const REVERSE_SPEED = 7;
-const CAR_HEIGHT = 0.62;
+const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
+const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
+const CAR_HEIGHT = RALLY_CONFIG.vehicle.height;
 
 function approach(current: number, target: number, amount: number): number {
   if (current < target) return Math.min(target, current + amount);
@@ -45,9 +46,11 @@ export class RallyCar {
     const brake = active ? Math.max(0, Math.min(1, input.brake)) : 0;
     const steer = active ? Math.max(-1, Math.min(1, input.steer)) : 0;
 
-    const targetAcceleration = throttle * 17.5;
-    const brakeAcceleration = brake * 30 * Math.sign(this.speed || 1);
-    const rollingResistance = this.speed * (throttle > 0.02 ? 0.55 : 2.8);
+    const targetAcceleration = throttle * RALLY_CONFIG.vehicle.acceleration;
+    const brakeAcceleration = brake * RALLY_CONFIG.vehicle.brakeAcceleration * Math.sign(this.speed || 1);
+    const rollingResistance = this.speed * (throttle > 0.02
+      ? RALLY_CONFIG.vehicle.poweredRollingResistance
+      : RALLY_CONFIG.vehicle.coastingRollingResistance);
     this.speed += (targetAcceleration - brakeAcceleration - rollingResistance) * delta;
     if (Math.abs(this.speed) < 0.04 && throttle < 0.02) this.speed = 0;
     this.speed = Math.max(-REVERSE_SPEED, Math.min(MAX_SPEED, this.speed));
@@ -74,8 +77,12 @@ export class RallyCar {
       this.grounded = Math.abs(heightError) < 0.35;
     }
 
-    const roadPenalty = this.track.isOnRoad(this.position.x, this.position.z) ? 1 : 0.62;
-    if (roadPenalty < 1) this.speed = approach(this.speed, this.speed * roadPenalty, 3.2 * delta);
+    const roadPenalty = this.track.isOnRoad(this.position.x, this.position.z)
+      ? 1
+      : RALLY_CONFIG.vehicle.offRoadSpeedRatio;
+    if (roadPenalty < 1) {
+      this.speed = approach(this.speed, this.speed * roadPenalty, RALLY_CONFIG.vehicle.offRoadDrag * delta);
+    }
 
     const frontGround = this.track.groundHeight(this.position.x + forwardX * 1.4, this.position.z + forwardZ * 1.4);
     const rearGround = this.track.groundHeight(this.position.x - forwardX * 1.4, this.position.z - forwardZ * 1.4);
