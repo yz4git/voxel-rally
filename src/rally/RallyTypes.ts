@@ -15,6 +15,8 @@ export interface RallyVehicleSnapshot {
   lateralSpeed: number;
   slipAngle: number;
   drifting: boolean;
+  groundedRatio: number;
+  airborne: boolean;
   grounded: boolean;
 }
 
