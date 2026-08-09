@@ -21,6 +21,8 @@ export class RallyRace {
   medal: RallyMedal | null = null;
   bestDelta: number | null = null;
   bestSplits: number[] = [];
+  currentRouteId: string | null = null;
+  routeHistory: string[] = [];
   private currentSplits: number[] = [];
   private splitStartTime = 0;
   private previousX = 0;
@@ -51,6 +53,8 @@ export class RallyRace {
     this.sector = 0;
     this.medal = null;
     this.bestDelta = null;
+    this.currentRouteId = null;
+    this.routeHistory = [];
     this.currentSplits = [];
     this.splitStartTime = 0;
     this.previousX = this.car.position.x;
@@ -73,6 +77,8 @@ export class RallyRace {
     this.sector = 0;
     this.medal = null;
     this.bestDelta = null;
+    this.currentRouteId = null;
+    this.routeHistory = [];
     this.currentSplits = [];
     this.splitStartTime = 0;
     this.previousX = this.car.position.x;
@@ -121,6 +127,16 @@ export class RallyRace {
     const query = this.track.queryAt(this.car.position.x, this.car.position.z, this.progressSegmentHint);
     this.progress = query.progress;
     this.progressSegmentHint = query.segmentIndex;
+    const route = this.track.routeGraph?.selectEdge(
+      query.progress,
+      this.car.position.x,
+      this.car.position.z,
+      this.currentRouteId,
+    );
+    if (route && route.id !== this.currentRouteId) {
+      this.currentRouteId = route.id;
+      if (!this.routeHistory.includes(route.id)) this.routeHistory.push(route.id);
+    }
     const signedVelocity = this.car.velocity.x * query.tangentX + this.car.velocity.z * query.tangentZ;
     this.wrongWay = Math.abs(this.car.speed) > RALLY_CONFIG.race.wrongWaySpeed && signedVelocity < -1;
     const next = this.track.sampleCheckpoint(this.nextCheckpoint);
