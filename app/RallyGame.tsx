@@ -21,6 +21,8 @@ const INITIAL_STATS: RallyStats = {
   sector: 0,
   medal: null,
   bestDelta: null,
+  ghostDelta: null,
+  ghostState: "near",
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
@@ -254,4 +256,3 @@ export default function Home() {
     </main>
   );
 }
-
