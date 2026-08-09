@@ -22,6 +22,9 @@ export const RALLY_CONFIG = {
     aerodynamicDrag: 0.012,
     offRoadSpeedRatio: 0.62,
     offRoadDrag: 3.2,
+    gravelSpeedRatio: 0.82,
+    gravelDrag: 1.4,
+    gravelLateralGrip: 5.8,
     lateralGrip: 8.5,
     offRoadLateralGrip: 4.8,
     steeringRateLowSpeed: 2.1,
@@ -41,6 +44,7 @@ export const RALLY_CONFIG = {
     driftSlipForce: 0.24,
     driftBrakeRatio: 0.34,
     driftRecoveryGrip: 3.8,
+    collisionSpeedRatio: 0.34,
   },
   race: {
     checkpointRadius: 8.2,
