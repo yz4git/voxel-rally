@@ -73,9 +73,30 @@ test("car accelerates, steers, and follows the terrain height", () => {
     car.update({ throttle: 1, brake: 0, steer: 0.2 }, 1 / 60, true);
   }
   assert.ok(car.speed > 8);
+  assert.ok(car.forwardVelocity > 8);
   assert.ok(Math.abs(car.position.x - startX) > 1);
   const expectedY = track.groundHeight(car.position.x, car.position.z) + 0.62;
   assert.ok(Math.abs(car.position.y - expectedY) < 0.35);
+  car.dispose();
+  track.dispose();
+});
+
+test("arcade car exposes forward and lateral velocity with speed-limited steering", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  for (let frame = 0; frame < 120; frame += 1) {
+    car.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true);
+  }
+  const headingBefore = car.heading;
+  car.update({ throttle: 0, brake: 0, steer: 1 }, 1 / 60, true);
+  assert.ok(Math.abs(car.heading - headingBefore) < 0.03);
+  for (let frame = 0; frame < 30; frame += 1) {
+    car.update({ throttle: 0, brake: 0, steer: 1 }, 1 / 60, true);
+  }
+  assert.ok(Math.abs(car.lateralVelocity) > 0.01);
+  assert.ok(Number.isFinite(car.slipAngle));
+  car.update({ throttle: 0, brake: 1, steer: 0 }, 1 / 60, true);
+  assert.ok(car.speed < 22);
   car.dispose();
   track.dispose();
 });
