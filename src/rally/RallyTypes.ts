@@ -2,6 +2,7 @@ export type RallyPhase = "ready" | "countdown" | "racing" | "finished";
 export type RallyMedal = "BRONZE" | "SILVER" | "GOLD";
 export type RallySurface = "road" | "gravel" | "grass";
 export type RallyGhostDeltaState = "ahead" | "behind" | "near";
+export type RallyMode = "time-attack" | "race";
 
 export interface RallyInputState {
   throttle: number;
@@ -54,6 +55,9 @@ export interface RallyStats {
   bestDelta: number | null;
   ghostDelta: number | null;
   ghostState: RallyGhostDeltaState;
+  mode: RallyMode;
+  position: number;
+  racers: number;
   bestSplits: number[];
   message: string;
   grounded: boolean;
