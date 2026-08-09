@@ -1,0 +1,115 @@
+import { RALLY_AI_PROFILES } from "./ai/AIDriverProfile";
+import { RallyAIDriver } from "./ai/RallyAIDriver";
+import { RallyCar } from "./RallyCar";
+import { RallyRace } from "./RallyRace";
+import { RallyTrack } from "./RallyTrack";
+import type { RallyInputState, RallyMode, RallyStats } from "./RallyTypes";
+
+interface RaceParticipant {
+  id: string;
+  car: RallyCar;
+  race: RallyRace;
+  driver: RallyAIDriver | null;
+  finishTime: number | null;
+  position: number;
+}
+
+export class RallyRaceMode {
+  readonly aiCars: readonly RallyCar[];
+  private readonly participants: RaceParticipant[];
+  private mode: RallyMode = "race";
+
+  constructor(
+    readonly track: RallyTrack,
+    readonly playerRace: RallyRace,
+  ) {
+    const profiles = [RALLY_AI_PROFILES.easy, RALLY_AI_PROFILES.normal, RALLY_AI_PROFILES.hard];
+    const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
+      const car = new RallyCar(track);
+      const race = new RallyRace(track, car, false);
+      const driver = new RallyAIDriver(car, track, profiles[index]);
+      return { id, car, race, driver, finishTime: null, position: index + 2 };
+    });
+    this.aiCars = ai.map((participant) => participant.car);
+    this.participants = [
+      { id: "player", car: playerRace.car, race: playerRace, driver: null, finishTime: null, position: 1 },
+      ...ai,
+    ];
+  }
+
+  setMode(mode: RallyMode): void {
+    this.mode = mode;
+  }
+
+  start(): void {
+    this.participants.forEach((participant) => {
+      participant.finishTime = null;
+      participant.position = 1;
+      participant.race.start();
+    });
+    const start = this.track.sampleCheckpoint(this.track.checkpoints.length);
+    const sideX = -start.tangentZ;
+    const sideZ = start.tangentX;
+    this.participants.forEach((participant, index) => {
+      if (index === 0) return;
+      const lane = index % 2 === 0 ? -1.5 : 1.5;
+      const distanceBack = 3.8 * Math.ceil(index / 2);
+      participant.car.position.set(
+        start.x - start.tangentX * distanceBack + sideX * lane,
+        start.y + 0.62,
+        start.z - start.tangentZ * distanceBack + sideZ * lane,
+      );
+      participant.car.heading = start.heading;
+    });
+    this.updatePositions();
+  }
+
+  reset(): void {
+    this.participants.forEach((participant) => {
+      participant.finishTime = null;
+      participant.race.reset();
+    });
+    this.updatePositions();
+  }
+
+  update(playerInput: RallyInputState, deltaSeconds: number): void {
+    this.participants[0].race.update(playerInput, deltaSeconds);
+    for (const participant of this.participants.slice(1)) {
+      const input = participant.driver?.update(deltaSeconds) ?? { throttle: 0, brake: 0, steer: 0 };
+      participant.race.update(input, deltaSeconds);
+      if (participant.finishTime === null && participant.race.phase === "finished") {
+        participant.finishTime = participant.race.lapTime;
+      }
+    }
+    if (this.participants[0].finishTime === null && this.participants[0].race.phase === "finished") {
+      this.participants[0].finishTime = this.participants[0].race.lapTime;
+    }
+    this.updatePositions();
+  }
+
+  stats(renderer: "webgl" | "canvas3d"): RallyStats {
+    const player = this.participants[0];
+    return {
+      ...player.race.stats(renderer),
+      mode: this.mode,
+      position: player.position,
+      racers: this.participants.length,
+    };
+  }
+
+  dispose(): void {
+    for (const participant of this.participants.slice(1)) participant.car.dispose();
+  }
+
+  private updatePositions(): void {
+    const ordered = [...this.participants].sort((a, b) => {
+      if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
+      if (a.finishTime !== null) return -1;
+      if (b.finishTime !== null) return 1;
+      const checkpointDifference = b.race.nextCheckpoint - a.race.nextCheckpoint;
+      if (checkpointDifference !== 0) return checkpointDifference;
+      return b.race.progress - a.race.progress;
+    });
+    ordered.forEach((participant, index) => { participant.position = index + 1; });
+  }
+}
