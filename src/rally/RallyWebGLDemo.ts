@@ -4,6 +4,8 @@ import { RallyAudio } from "./RallyAudio";
 import { RallyChaseCamera } from "./RallyChaseCamera";
 import type { RallyDemoHandle } from "./RallyDemo";
 import { RallyEffects } from "./RallyEffects";
+import { RallyGhostPlayback, RallyGhostRecorder } from "./RallyGhost";
+import { RallyGhostVisual } from "./RallyGhostVisual";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
 import { RallyTrack } from "./RallyTrack";
@@ -16,6 +18,9 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly chaseCamera = new RallyChaseCamera();
   private readonly audio = new RallyAudio();
   private readonly effects = new RallyEffects();
+  private readonly ghostPlayback = new RallyGhostPlayback("track-01");
+  private readonly ghostVisual = new RallyGhostVisual();
+  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => this.ghostPlayback.setRun(run));
   private readonly track: RallyTrack;
   private readonly car: RallyCar;
   private readonly race: RallyRace;
@@ -50,6 +55,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.track = new RallyTrack();
     this.scene.add(this.track.group);
     this.scene.add(this.effects.group);
+    this.scene.add(this.ghostVisual.group);
     this.car = new RallyCar(this.track);
     this.scene.add(this.car.group);
     this.race = new RallyRace(this.track, this.car);
@@ -65,12 +71,18 @@ export class RallyWebGLDemo implements RallyDemoHandle {
 
   startRace(): void {
     this.audio.activate();
+    this.ghostRecorder.begin();
     this.race.start();
   }
 
   resetRace(): void {
     this.audio.activate();
+    this.ghostRecorder.cancel();
     this.race.reset();
+  }
+
+  setGhostEnabled(enabled: boolean): void {
+    this.ghostPlayback.enabled = enabled;
   }
 
   setSteering(value: number | null): void {
@@ -108,6 +120,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.car.dispose();
     this.track.dispose();
     this.effects.dispose();
+    this.ghostVisual.dispose();
     this.audio.dispose();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
     this.renderer.domElement.removeEventListener("webglcontextrestored", this.handleContextRestored);
@@ -149,6 +162,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
       this.race.update(this.input.snapshot(), delta);
+      this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap);
+      this.ghostVisual.update(this.ghostPlayback.sampleAt(this.race.lapTime));
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
       this.audio.update(this.car, this.race.phase, delta);
       this.updateCamera(delta);
