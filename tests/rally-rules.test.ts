@@ -5,6 +5,7 @@ import { RallyCar } from "../src/rally/RallyCar";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
+import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -27,6 +28,16 @@ test("track query returns shared road facts and stays correct with a segment hin
   assert.equal(query.onRoad, query.surface === "road");
   assert.ok(query.progress >= 0 && query.progress <= 1);
   assert.ok(Math.abs(query.groundHeight - track.groundHeight(sample.x + 1.2, sample.z)) < 0.001);
+  track.dispose();
+});
+
+test("track one definition contains readable elevation and width changes", () => {
+  const heights = TRACK_01_DEFINITION.map((point) => point.y);
+  const widths = TRACK_01_DEFINITION.map((point) => point.width);
+  assert.ok(Math.max(...heights) - Math.min(...heights) > 1);
+  assert.ok(Math.max(...widths) - Math.min(...widths) > 2);
+  const track = new RallyTrack();
+  assert.ok(track.sampleAtDistance(track.length * 0.25).roadWidth !== track.sampleAtDistance(track.length * 0.75).roadWidth);
   track.dispose();
 });
 
