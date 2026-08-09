@@ -9,6 +9,7 @@ import { RallyGhostPlayback } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
+import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
 import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 
@@ -347,6 +348,51 @@ test("reset returns the race to the start gate without losing best time", () => 
   assert.equal(race.nextCheckpoint, 0);
   assert.equal(race.bestLap, 12.34);
   assert.ok(Math.abs(car.position.x - track.sampleCheckpoint(track.checkpoints.length).x) < 0.01);
+  car.dispose();
+  track.dispose();
+});
+
+test("fixed-step simulation reaches the same state at 30, 60, and 120 fps", () => {
+  const simulate = (renderDelta: number): { x: number; y: number; z: number; speed: number } => {
+    const track = new RallyTrack();
+    const car = new RallyCar(track);
+    const clock = new RallyFixedStepClock();
+    const frameCount = Math.round(1 / renderDelta);
+    for (let frame = 0; frame < frameCount; frame += 1) {
+      clock.advance(renderDelta, (fixedDelta) => {
+        car.update({ throttle: 1, brake: 0, steer: 0.25 }, fixedDelta, true);
+      });
+    }
+    const result = { x: car.position.x, y: car.position.y, z: car.position.z, speed: car.speed };
+    car.dispose();
+    track.dispose();
+    return result;
+  };
+  const at30 = simulate(1 / 30);
+  const at60 = simulate(1 / 60);
+  const at120 = simulate(1 / 120);
+  for (const value of ["x", "y", "z", "speed"] as const) {
+    assert.ok(Math.abs(at30[value] - at60[value]) < 0.0001, `${value} differs at 30fps`);
+    assert.ok(Math.abs(at120[value] - at60[value]) < 0.0001, `${value} differs at 120fps`);
+  }
+});
+
+test("vehicle telemetry exposes the current input, surface, drift, and air time", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  car.update({ throttle: 1, brake: 0, steer: 0.4 }, 1 / 60, true);
+  const telemetry = car.telemetry();
+  assert.equal(telemetry.throttle, 1);
+  assert.equal(telemetry.brake, 0);
+  assert.equal(telemetry.steer, 0.4);
+  assert.equal(telemetry.surface, "road");
+  assert.equal(telemetry.grounded, true);
+  assert.equal(telemetry.airTime, 0);
+  assert.ok(Number.isFinite(telemetry.slipAngle));
+  car.position.y += 2;
+  car.grounded = false;
+  car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  assert.ok(car.telemetry().airTime > 0);
   car.dispose();
   track.dispose();
 });
