@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
+import { invertSteering } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { RallyTrack } from "../src/rally/RallyTrack";
 
@@ -30,6 +31,12 @@ test("terrain mesh faces upward for WebGL back-face culling", () => {
   assert.ok(normal.y > 0, "terrain front-face normal should point upward");
 
   track.dispose();
+});
+
+test("steering input is inverted consistently", () => {
+  assert.equal(invertSteering(-1), 1);
+  assert.equal(invertSteering(1), -1);
+  assert.equal(invertSteering(0), 0);
 });
 
 test("car accelerates, steers, and follows the terrain height", () => {
