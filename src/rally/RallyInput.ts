@@ -16,6 +16,11 @@ const CONTROL_CODES = new Set([
   "Space",
 ]);
 
+export function invertSteering(value: number): number {
+  if (value === 0) return 0;
+  return Math.max(-1, Math.min(1, -value));
+}
+
 export class RallyInput {
   private readonly keys = new Set<string>();
   private windowTarget: Window | null = null;
@@ -59,8 +64,9 @@ export class RallyInput {
       - (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0);
     const keyboardThrottle = this.keys.has("KeyW") || this.keys.has("ArrowUp");
     const keyboardBrake = this.keys.has("KeyS") || this.keys.has("ArrowDown");
+    const rawSteer = this.manualSteer ?? keyboardSteer;
     return {
-      steer: this.manualSteer ?? keyboardSteer,
+      steer: invertSteering(rawSteer),
       throttle: this.manualThrottle || keyboardThrottle ? 1 : 0,
       brake: this.manualBrake || keyboardBrake ? 1 : 0,
     };
