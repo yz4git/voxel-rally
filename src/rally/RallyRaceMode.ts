@@ -18,6 +18,7 @@ interface RaceParticipant {
 export class RallyRaceMode {
   readonly aiCars: readonly RallyCar[];
   private readonly participants: RaceParticipant[];
+  private readonly orderedParticipants: RaceParticipant[] = [];
   private mode: RallyMode = "race";
 
   constructor(
@@ -78,7 +79,8 @@ export class RallyRaceMode {
 
   update(playerInput: RallyInputState, deltaSeconds: number): void {
     this.participants[0].race.update(playerInput, deltaSeconds);
-    for (const participant of this.participants.slice(1)) {
+    for (let index = 1; index < this.participants.length; index += 1) {
+      const participant = this.participants[index];
       const input = participant.driver?.update(deltaSeconds) ?? { throttle: 0, brake: 0, steer: 0 };
       participant.race.update(input, deltaSeconds);
       if (participant.finishTime === null && participant.race.phase === "finished") {
@@ -106,7 +108,9 @@ export class RallyRaceMode {
   }
 
   private updatePositions(): void {
-    const ordered = [...this.participants].sort((a, b) => {
+    this.orderedParticipants.length = 0;
+    this.orderedParticipants.push(...this.participants);
+    this.orderedParticipants.sort((a, b) => {
       if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
       if (a.finishTime !== null) return -1;
       if (b.finishTime !== null) return 1;
@@ -114,6 +118,6 @@ export class RallyRaceMode {
       if (checkpointDifference !== 0) return checkpointDifference;
       return b.race.progress - a.race.progress;
     });
-    ordered.forEach((participant, index) => { participant.position = index + 1; });
+    this.orderedParticipants.forEach((participant, index) => { participant.position = index + 1; });
   }
 }
