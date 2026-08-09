@@ -2,7 +2,8 @@ import { RALLY_CONFIG } from "./RallyConfig";
 import { RallyCar } from "./RallyCar";
 import { loadTrackProgress, medalForLapTime, saveTrackProgress, type RallyMedal } from "./RallyProgress";
 import { RallyTrack } from "./RallyTrack";
-import type { RallyInputState, RallyPhase, RallyStats } from "./RallyTypes";
+import { RallyFixedStepClock } from "./RallySimulation";
+import type { RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
 
 const COUNTDOWN_SECONDS = RALLY_CONFIG.race.countdownSeconds;
 
@@ -26,6 +27,7 @@ export class RallyRace {
   private previousX = 0;
   private previousZ = 0;
   private progressSegmentHint = 0;
+  private readonly simulationClock = new RallyFixedStepClock();
 
   constructor(
     readonly track: RallyTrack,
@@ -55,6 +57,7 @@ export class RallyRace {
     this.previousX = this.car.position.x;
     this.previousZ = this.car.position.z;
     this.progressSegmentHint = 0;
+    this.simulationClock.reset();
     this.message = "READY";
   }
 
@@ -76,11 +79,23 @@ export class RallyRace {
     this.previousX = this.car.position.x;
     this.previousZ = this.car.position.z;
     this.progressSegmentHint = 0;
+    this.simulationClock.reset();
     this.message = "STARTを押して出走";
   }
 
   update(input: RallyInputState, deltaSeconds: number): void {
-    const delta = Math.min(0.05, Math.max(0, deltaSeconds));
+    this.simulationClock.advance(deltaSeconds, (delta) => this.simulateStep(input, delta));
+  }
+
+  get simulationInterpolation(): number {
+    return this.simulationClock.interpolation;
+  }
+
+  telemetry(): RallyTelemetry {
+    return this.car.telemetry();
+  }
+
+  private simulateStep(input: RallyInputState, delta: number): void {
     if (this.phase === "countdown") {
       this.countdown = Math.max(0, this.countdown - delta);
       this.car.update(input, delta, false);
@@ -194,4 +209,5 @@ export class RallyRace {
 
 export const RALLY_RACE_CONSTANTS = {
   countdownSeconds: COUNTDOWN_SECONDS,
+  simulationStep: 1 / 60,
 };
