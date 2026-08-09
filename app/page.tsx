@@ -36,6 +36,12 @@ export default function Home() {
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const swUrl = new URL("./sw.js", window.location.href);
+    void navigator.serviceWorker.register(swUrl.pathname).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     const mount = viewportRef.current;
     if (!mount) return undefined;
     let demo: RallyDemoHandle;
