@@ -18,7 +18,10 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly chaseCamera = new RallyChaseCamera();
   private readonly audio = new RallyAudio();
   private readonly ghostPlayback = new RallyGhostPlayback("track-01");
-  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => this.ghostPlayback.setRun(run));
+  private readonly ghostRecorder = new RallyGhostRecorder("track-01", (run) => {
+    this.ghostPlayback.setRun(run);
+    this.race.setGhostRun(run);
+  });
   private readonly input: RallyInput;
   private readonly clock = new THREE.Clock();
   private readonly onStats: (stats: RallyStats) => void;
@@ -53,7 +56,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
 
   startRace(): void { this.audio.activate(); this.ghostRecorder.begin(); this.race.start(); }
   resetRace(): void { this.audio.activate(); this.ghostRecorder.cancel(); this.race.reset(); }
-  setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; }
+  setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; this.race.setGhostEnabled(enabled); }
   setSteering(value: number | null): void { this.input.setSteering(value); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
@@ -89,7 +92,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.race.update(this.input.snapshot(), delta);
       this.chaseCamera.update(this.car, delta);
       this.audio.update(this.car, this.race.phase, delta);
-      this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap);
+      this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.draw();
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
