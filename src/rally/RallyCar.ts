@@ -3,6 +3,7 @@ import { RALLY_CONFIG } from "./RallyConfig";
 import type { RallyInputState, RallySurface, RallyTelemetry, RallyVehicleSnapshot } from "./RallyTypes";
 import { RallyTrack } from "./RallyTrack";
 import { collisionDamage, damageEffects, RALLY_DAMAGE_LIMIT } from "./RallyDamage";
+import { getRallySurfaceProfile } from "./RallySurface";
 import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
@@ -139,11 +140,10 @@ export class RallyCar {
       * (RALLY_CONFIG.vehicle.steeringSlipForce + (this.drifting ? RALLY_CONFIG.vehicle.driftSlipForce : 0))
       * (0.55 + speedFactor * 0.45)
       * (counterSteering ? 0.35 : 1);
+    const currentSurface = getRallySurfaceProfile(currentQuery.surface, this.track.environmentVariant);
     const grip = this.drifting
-      ? (currentQuery.surface === "road" ? RALLY_CONFIG.vehicle.driftGrip : RALLY_CONFIG.vehicle.grassDriftGrip)
-      : currentQuery.surface === "road"
-        ? RALLY_CONFIG.vehicle.lateralGrip * this.definition.handling
-        : currentQuery.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelLateralGrip : RALLY_CONFIG.vehicle.offRoadLateralGrip;
+      ? currentSurface.driftGrip
+      : currentSurface.grip * (currentQuery.surface === "road" || currentQuery.surface === "asphalt" ? this.definition.handling : 1);
     const airGrip = this.grounded ? 1 : this.definition.jumpControl * 0.72;
     this.lateralVelocity = approach(
       this.lateralVelocity,
@@ -196,14 +196,16 @@ export class RallyCar {
     this.landingImpact = Math.max(0, this.landingImpact - delta * 3.5);
     if (!wasGrounded && this.grounded) this.landingImpact = Math.max(this.landingImpact, 0.35);
 
-    const surfaceSpeedRatio = query.surface === "road"
+    const surfaceProfile = getRallySurfaceProfile(query.surface, this.track.environmentVariant);
+    const vehicleSurfaceRatio = query.surface === "road" || query.surface === "asphalt"
       ? 1
-      : query.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelSpeedRatio : this.definition.offRoadSpeedRatio;
+      : this.definition.offRoadSpeedRatio / RALLY_VEHICLES.compact.offRoadSpeedRatio;
+    const surfaceSpeedRatio = Math.min(1, surfaceProfile.speedRatio * vehicleSurfaceRatio);
     if (surfaceSpeedRatio < 1) {
       this.forwardVelocity = approach(
         this.forwardVelocity,
         this.forwardVelocity * surfaceSpeedRatio,
-        (query.surface === "gravel" ? RALLY_CONFIG.vehicle.gravelDrag : RALLY_CONFIG.vehicle.offRoadDrag) * delta,
+        surfaceProfile.rollingResistance * delta,
       );
     }
 
