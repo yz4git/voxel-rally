@@ -18,6 +18,7 @@ import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally
 import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
+import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -506,5 +507,29 @@ test("race mode starts a player and three AI cars on a non-overlapping grid", ()
   assert.ok(stats.position >= 1 && stats.position <= 4);
   mode.dispose();
   player.dispose();
+  track.dispose();
+});
+
+test("vehicle classes share RallyCar physics while changing handling roles", () => {
+  const track = new RallyTrack();
+  const compact = new RallyCar(track, RALLY_VEHICLES.compact);
+  const muscle = new RallyCar(track, RALLY_VEHICLES.muscle);
+  const buggy = new RallyCar(track, RALLY_VEHICLES.buggy);
+  for (let frame = 0; frame < 120; frame += 1) {
+    compact.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true);
+    muscle.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true);
+    buggy.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true);
+  }
+  assert.equal(compact.snapshot().vehicleId, "compact");
+  assert.equal(muscle.snapshot().vehicleId, "muscle");
+  assert.equal(buggy.snapshot().vehicleId, "buggy");
+  assert.ok(muscle.definition.maxSpeed > compact.definition.maxSpeed);
+  assert.ok(buggy.definition.offRoadSpeedRatio > muscle.definition.offRoadSpeedRatio);
+  compact.setDefinition(RALLY_VEHICLES.buggy);
+  assert.equal(compact.snapshot().vehicleId, "buggy");
+  assert.equal(compact.speed, 0);
+  compact.dispose();
+  muscle.dispose();
+  buggy.dispose();
   track.dispose();
 });
