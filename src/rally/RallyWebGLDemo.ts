@@ -1,0 +1,177 @@
+import * as THREE from "three";
+import { RallyCar } from "./RallyCar";
+import type { RallyDemoHandle } from "./RallyDemo";
+import { RallyInput } from "./RallyInput";
+import { RallyRace } from "./RallyRace";
+import { RallyTrack } from "./RallyTrack";
+import type { RallyStats } from "./RallyTypes";
+
+export class RallyWebGLDemo implements RallyDemoHandle {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 260);
+  private readonly track: RallyTrack;
+  private readonly car: RallyCar;
+  private readonly race: RallyRace;
+  private readonly input: RallyInput;
+  private readonly clock = new THREE.Clock();
+  private readonly onStats: (stats: RallyStats) => void;
+  private frameId = 0;
+  private statsTimer = 0;
+  private paused = false;
+  private cameraOrbit = 0;
+  private cameraPitch = 0.28;
+  private cameraPosition = new THREE.Vector3();
+  private cameraTarget = new THREE.Vector3();
+
+  constructor(
+    private readonly mount: HTMLElement,
+    onStats: (stats: RallyStats) => void,
+  ) {
+    this.onStats = onStats;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer.domElement.className = "rally-canvas";
+    this.renderer.domElement.setAttribute("aria-label", "Voxel Rally 3D race view");
+    this.renderer.domElement.addEventListener("webglcontextlost", this.handleContextLost, { passive: false });
+    this.renderer.domElement.addEventListener("webglcontextrestored", this.handleContextRestored);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.mount.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(0x8ed4e2);
+    this.scene.fog = new THREE.Fog(0x8ed4e2, 70, 190);
+    this.scene.add(new THREE.HemisphereLight(0xd8fbff, 0x33402a, 2.0));
+    const sun = new THREE.DirectionalLight(0xfff1c4, 2.6);
+    sun.position.set(-40, 80, 30);
+    this.scene.add(sun);
+
+    this.track = new RallyTrack();
+    this.scene.add(this.track.group);
+    this.car = new RallyCar(this.track);
+    this.scene.add(this.car.group);
+    this.race = new RallyRace(this.track, this.car);
+    this.input = new RallyInput({ onCameraMove: this.handleCameraMove });
+    this.input.attach(window, this.renderer.domElement);
+
+    this.resize();
+    window.addEventListener("resize", this.resize);
+    window.addEventListener("orientationchange", this.resize);
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    this.animate();
+  }
+
+  startRace(): void {
+    this.race.start();
+  }
+
+  resetRace(): void {
+    this.race.reset();
+  }
+
+  setSteering(value: number | null): void {
+    this.input.setSteering(value);
+  }
+
+  setThrottle(active: boolean): void {
+    this.input.setThrottle(active);
+  }
+
+  setBrake(active: boolean): void {
+    this.input.setBrake(active);
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.input.clear();
+  }
+
+  resume(): void {
+    this.paused = false;
+    this.clock.getDelta();
+  }
+
+  getStats(): RallyStats {
+    return this.race.stats("webgl");
+  }
+
+  dispose(): void {
+    window.cancelAnimationFrame(this.frameId);
+    window.removeEventListener("resize", this.resize);
+    window.removeEventListener("orientationchange", this.resize);
+    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    this.input.detach();
+    this.car.dispose();
+    this.track.dispose();
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.handleContextRestored);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  private readonly handleCameraMove = (deltaX: number, deltaY: number): void => {
+    if (this.paused) return;
+    this.cameraOrbit -= deltaX * 0.006;
+    this.cameraPitch = Math.max(-0.05, Math.min(0.72, this.cameraPitch - deltaY * 0.004));
+  };
+
+  private readonly resize = (): void => {
+    const width = Math.max(1, this.mount.clientWidth);
+    const height = Math.max(1, this.mount.clientHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height, false);
+  };
+
+  private readonly handleContextLost = (event: Event): void => {
+    event.preventDefault();
+  };
+
+  private readonly handleContextRestored = (): void => {
+    this.resize();
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    if (document.visibilityState === "visible") {
+      this.clock.getDelta();
+      this.resize();
+    } else {
+      this.input.clear();
+    }
+  };
+
+  private animate = (): void => {
+    const delta = Math.min(this.clock.getDelta(), 0.05);
+    if (!this.paused) {
+      this.race.update(this.input.snapshot(), delta);
+      this.updateCamera(delta);
+      this.renderer.render(this.scene, this.camera);
+      this.statsTimer += delta;
+      if (this.statsTimer >= 0.2) {
+        const info = this.renderer.info;
+        this.onStats(this.race.stats("webgl"));
+        this.statsTimer = 0;
+        void info;
+      }
+    }
+    this.frameId = window.requestAnimationFrame(this.animate);
+  };
+
+  private updateCamera(delta: number): void {
+    const forward = new THREE.Vector3(Math.sin(this.car.heading), 0, Math.cos(this.car.heading));
+    forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.cameraOrbit);
+    const distance = 10.5;
+    const height = 4.7 + Math.max(0, this.car.speed) * 0.045;
+    const desiredX = this.car.position.x - forward.x * distance;
+    const desiredZ = this.car.position.z - forward.z * distance;
+    const desiredY = this.car.position.y + height + Math.sin(this.cameraPitch) * 2;
+    this.cameraPosition.set(desiredX, desiredY, desiredZ);
+    const blend = 1 - Math.exp(-8 * delta);
+    this.camera.position.lerp(this.cameraPosition, blend);
+    this.cameraTarget.set(
+      this.car.position.x + Math.sin(this.car.heading) * 3,
+      this.car.position.y + 1.1 + Math.sin(this.cameraPitch) * 2,
+      this.car.position.z + Math.cos(this.car.heading) * 3,
+    );
+    this.camera.lookAt(this.cameraTarget);
+  }
+}

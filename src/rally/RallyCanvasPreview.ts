@@ -1,0 +1,164 @@
+import * as THREE from "three";
+import { RallyCar } from "./RallyCar";
+import type { RallyDemoHandle } from "./RallyDemo";
+import { RallyInput } from "./RallyInput";
+import { RallyRace } from "./RallyRace";
+import { RallyTrack } from "./RallyTrack";
+import type { RallyStats } from "./RallyTypes";
+
+export class RallyCanvasPreview implements RallyDemoHandle {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly context: CanvasRenderingContext2D;
+  private readonly track: RallyTrack;
+  private readonly car: RallyCar;
+  private readonly race: RallyRace;
+  private readonly input: RallyInput;
+  private readonly clock = new THREE.Clock();
+  private readonly onStats: (stats: RallyStats) => void;
+  private frameId = 0;
+  private statsTimer = 0;
+  private paused = false;
+  private cameraOrbit = 0;
+
+  constructor(
+    private readonly mount: HTMLElement,
+    onStats: (stats: RallyStats) => void,
+  ) {
+    this.onStats = onStats;
+    this.canvas = document.createElement("canvas");
+    this.canvas.className = "rally-canvas rally-canvas-fallback";
+    this.canvas.setAttribute("aria-label", "Voxel Rally Canvas 3D fallback");
+    const context = this.canvas.getContext("2d");
+    if (!context) throw new Error("Canvas 2D is unavailable");
+    this.context = context;
+    this.mount.appendChild(this.canvas);
+    this.track = new RallyTrack();
+    this.car = new RallyCar(this.track);
+    this.race = new RallyRace(this.track, this.car);
+    this.input = new RallyInput({
+      onCameraMove: (deltaX) => { this.cameraOrbit -= deltaX * 0.006; },
+    });
+    this.input.attach(window, this.canvas);
+    this.resize();
+    window.addEventListener("resize", this.resize);
+    window.addEventListener("orientationchange", this.resize);
+    this.animate();
+  }
+
+  startRace(): void { this.race.start(); }
+  resetRace(): void { this.race.reset(); }
+  setSteering(value: number | null): void { this.input.setSteering(value); }
+  setThrottle(active: boolean): void { this.input.setThrottle(active); }
+  setBrake(active: boolean): void { this.input.setBrake(active); }
+  pause(): void { this.paused = true; this.input.clear(); }
+  resume(): void { this.paused = false; this.clock.getDelta(); }
+  getStats(): RallyStats { return this.race.stats("canvas3d"); }
+
+  dispose(): void {
+    window.cancelAnimationFrame(this.frameId);
+    window.removeEventListener("resize", this.resize);
+    window.removeEventListener("orientationchange", this.resize);
+    this.input.detach();
+    this.car.dispose();
+    this.track.dispose();
+    this.canvas.remove();
+  }
+
+  private readonly resize = (): void => {
+    const width = Math.max(1, this.mount.clientWidth);
+    const height = Math.max(1, this.mount.clientHeight);
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.canvas.width = Math.floor(width * ratio);
+    this.canvas.height = Math.floor(height * ratio);
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
+    this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  };
+
+  private animate = (): void => {
+    const delta = Math.min(this.clock.getDelta(), 0.05);
+    if (!this.paused) {
+      this.race.update(this.input.snapshot(), delta);
+      this.draw();
+      this.statsTimer += delta;
+      if (this.statsTimer >= 0.2) {
+        this.onStats(this.race.stats("canvas3d"));
+        this.statsTimer = 0;
+      }
+    }
+    this.frameId = window.requestAnimationFrame(this.animate);
+  };
+
+  private draw(): void {
+    const width = this.canvas.clientWidth || this.canvas.width;
+    const height = this.canvas.clientHeight || this.canvas.height;
+    const context = this.context;
+    const sky = context.createLinearGradient(0, 0, 0, height * 0.64);
+    sky.addColorStop(0, "#8bd4e1");
+    sky.addColorStop(1, "#e6d39d");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#354e39";
+    context.fillRect(0, height * 0.48, width, height * 0.52);
+
+    const forwardX = Math.sin(this.car.heading + this.cameraOrbit);
+    const forwardZ = Math.cos(this.car.heading + this.cameraOrbit);
+    const sideX = forwardZ;
+    const sideZ = -forwardX;
+    const horizon = height * 0.48;
+    const project = (x: number, y: number, z: number): { x: number; y: number; depth: number } => {
+      const dx = x - this.car.position.x;
+      const dz = z - this.car.position.z;
+      const depth = dx * forwardX + dz * forwardZ + 14;
+      const lateral = dx * sideX + dz * sideZ;
+      const scale = 430 / Math.max(6, depth);
+      return {
+        x: width / 2 + lateral * scale,
+        y: horizon + 190 - (y - this.car.position.y) * scale - 1900 / Math.max(12, depth),
+        depth,
+      };
+    };
+
+    for (let segment = 54; segment >= -8; segment -= 1) {
+      const distance = this.track.nearest(this.car.position.x, this.car.position.z).distance + segment * 2.4;
+      const sample = this.track.sampleAtDistance(distance);
+      const left = project(sample.x - sample.tangentZ * this.track.width / 2, sample.y, sample.z + sample.tangentX * this.track.width / 2);
+      const right = project(sample.x + sample.tangentZ * this.track.width / 2, sample.y, sample.z - sample.tangentX * this.track.width / 2);
+      const next = this.track.sampleAtDistance(distance + 2.4);
+      const nextLeft = project(next.x - next.tangentZ * this.track.width / 2, next.y, next.z + next.tangentX * this.track.width / 2);
+      const nextRight = project(next.x + next.tangentZ * this.track.width / 2, next.y, next.z - next.tangentX * this.track.width / 2);
+      context.fillStyle = segment % 2 === 0 ? "#556978" : "#4b5f6d";
+      context.beginPath();
+      context.moveTo(left.x, left.y);
+      context.lineTo(right.x, right.y);
+      context.lineTo(nextRight.x, nextRight.y);
+      context.lineTo(nextLeft.x, nextLeft.y);
+      context.closePath();
+      context.fill();
+      if (segment % 4 === 0) {
+        context.fillStyle = "rgba(232, 210, 133, .85)";
+        const lane = project(sample.x, sample.y + 0.04, sample.z);
+        context.fillRect(lane.x - 2, lane.y - 2, 4, 4);
+      }
+    }
+
+    const carX = width / 2;
+    const carY = height * 0.75;
+    context.save();
+    context.translate(carX, carY);
+    context.rotate(-this.car.heading - this.cameraOrbit + Math.PI / 2);
+    context.fillStyle = "#f05b49";
+    context.fillRect(-18, -31, 36, 62);
+    context.fillStyle = "#7ed9e4";
+    context.fillRect(-13, -17, 26, 22);
+    context.fillStyle = "#ffd05b";
+    context.fillRect(-16, 20, 32, 7);
+    context.restore();
+
+    context.fillStyle = "rgba(3, 13, 22, .58)";
+    context.fillRect(12, 12, 170, 28);
+    context.fillStyle = "#eafcff";
+    context.font = "700 12px system-ui, sans-serif";
+    context.fillText("CANVAS 3D PREVIEW", 23, 30);
+  }
+}

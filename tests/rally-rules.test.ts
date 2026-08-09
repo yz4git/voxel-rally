@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { RallyCar } from "../src/rally/RallyCar";
+import { RallyRace } from "../src/rally/RallyRace";
+import { RallyTrack } from "../src/rally/RallyTrack";
+
+test("track exposes a closed course with ordered checkpoints", () => {
+  const track = new RallyTrack();
+  assert.ok(track.length > 200);
+  assert.equal(track.checkpoints.length, 3);
+  const start = track.sampleCheckpoint(track.checkpoints.length);
+  const loopedStart = track.sampleAtDistance(track.length);
+  assert.ok(Math.hypot(start.x - loopedStart.x, start.z - loopedStart.z) < 0.01);
+  assert.notEqual(track.sampleCheckpoint(1).distance, track.sampleCheckpoint(0).distance);
+  track.dispose();
+});
+
+test("car accelerates, steers, and follows the terrain height", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const startX = car.position.x;
+  for (let frame = 0; frame < 90; frame += 1) {
+    car.update({ throttle: 1, brake: 0, steer: 0.2 }, 1 / 60, true);
+  }
+  assert.ok(car.speed > 8);
+  assert.ok(Math.abs(car.position.x - startX) > 1);
+  const expectedY = track.groundHeight(car.position.x, car.position.z) + 0.62;
+  assert.ok(Math.abs(car.position.y - expectedY) < 0.35);
+  car.dispose();
+  track.dispose();
+});
+
+test("race requires checkpoints before accepting the goal line", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const race = new RallyRace(track, car);
+  race.start();
+  for (let frame = 0; frame < 240; frame += 1) race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  assert.equal(race.phase, "racing");
+  assert.equal(race.nextCheckpoint, 0);
+  for (let index = 0; index < track.checkpoints.length; index += 1) {
+    const checkpoint = track.sampleCheckpoint(index);
+    car.position.set(checkpoint.x, checkpoint.y + 0.62, checkpoint.z);
+    race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+    assert.equal(race.nextCheckpoint, index + 1);
+  }
+  const goal = track.sampleCheckpoint(track.checkpoints.length);
+  car.position.set(goal.x, goal.y + 0.62, goal.z);
+  for (let frame = 0; frame < 360 && race.phase !== "finished"; frame += 1) {
+    race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+    car.position.set(goal.x, goal.y + 0.62, goal.z);
+  }
+  assert.equal(race.phase, "finished");
+  assert.ok(race.bestLap !== null);
+  car.dispose();
+  track.dispose();
+});
+
+test("reset returns the race to the start gate without losing best time", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const race = new RallyRace(track, car);
+  race.bestLap = 12.34;
+  race.start();
+  race.reset();
+  assert.equal(race.phase, "ready");
+  assert.equal(race.nextCheckpoint, 0);
+  assert.equal(race.bestLap, 12.34);
+  assert.ok(Math.abs(car.position.x - track.sampleCheckpoint(track.checkpoints.length).x) < 0.01);
+  car.dispose();
+  track.dispose();
+});

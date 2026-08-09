@@ -1,8 +1,9 @@
+/**
+ * Shared voxel foundation settings retained for the later destructible-track
+ * phase. Vehicle and race tuning lives in the rally modules instead.
+ */
 export const GAME_CONFIG = {
   rendering: {
-    maxPixelRatio: 1.5,
-    fogNear: 18,
-    fogFar: 52,
     rebuildsPerFrame: 2,
   },
   world: {
@@ -12,78 +13,13 @@ export const GAME_CONFIG = {
     chunkSize: 16,
   },
   destruction: {
-    punchRadius: 1.9,
-    maxPunchVoxels: 50,
-    punchRange: 2.7,
-    punchCooldown: 0.34,
-    groundPoundRadius: 2.8,
-    maxGroundPoundVoxels: 80,
-    groundPoundVelocity: -14,
-    groundPoundCooldown: 0.65,
-    hitStop: 0.06,
     blastRadius: 2.4,
     maxBlastVoxels: 40,
   },
-  effects: {
-    maxDebris: 40,
-    maxDust: 24,
-    debrisLifetime: 0.9,
-  },
   player: {
-    moveSpeed: 4.5,
-    acceleration: 22,
-    airControl: 0.4,
-    // Tuned for a readable arc on iPhone: about one second in the air.
-    jumpVelocity: 9.5,
-    gravity: 18,
-    maxFallSpeed: 18,
-    radius: 0.32,
-    height: 1.4,
-    stepHeight: 0.2,
-    groundProbeDistance: 0.08,
-    groundSnapDistance: 0.24,
     spawn: { x: 24.5, y: 9.7, z: 6.5 },
-    maxHp: 500,
-  },
-  enemies: {
-    maxActive: 4,
-    hp: 2,
-    moveSpeed: 0.9,
-    contactRange: 0.9,
-    contactDamage: 1,
-    contactCooldown: 1.1,
-    knockback: 1.45,
-  },
-  items: {
-    maxCoins: 16,
-    pickupRange: 0.9,
-    coinValue: 10,
   },
   goal: {
     position: { x: 24.5, y: 9.6, z: 34.5 },
-    pickupRange: 1.4,
-    requiredDepth: 22,
-    requiredDestroyed: 12,
-    requiredEnemiesDefeated: 2,
-  },
-  camera: {
-    baseDistance: 8.5,
-    minDistance: 1.35,
-    maxDistance: 9.5,
-    targetHeight: 1.42,
-    lookAhead: 0.35,
-    cameraCollisionRadius: 0.35,
-    collisionHysteresis: 0.14,
-    collisionPullOutSpeed: 5.5,
-    followSpeed: 18,
-    recenterDuration: 0.58,
-    manualCooldown: 0.95,
-    yawSensitivity: 0.0068,
-    pitchSensitivity: 0.0052,
-    minPitch: -0.30,
-    maxPitch: 0.80,
-    defaultPitch: 0.28,
-    groundPoundCameraLift: 0.16,
-    groundPoundCameraDistance: 0.5,
   },
 } as const;

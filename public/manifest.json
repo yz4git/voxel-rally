@@ -1,10 +1,10 @@
 {
-  "name": "Loop Rogue",
-  "short_name": "Loop Rogue",
+  "name": "Voxel Rally",
+  "short_name": "Voxel Rally",
   "start_url": "/",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#070d17",
-  "theme_color": "#070d17",
+  "background_color": "#061018",
+  "theme_color": "#061018",
   "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
