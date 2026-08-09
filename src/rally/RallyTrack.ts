@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
+import { TRACK_01_DEFINITION, type TrackControlPoint } from "./TrackDefinition";
 
 export interface TrackSample {
   x: number;
@@ -9,6 +10,7 @@ export interface TrackSample {
   tangentZ: number;
   heading: number;
   distance: number;
+  roadWidth: number;
 }
 
 export interface TrackNearestPoint extends TrackSample {
@@ -27,8 +29,6 @@ export interface RallyTrackQuery extends TrackNearestPoint {
 const {
   segments: SEGMENTS,
   width: TRACK_WIDTH,
-  radiusX: TRACK_RADIUS_X,
-  radiusZ: TRACK_RADIUS_Z,
   centerZ: TRACK_CENTER_Z,
   terrainStep: TERRAIN_STEP,
   terrainMinX: TERRAIN_MIN_X,
@@ -105,6 +105,7 @@ export class RallyTrack {
       tangentZ: lerp(current.tangentZ, next.tangentZ, amount),
       heading: Math.atan2(lerp(current.tangentX, next.tangentX, amount), lerp(current.tangentZ, next.tangentZ, amount)),
       distance: wrapped,
+      roadWidth: lerp(current.roadWidth, next.roadWidth, amount),
     };
   }
 
@@ -125,9 +126,9 @@ export class RallyTrack {
       ? this.searchNearest(x, z, undefined)
       : local;
     this.lastNearestSegment = nearest.segmentIndex;
-    const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (TRACK_WIDTH * 0.72));
+    const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (nearest.roadWidth * 0.72));
     const groundHeight = lerp(this.baseGroundHeight(x, z), nearest.y, roadBlend * roadBlend);
-    const onRoad = Math.abs(nearest.lateralDistance) <= TRACK_WIDTH * 0.62;
+    const onRoad = Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 0.62;
     return {
       ...nearest,
       groundHeight,
@@ -184,6 +185,7 @@ export class RallyTrack {
           tangentZ,
           heading: Math.atan2(tangentX, tangentZ),
           distance: wrapDistance(current.distance + segmentLength * amount, this.length),
+          roadWidth: lerp(current.roadWidth, next.roadWidth, amount),
           segmentIndex: index,
         };
         bestLateral = (x - sampleX) * tangentZ - (z - sampleZ) * tangentX;
@@ -217,24 +219,50 @@ export class RallyTrack {
 
   private createSamples(): TrackSample[] {
     const samples: TrackSample[] = [];
+    const raw: Array<{ x: number; y: number; z: number; roadWidth: number }> = [];
+    const pointCount = TRACK_01_DEFINITION.length;
+    const catmull = (a: number, b: number, c: number, d: number, amount: number): number => {
+      const amountSquared = amount * amount;
+      const amountCubed = amountSquared * amount;
+      return 0.5 * ((2 * b) + (-a + c) * amount + (2 * a - 5 * b + 4 * c - d) * amountSquared
+        + (-a + 3 * b - 3 * c + d) * amountCubed);
+    };
+    for (let index = 0; index < SEGMENTS; index += 1) {
+      const routePosition = (index / SEGMENTS) * pointCount;
+      const pointIndex = Math.floor(routePosition);
+      const amount = routePosition - pointIndex;
+      const point = (offset: number): TrackControlPoint => TRACK_01_DEFINITION[
+        (pointIndex + offset + pointCount) % pointCount
+      ];
+      const previous = point(-1);
+      const current = point(0);
+      const next = point(1);
+      const following = point(2);
+      raw.push({
+        x: catmull(previous.x, current.x, next.x, following.x, amount),
+        y: catmull(previous.y, current.y, next.y, following.y, amount),
+        z: catmull(previous.z, current.z, next.z, following.z, amount),
+        roadWidth: lerp(current.width, next.width, amount),
+      });
+    }
     let distance = 0;
     for (let index = 0; index < SEGMENTS; index += 1) {
-      const theta = (Math.PI * 2 * index) / SEGMENTS;
-      const x = TRACK_RADIUS_X * Math.sin(theta);
-      const z = TRACK_CENTER_Z - TRACK_RADIUS_Z * Math.cos(theta);
-      const tangentX = Math.cos(theta) * TRACK_RADIUS_X;
-      const tangentZ = Math.sin(theta) * TRACK_RADIUS_Z;
+      const current = raw[index];
+      const next = raw[(index + 1) % SEGMENTS];
+      const previous = raw[(index + SEGMENTS - 1) % SEGMENTS];
+      const tangentX = next.x - previous.x;
+      const tangentZ = next.z - previous.z;
       const tangentLength = Math.hypot(tangentX, tangentZ) || 1;
-      const y = 1.1 + Math.sin(theta * 3 + 0.2) * 0.55 + Math.sin(theta * 7) * 0.16;
-      if (index > 0) distance += Math.hypot(x - samples[index - 1].x, z - samples[index - 1].z);
+      if (index > 0) distance += Math.hypot(current.x - raw[index - 1].x, current.z - raw[index - 1].z);
       samples.push({
-        x,
-        y,
-        z,
+        x: current.x,
+        y: current.y,
+        z: current.z,
         tangentX: tangentX / tangentLength,
         tangentZ: tangentZ / tangentLength,
         heading: Math.atan2(tangentX, tangentZ),
         distance,
+        roadWidth: current.roadWidth,
       });
     }
     return samples;
@@ -300,7 +328,7 @@ export class RallyTrack {
       const sample = this.sampleAtDistance((this.length * index) / SEGMENTS);
       const sideX = -sample.tangentZ;
       const sideZ = sample.tangentX;
-      const halfWidth = TRACK_WIDTH / 2;
+      const halfWidth = sample.roadWidth / 2;
       const left = appendVertex(positions, colors, sample.x + sideX * halfWidth, sample.y + 0.035, sample.z + sideZ * halfWidth, edgeColor);
       const right = appendVertex(positions, colors, sample.x - sideX * halfWidth, sample.y + 0.035, sample.z - sideZ * halfWidth, edgeColor);
       leftIndices.push(left);
@@ -358,11 +386,11 @@ export class RallyTrack {
     group.userData.label = label;
     const material = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.18 });
     const postGeometry = new THREE.BoxGeometry(0.65, 3.8, 0.65);
-    const topGeometry = new THREE.BoxGeometry(TRACK_WIDTH + 1.4, 0.65, 0.65);
+    const topGeometry = new THREE.BoxGeometry(sample.roadWidth + 1.4, 0.65, 0.65);
     const left = new THREE.Mesh(postGeometry, material);
     const right = new THREE.Mesh(postGeometry, material);
-    left.position.set(-(TRACK_WIDTH / 2 + 0.35), 1.9, 0);
-    right.position.set(TRACK_WIDTH / 2 + 0.35, 1.9, 0);
+    left.position.set(-(sample.roadWidth / 2 + 0.35), 1.9, 0);
+    right.position.set(sample.roadWidth / 2 + 0.35, 1.9, 0);
     const top = new THREE.Mesh(topGeometry, material);
     top.position.y = 3.65;
     group.add(left, right, top);
