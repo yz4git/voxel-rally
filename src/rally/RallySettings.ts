@@ -1,0 +1,104 @@
+import type { RallySteeringDirection } from "./RallyInput";
+import type { RallyVehicleId } from "./VehicleDefinition";
+
+export type RallyGraphicsQuality = "low" | "normal" | "high";
+
+export interface RallySettings {
+  soundEnabled: boolean;
+  musicEnabled: boolean;
+  cameraSensitivity: number;
+  cameraShake: boolean;
+  ghostEnabled: boolean;
+  touchSteeringSensitivity: number;
+  steeringDirection: RallySteeringDirection;
+  graphicsQuality: RallyGraphicsQuality;
+  debugTelemetry: boolean;
+  onboardingSeen: boolean;
+  selectedVehicle: RallyVehicleId;
+}
+
+export const RALLY_SETTINGS_VERSION = 1;
+export const RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v1";
+export const DEFAULT_RALLY_SETTINGS: RallySettings = {
+  soundEnabled: true,
+  musicEnabled: true,
+  cameraSensitivity: 1,
+  cameraShake: true,
+  ghostEnabled: true,
+  touchSteeringSensitivity: 1,
+  steeringDirection: "inverted",
+  graphicsQuality: "normal",
+  debugTelemetry: false,
+  onboardingSeen: false,
+  selectedVehicle: "compact",
+};
+
+function storage(): Storage | null {
+  if (typeof globalThis === "undefined" || !("localStorage" in globalThis)) return null;
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function finite(value: unknown, fallback: number, minimum: number, maximum: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(minimum, Math.min(maximum, value)) : fallback;
+}
+
+export function parseRallySettings(value: unknown): RallySettings {
+  if (!value || typeof value !== "object") return { ...DEFAULT_RALLY_SETTINGS };
+  const candidate = value as Partial<RallySettings> & { version?: unknown };
+  if (candidate.version !== RALLY_SETTINGS_VERSION) return { ...DEFAULT_RALLY_SETTINGS };
+  return {
+    soundEnabled: typeof candidate.soundEnabled === "boolean" ? candidate.soundEnabled : DEFAULT_RALLY_SETTINGS.soundEnabled,
+    musicEnabled: typeof candidate.musicEnabled === "boolean" ? candidate.musicEnabled : DEFAULT_RALLY_SETTINGS.musicEnabled,
+    cameraSensitivity: finite(candidate.cameraSensitivity, 1, 0.5, 1.6),
+    cameraShake: typeof candidate.cameraShake === "boolean" ? candidate.cameraShake : DEFAULT_RALLY_SETTINGS.cameraShake,
+    ghostEnabled: typeof candidate.ghostEnabled === "boolean" ? candidate.ghostEnabled : DEFAULT_RALLY_SETTINGS.ghostEnabled,
+    touchSteeringSensitivity: finite(candidate.touchSteeringSensitivity, 1, 0.6, 1.5),
+    steeringDirection: candidate.steeringDirection === "normal" || candidate.steeringDirection === "inverted" ? candidate.steeringDirection : DEFAULT_RALLY_SETTINGS.steeringDirection,
+    graphicsQuality: candidate.graphicsQuality === "low" || candidate.graphicsQuality === "high" ? candidate.graphicsQuality : DEFAULT_RALLY_SETTINGS.graphicsQuality,
+    debugTelemetry: typeof candidate.debugTelemetry === "boolean" ? candidate.debugTelemetry : DEFAULT_RALLY_SETTINGS.debugTelemetry,
+    onboardingSeen: typeof candidate.onboardingSeen === "boolean" ? candidate.onboardingSeen : DEFAULT_RALLY_SETTINGS.onboardingSeen,
+    selectedVehicle: candidate.selectedVehicle === "muscle" || candidate.selectedVehicle === "buggy" ? candidate.selectedVehicle : "compact",
+  };
+}
+
+export function loadRallySettings(): RallySettings {
+  const saved = storage()?.getItem(RALLY_SETTINGS_STORAGE_KEY);
+  if (!saved) return { ...DEFAULT_RALLY_SETTINGS };
+  try {
+    return parseRallySettings(JSON.parse(saved));
+  } catch {
+    return { ...DEFAULT_RALLY_SETTINGS };
+  }
+}
+
+export function saveRallySettings(settings: RallySettings): void {
+  const target = storage();
+  if (!target) return;
+  try {
+    target.setItem(RALLY_SETTINGS_STORAGE_KEY, JSON.stringify({ version: RALLY_SETTINGS_VERSION, ...parseRallySettings({ version: RALLY_SETTINGS_VERSION, ...settings }) }));
+  } catch {
+    // Storage failures must never block a race.
+  }
+}
+
+export function resetRallySaveData(): void {
+  const target = storage();
+  if (!target) return;
+  for (const key of [
+    RALLY_SETTINGS_STORAGE_KEY,
+    "voxel-rally.time-attack.v1",
+    "voxel-rally.ghost.v1",
+    "voxel-rally.ghost.v2",
+    "voxel-rally.championship.v1",
+  ]) {
+    try {
+      target.removeItem(key);
+    } catch {
+      // Ignore private-mode storage errors.
+    }
+  }
+}
