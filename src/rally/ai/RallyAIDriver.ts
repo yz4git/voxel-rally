@@ -17,6 +17,10 @@ export class RallyAIDriver {
   private readonly profile: AIDriverProfile;
   private segmentHint = 0;
   private lastInput: RallyInputState = { throttle: 0, brake: 0, steer: 0 };
+  private readonly traffic: RallyCar[] = [];
+  private elapsed = 0;
+  private stuckTime = 0;
+  private lastProgress = 0;
 
   constructor(
     readonly car: RallyCar,
@@ -31,7 +35,8 @@ export class RallyAIDriver {
   }
 
   update(deltaSeconds: number): RallyInputState {
-    void deltaSeconds;
+    const delta = Math.max(0, Math.min(0.1, deltaSeconds));
+    this.elapsed += delta;
     const query = this.track.queryAt(this.car.position.x, this.car.position.z, this.segmentHint);
     this.segmentHint = query.segmentIndex;
     const target = sampleRacingTarget(this.track, query.distance, this.profile.lookAhead);
@@ -39,9 +44,27 @@ export class RallyAIDriver {
     const forwardZ = Math.cos(this.car.heading);
     const rightX = Math.cos(this.car.heading);
     const rightZ = -Math.sin(this.car.heading);
-    const targetLateral = (target.x - this.car.position.x) * rightX + (target.z - this.car.position.z) * rightZ;
-    const headingError = angleDifference(target.heading, this.car.heading);
-    let steer = clamp(headingError * this.profile.steerGain + targetLateral * this.profile.lateralGain);
+    let targetX = target.x;
+    let targetZ = target.z;
+    let targetHeading = target.heading;
+    const shortcut = this.track.routeGraph?.edges.find((edge) => {
+      if (edge.kind === "normal" || this.profile.shortcutUsage <= 0) return false;
+      if (edge.requiresDestruction && this.car.forwardVelocity < edge.speedRequirement * 0.7) return false;
+      const dx = edge.entryX - this.car.position.x;
+      const dz = edge.entryZ - this.car.position.z;
+      return Math.hypot(dx, dz) < 18 && query.progress >= edge.startProgress && query.progress <= edge.endProgress;
+    });
+    if (shortcut && this.profile.shortcutUsage > 0.25) {
+      targetX = shortcut.exitX;
+      targetZ = shortcut.exitZ;
+      targetHeading = Math.atan2(shortcut.exitX - shortcut.entryX, shortcut.exitZ - shortcut.entryZ);
+    }
+    const targetLateral = (targetX - this.car.position.x) * rightX + (targetZ - this.car.position.z) * rightZ;
+    const headingError = angleDifference(targetHeading, this.car.heading);
+    let steer = clamp(
+      headingError * this.profile.steerGain * this.profile.racingLineAccuracy
+        + targetLateral * this.profile.lateralGain,
+    );
 
     let targetSpeed = this.profile.targetSpeed * (1 - Math.min(0.7, target.curvature * 2.2));
     if (query.surface === "grass") targetSpeed *= 0.72;
@@ -57,19 +80,61 @@ export class RallyAIDriver {
         && lateralDistance < candidate.radius + RALLY_CONFIG.vehicle.bodyWidth;
     });
     if (obstacle) {
-      targetSpeed *= obstacle.destructible ? 0.9 : 0.55;
+      targetSpeed *= obstacle.destructible ? 0.78 : 0.35;
       const obstacleSide = (obstacle.x - this.car.position.x) * rightX + (obstacle.z - this.car.position.z) * rightZ;
-      steer += obstacleSide >= 0 ? -0.35 : 0.35;
+      steer += obstacleSide >= 0 ? -0.9 : 0.9;
+    }
+
+    for (const other of this.traffic) {
+      const dx = other.position.x - this.car.position.x;
+      const dz = other.position.z - this.car.position.z;
+      const forwardDistance = dx * forwardX + dz * forwardZ;
+      const lateralDistance = dx * rightX + dz * rightZ;
+      if (forwardDistance <= 0 || forwardDistance > 10 || Math.abs(lateralDistance) > 3.5) continue;
+      // Move to the open side of a nearby car. This creates a visible
+      // overtake offset without changing either car's physical speed.
+      steer += lateralDistance >= 0 ? -this.profile.overtakeOffset : this.profile.overtakeOffset;
+      targetSpeed *= 0.94;
+    }
+
+    const progressDelta = Math.abs(query.progress - this.lastProgress);
+    this.stuckTime = this.car.speed < 1.5 && progressDelta < 0.01 ? this.stuckTime + delta : 0;
+    this.lastProgress = query.progress;
+    if (this.stuckTime > 1.2) {
+      steer = clamp(angleDifference(query.heading, this.car.heading) * 2.5);
+      targetSpeed = this.profile.targetSpeed * 0.8;
+    }
+
+    const mistakeWave = Math.max(0, Math.sin(this.elapsed * 1.4) * 0.5 + 0.5) * this.profile.mistakeProbability;
+    steer *= 1 - mistakeWave;
+    if (!this.car.grounded) {
+      targetSpeed = Math.max(targetSpeed, this.profile.targetSpeed * 0.75);
     }
 
     const speed = Math.abs(this.car.forwardVelocity);
-    const brake = speed > targetSpeed + this.profile.brakingMargin ? clamp((speed - targetSpeed) / 8, 0, 1) : 0;
-    const throttle = brake > 0.1 ? 0.12 : clamp((targetSpeed - speed + 4) / 8, 0.2, 1);
-    this.lastInput = { throttle, brake, steer: clamp(steer) };
+    const desiredBrake = speed > targetSpeed + this.profile.brakingMargin ? clamp((speed - targetSpeed) / 8, 0, 1) : 0;
+    const desiredThrottle = !this.car.grounded
+      ? this.profile.jumpThrottle
+      : desiredBrake > 0.1 ? 0.12 : clamp((targetSpeed - speed + 4) / 8, 0.2, 1);
+    const response = clamp(delta / this.profile.reactionTime, 0.08, 1);
+    this.lastInput = {
+      throttle: this.approach(this.lastInput.throttle, desiredThrottle, response),
+      brake: this.approach(this.lastInput.brake, desiredBrake, response),
+      steer: this.approach(this.lastInput.steer, clamp(steer), response),
+    };
     return this.lastInput;
   }
 
   input(): RallyInputState {
     return this.lastInput;
+  }
+
+  setTraffic(cars: readonly RallyCar[]): void {
+    this.traffic.length = 0;
+    this.traffic.push(...cars.filter((car) => car !== this.car));
+  }
+
+  private approach(current: number, target: number, amount: number): number {
+    return current + (target - current) * amount;
   }
 }
