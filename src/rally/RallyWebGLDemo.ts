@@ -139,6 +139,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   setSettings(settings: RallySettings): void {
     this.input.setSteeringDirection(settings.steeringDirection);
     this.input.setSteeringSensitivity(settings.touchSteeringSensitivity);
+    this.race.setSteeringAssistMode(settings.steeringAssist);
     this.chaseCamera.setSensitivity(settings.cameraSensitivity);
     this.chaseCamera.setShakeEnabled(settings.cameraShake);
     this.audio.setSoundEnabled(settings.soundEnabled);
