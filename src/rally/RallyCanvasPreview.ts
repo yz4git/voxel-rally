@@ -281,6 +281,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     }
 
     for (const item of this.track.scenery) {
+      if (!item.visible) continue;
       const projected = project(item.x, item.y, item.z);
       if (projected.depth < 2 || projected.depth > visualDepth) continue;
       const scale = 430 / Math.max(6, projected.depth);
