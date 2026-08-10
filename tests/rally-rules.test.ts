@@ -28,6 +28,7 @@ import { DEFAULT_RALLY_SETTINGS, parseRallySettings, RALLY_SETTINGS_VERSION } fr
 import { evaluateRallyDrift } from "../src/rally/RallyDrift";
 import { rallyDestructionBoostReward } from "../src/rally/RallyDestruction";
 import { evaluateRallyLanding, rallyLandingBoostReward } from "../src/rally/RallyLanding";
+import { evaluateRallySteeringAssist, RALLY_STEERING_ASSIST_CONSTANTS } from "../src/rally/RallySteeringAssist";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -148,6 +149,34 @@ test("touch steering reversal does not change the keyboard/absolute steering pre
   assert.ok(input.snapshot(1).steer > 0);
   input.setSteeringDirection("inverted");
   assert.ok(input.snapshot(1).steer < 0);
+});
+
+test("steering assist protects the road edge without taking the line away", () => {
+  const center = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 0, roadHalfWidth: 4.5, heading: 0, trackHeading: 0, speed: 18, forwardVelocity: 18, mode: "normal" });
+  const edge = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 4.1, roadHalfWidth: 4.5, heading: 0, trackHeading: 0, speed: 18, forwardVelocity: 18, mode: "normal" });
+  assert.ok(Math.abs(center.assistSteer) < 0.001);
+  assert.ok(edge.assistSteer < 0);
+  assert.ok(edge.assistStrength > 0);
+  assert.ok(edge.finalSteer > -1 && edge.finalSteer < 1);
+});
+
+test("steering assist predicts an outward heading and yields to inward steering", () => {
+  const outward = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 3.8, predictedLateralDistance: 4.3, roadHalfWidth: 4.5, heading: 0.35, trackHeading: 0, predictedTrackHeading: 0, speed: 18, forwardVelocity: 18, mode: "normal" });
+  const inward = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 3.8, predictedLateralDistance: 4.3, roadHalfWidth: 4.5, heading: -0.35, trackHeading: 0, predictedTrackHeading: 0, speed: 18, forwardVelocity: 18, mode: "normal" });
+  assert.ok(Math.abs(outward.assistSteer) > Math.abs(inward.assistSteer));
+  assert.ok(outward.assistStrength <= RALLY_STEERING_ASSIST_CONSTANTS.normalMaxStrength);
+});
+
+test("shortcut, drift, and boost-smash intent soften steering assist", () => {
+  const base = { playerSteer: 0, lateralDistance: 4.2, predictedLateralDistance: 4.4, roadHalfWidth: 4.5, heading: 0.25, trackHeading: 0, speed: 20, forwardVelocity: 20, mode: "normal" as const };
+  const baseline = evaluateRallySteeringAssist(base);
+  const shortcut = evaluateRallySteeringAssist({ ...base, shortcutIntent: true });
+  const drift = evaluateRallySteeringAssist({ ...base, drifting: true });
+  const smash = evaluateRallySteeringAssist({ ...base, boostSmashIntent: true });
+  assert.ok(shortcut.assistStrength < baseline.assistStrength);
+  assert.ok(drift.assistStrength < baseline.assistStrength);
+  assert.ok(smash.assistStrength < drift.assistStrength);
+  assert.equal(evaluateRallySteeringAssist({ ...base, mode: "off" }).finalSteer, 0);
 });
 
 test("relative steering travel scales with a landscape viewport", () => {
@@ -1197,6 +1226,7 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
   assert.equal(parsed.cameraSensitivity, 1.6);
   assert.equal(parsed.touchSteeringSensitivity, 0.6);
   assert.equal(parsed.steeringDirection, "normal");
+  assert.equal(parsed.steeringAssist, "normal");
   assert.equal(parsed.graphicsQuality, "low");
   assert.equal(parsed.debugTelemetry, true);
   const migrated = parseRallySettings({ version: 1, soundEnabled: false, musicEnabled: true, selectedVehicle: "buggy", onboardingSeen: true });
