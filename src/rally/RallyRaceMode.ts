@@ -48,7 +48,7 @@ export class RallyRaceMode {
     const personalities: AIPersonalityId[] = ["aggressive", "technical", "safe"];
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
       const car = new RallyCar(track, index === 0 ? RALLY_VEHICLES.compact : index === 1 ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
-      const race = new RallyRace(track, car, false, true);
+      const race = new RallyRace(track, car, false, true, "off");
       const personality = personalities[index] ?? "safe";
       const driver = new RallyAIDriver(car, track, profile, RALLY_AI_PERSONALITIES[personality]);
       return { id, car, race, driver, finishTime: null, position: index + 2, personality };
