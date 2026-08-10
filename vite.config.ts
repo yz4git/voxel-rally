@@ -44,6 +44,9 @@ export default defineConfig(async () => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    define: {
+      __VOXEL_RALLY_BUILD_ID__: JSON.stringify(process.env.VOXEL_RALLY_BUILD_ID ?? process.env.GITHUB_SHA?.slice(0, 12) ?? "local"),
+    },
     server: {
       host: "0.0.0.0",
       allowedHosts: ["terminal.local"],
