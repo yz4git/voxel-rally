@@ -52,10 +52,10 @@ export const TRACK_01: RallyTrackDefinition = {
   obstacles: [
     { id: "rock-01", x: 38, z: 39, radius: 2.1, kind: "rock" },
     { id: "tree-01", x: -37, z: 31, radius: 1.7, kind: "tree" },
-    { id: "barrier-01", x: -35, z: 95, radius: 1.5, kind: "barrier" },
+    { id: "fence-01", x: -52, z: 112, radius: 1.5, kind: "fence", destructible: true },
     { id: "rock-02", x: 36, z: 84, radius: 2.4, kind: "rock" },
     { id: "tree-02", x: 6, z: 148, radius: 1.8, kind: "tree" },
-    { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "barrier", destructible: true },
+    { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "wall", destructible: true },
   ],
   scenery: { count: 72, radiusX: 38, radiusZ: 82 },
   medalTimes: { gold: 30, silver: 36, bronze: 45 },
