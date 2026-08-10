@@ -55,6 +55,9 @@ export const TRACK_02: RallyTrackDefinition = {
     { id: "mountain-barrier-01", x: 36, z: 68, radius: 1.4, kind: "barrier" },
     { id: "mountain-wall-01", x: 18, z: 57, radius: 2.1, kind: "wall", destructible: true },
   ],
+  safetyBlockZones: [
+    { id: "mountain-hairpin-safety", startProgress: 0.3, endProgress: 0.31, side: "left", offset: 2.4, spacing: 3.1, blockType: "voxel-safety" },
+  ],
   scenery: { count: 64, radiusX: 34, radiusZ: 72 },
   medalTimes: { gold: 38, silver: 47, bronze: 60 },
 };
