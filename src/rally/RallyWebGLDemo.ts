@@ -67,11 +67,11 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.car = session.car;
     this.race = session.race;
     this.raceMode = session.raceMode;
-    this.ghostPlayback = new RallyGhostPlayback(trackId);
+    this.ghostPlayback = new RallyGhostPlayback(trackId, this.track.environmentVariant, this.car.definition.id);
     this.ghostRecorder = new RallyGhostRecorder(trackId, (run) => {
       this.ghostPlayback.setRun(run);
       this.race.setGhostRun(run);
-    });
+    }, this.track.environmentVariant, this.car.definition.id);
     this.scene.add(this.track.group);
     this.scene.add(this.effects.group);
     this.scene.add(this.ghostVisual.group);
@@ -120,6 +120,9 @@ export class RallyWebGLDemo implements RallyDemoHandle {
 
   setVehicleClass(id: RallyVehicleId): void {
     this.car.setDefinition(getRallyVehicleDefinition(id));
+    this.race.setGhostContext();
+    this.ghostPlayback.setContext(this.track.id, this.track.environmentVariant, id);
+    this.ghostRecorder.setContext(this.track.environmentVariant, id);
     if (this.mode !== "time-attack") this.raceMode.reset();
     else this.race.reset();
   }
@@ -219,7 +222,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.ghostVisual.update(this.ghostPlayback.sampleAt(this.race.lapTime));
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
-      this.audio.update(this.car, this.race.phase, delta);
+      this.audio.update(this.car, this.race.phase, delta, this.race.nextCheckpoint);
       this.updateCamera(delta);
       this.renderer.render(this.scene, this.camera);
       this.statsTimer += delta;
