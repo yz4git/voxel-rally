@@ -1,3 +1,4 @@
+import { RALLY_CONFIG } from "./RallyConfig";
 import { RALLY_AI_PROFILES, type AIDriverProfile } from "./ai/AIDriverProfile";
 import { RallyAIDriver } from "./ai/RallyAIDriver";
 import { RallyCar } from "./RallyCar";
@@ -110,6 +111,7 @@ export class RallyRaceMode {
         const input = participant.driver?.update(fixedDelta) ?? { throttle: 0, brake: 0, steer: 0 };
         participant.race.updateFixed(input, fixedDelta);
       }
+      if (this.mode !== "time-attack") this.resolveVehicleCollisions();
       this.participants.forEach((participant) => {
         if (participant.finishTime === null && participant.race.phase === "finished") {
           participant.finishTime = participant.race.lapTime;
@@ -145,5 +147,25 @@ export class RallyRaceMode {
       return b.race.progress - a.race.progress;
     });
     this.orderedParticipants.forEach((participant, index) => { participant.position = index + 1; });
+  }
+
+  private resolveVehicleCollisions(): void {
+    const collisionRadius = RALLY_CONFIG.vehicle.bodyWidth * 0.6;
+    const minimumDistance = collisionRadius * 2;
+    for (let firstIndex = 0; firstIndex < this.participants.length; firstIndex += 1) {
+      for (let secondIndex = firstIndex + 1; secondIndex < this.participants.length; secondIndex += 1) {
+        const first = this.participants[firstIndex].car;
+        const second = this.participants[secondIndex].car;
+        const dx = second.position.x - first.position.x;
+        const dz = second.position.z - first.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= minimumDistance) continue;
+        const normalX = distance > 0.0001 ? dx / distance : Math.sin(first.heading);
+        const normalZ = distance > 0.0001 ? dz / distance : Math.cos(first.heading);
+        const separation = minimumDistance - distance;
+        first.applyTrafficSeparation(-normalX * separation * 0.5, -normalZ * separation * 0.5);
+        second.applyTrafficSeparation(normalX * separation * 0.5, normalZ * separation * 0.5);
+      }
+    }
   }
 }
