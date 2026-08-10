@@ -882,6 +882,8 @@ export class RallyCar {
 export const RALLY_CAR_CONSTANTS = {
   maxSpeed: MAX_SPEED,
   carHeight: CAR_HEIGHT,
+  bodyWidth: RALLY_CONFIG.vehicle.bodyWidth,
+  bodyLength: RALLY_CONFIG.vehicle.bodyLength,
   visualWheelRadius: VISUAL_WHEEL_RADIUS,
   boostDrainPerSecond: BOOST_DRAIN_PER_SECOND,
   boostAccelerationMultiplier: BOOST_ACCELERATION_MULTIPLIER,
