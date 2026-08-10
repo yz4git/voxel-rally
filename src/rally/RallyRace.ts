@@ -239,6 +239,16 @@ export class RallyRace {
     );
     const shortcutIntent = this.isShortcutIntent(input.steer, current.progress);
     const intentionalOffRoad = !predicted.onRoad && Math.abs(input.steer) >= 0.72;
+    const colliderAhead = this.track.staticColliderAhead(
+      this.car.position.x,
+      this.car.position.z,
+      this.car.heading,
+      this.car.boostActive ? 6 : 3,
+      1.8,
+    );
+    const boostSmashIntent = this.car.boostActive
+      && colliderAhead?.source === "obstacle"
+      && this.track.obstacles.some((obstacle) => obstacle.id === colliderAhead.id && obstacle.kind === "safety-block");
     const output = evaluateRallySteeringAssist({
       playerSteer: input.steer,
       lateralDistance: current.lateralDistance,
@@ -253,6 +263,7 @@ export class RallyRace {
       intentionalOffRoad,
       drifting: this.car.drifting,
       boostActive: this.car.boostActive,
+      boostSmashIntent,
       mode: this.steeringAssistMode,
     });
     return output.assistSteer === 0 ? input : { ...input, steer: output.finalSteer };
@@ -347,4 +358,3 @@ export class RallyRace {
 export const RALLY_RACE_CONSTANTS = {
   countdownSeconds: COUNTDOWN_SECONDS,
   simulationStep: 1 / 60,
-};
