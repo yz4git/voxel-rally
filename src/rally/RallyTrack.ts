@@ -527,6 +527,9 @@ export class RallyTrack {
   private buildVisuals(): void {
     this.group.add(this.buildTerrainMesh());
     this.group.add(this.buildRoadMesh());
+    this.group.add(this.buildRoadBoundaryMesh());
+    this.group.add(this.buildRoadSurfaceMesh());
+    this.group.add(this.buildRoadMarkings());
     this.sceneryMesh = this.buildVoxelScenery();
     this.sceneryCount = this.sceneryMesh.count;
     this.group.add(this.sceneryMesh);
@@ -612,6 +615,112 @@ export class RallyTrack {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  }
+
+  private buildRoadBoundaryMesh(): THREE.Mesh {
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const edgeColor = new THREE.Color(this.visualTheme.roadEdge);
+    const shoulderColor = new THREE.Color(this.visualTheme.shoulder);
+    const edgeLeftInner: number[] = [];
+    const edgeLeftOuter: number[] = [];
+    const edgeRightInner: number[] = [];
+    const edgeRightOuter: number[] = [];
+    const shoulderLeftInner: number[] = [];
+    const shoulderLeftOuter: number[] = [];
+    const shoulderRightInner: number[] = [];
+    const shoulderRightOuter: number[] = [];
+    for (let index = 0; index <= this.segments; index += 1) {
+      const sample = this.sampleAtDistance((this.length * index) / this.segments);
+      const query = this.queryAt(sample.x, sample.z);
+      const sideX = -sample.tangentZ;
+      const sideZ = sample.tangentX;
+      const roadHalf = query.roadHalfWidth;
+      const shoulderHalf = query.shoulderHalfWidth;
+      const gravelHalf = query.gravelHalfWidth;
+      const add = (side: number, distance: number, color: THREE.Color): number => {
+        const x = sample.x + sideX * distance * side;
+        const z = sample.z + sideZ * distance * side;
+        return appendVertex(positions, colors, x, this.queryAt(x, z).groundHeight + RALLY_CONFIG.track.roadVisualEpsilon * 0.7, z, color);
+      };
+      edgeLeftInner.push(add(1, roadHalf, edgeColor));
+      edgeLeftOuter.push(add(1, shoulderHalf, edgeColor));
+      edgeRightInner.push(add(-1, roadHalf, edgeColor));
+      edgeRightOuter.push(add(-1, shoulderHalf, edgeColor));
+      shoulderLeftInner.push(add(1, shoulderHalf, shoulderColor));
+      shoulderLeftOuter.push(add(1, gravelHalf, shoulderColor));
+      shoulderRightInner.push(add(-1, shoulderHalf, shoulderColor));
+      shoulderRightOuter.push(add(-1, gravelHalf, shoulderColor));
+      if (index > 0) {
+        appendQuad(indices, edgeLeftInner[index - 1], edgeLeftOuter[index - 1], edgeLeftOuter[index], edgeLeftInner[index]);
+        appendQuad(indices, edgeRightOuter[index - 1], edgeRightInner[index - 1], edgeRightInner[index], edgeRightOuter[index]);
+        appendQuad(indices, shoulderLeftInner[index - 1], shoulderLeftOuter[index - 1], shoulderLeftOuter[index], shoulderLeftInner[index]);
+        appendQuad(indices, shoulderRightOuter[index - 1], shoulderRightInner[index - 1], shoulderRightInner[index], shoulderRightOuter[index]);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    mesh.name = "rally-road-boundaries";
+    return mesh;
+  }
+
+  private buildRoadSurfaceMesh(): THREE.Mesh {
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const leftIndices: number[] = [];
+    const rightIndices: number[] = [];
+    const color = new THREE.Color();
+    for (let index = 0; index <= this.segments; index += 1) {
+      const progress = index / this.segments;
+      const sample = this.sampleAtDistance(this.length * progress);
+      const query = this.queryAt(sample.x, sample.z);
+      color.set(this.surfaceVisualColor(query.surface));
+      const sideX = -sample.tangentZ;
+      const sideZ = sample.tangentX;
+      const halfWidth = query.roadHalfWidth * 0.985;
+      const y = sample.y + RALLY_CONFIG.track.roadVisualEpsilon + 0.018;
+      leftIndices.push(appendVertex(positions, colors, sample.x + sideX * halfWidth, y, sample.z + sideZ * halfWidth, color));
+      rightIndices.push(appendVertex(positions, colors, sample.x - sideX * halfWidth, y, sample.z - sideZ * halfWidth, color));
+      if (index > 0) appendQuad(indices, leftIndices[index - 1], rightIndices[index - 1], rightIndices[index], leftIndices[index]);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    mesh.name = "rally-road-surface";
+    return mesh;
+  }
+
+  private buildRoadMarkings(): THREE.LineSegments {
+    const positions: number[] = [];
+    const dashCount = Math.max(1, Math.floor(this.segments / 6));
+    for (let index = 0; index < this.segments; index += 6) {
+      const start = this.sampleAtDistance((this.length * index) / this.segments + 0.12);
+      const end = this.sampleAtDistance((this.length * (index + 2.6)) / this.segments);
+      positions.push(start.x, start.y + RALLY_CONFIG.track.roadVisualEpsilon + 0.045, start.z, end.x, end.y + RALLY_CONFIG.track.roadVisualEpsilon + 0.045, end.z);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setDrawRange(0, dashCount * 2);
+    const material = new THREE.LineBasicMaterial({ color: this.visualTheme.accent, transparent: true, opacity: 0.82, depthWrite: false });
+    const lines = new THREE.LineSegments(geometry, material);
+    lines.name = "rally-road-markings";
+    return lines;
+  }
+
+  private surfaceVisualColor(surface: RallySurface): number {
+    if (surface === "road" || surface === "asphalt") return this.visualTheme.road;
+    if (surface === "dirt" || surface === "gravel") return this.visualTheme.shoulder;
+    if (surface === "mud") return this.visualTheme.rock;
+    return this.visualTheme.terrainAlt;
   }
 
   private buildVoxelScenery(): THREE.InstancedMesh {
