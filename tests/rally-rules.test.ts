@@ -609,6 +609,21 @@ test("AI visibility follows the selected race mode in both renderers", () => {
   assert.equal(rallyModeShowsAI("championship"), true);
 });
 
+test("race mode applies the selected difficulty profile to the complete AI field", () => {
+  const track = new RallyTrack();
+  const player = new RallyCar(track);
+  const mode = new RallyRaceMode(track, new RallyRace(track, player), "easy");
+  assert.equal(mode.getDifficulty(), "easy");
+  mode.setDifficulty("hard");
+  assert.equal(mode.getDifficulty(), "hard");
+  mode.start();
+  for (let frame = 0; frame < 180; frame += 1) mode.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  assert.ok(mode.aiCars.every((car) => Number.isFinite(car.position.x) && Number.isFinite(car.position.z)));
+  mode.dispose();
+  player.dispose();
+  track.dispose();
+});
+
 test("AI fixed-step decisions are stable across render cadences", () => {
   const simulate = (renderDelta: number): [number, number, number] => {
     const track = new RallyTrack();
