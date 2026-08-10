@@ -78,8 +78,12 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-wall-03", x: 15, z: 132, radius: 2.6, kind: "wall", destructible: true },
   ],
   safetyBlockZones: [
-    { id: "badlands-outer-blocks", startProgress: 0.51, endProgress: 0.55, side: "left", offset: 14, spacing: 3.8, blockType: "voxel-safety" },
-    { id: "badlands-ruin-blocks", startProgress: 0.59, endProgress: 0.65, side: "left", offset: 14, spacing: 3.8, blockType: "voxel-safety" },
+    { id: "badlands-opening-safety", startProgress: 0.05, endProgress: 0.11, side: "right", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
+    { id: "badlands-fast-curve-safety", startProgress: 0.45, endProgress: 0.5, side: "left", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
+    { id: "badlands-outer-blocks", startProgress: 0.51, endProgress: 0.55, side: "left", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
+    { id: "badlands-outer-right-blocks", startProgress: 0.55, endProgress: 0.59, side: "right", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
+    { id: "badlands-ruin-blocks", startProgress: 0.59, endProgress: 0.65, side: "left", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
+    { id: "badlands-finish-blocks", startProgress: 0.88, endProgress: 0.94, side: "left", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
   ],
   routeGraph: {
     startNodeId: "start",
