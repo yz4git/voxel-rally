@@ -166,7 +166,12 @@ export class RallyEffects {
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.65 + strength * 0.35;
       this.particleKind[index] = kindCode;
-      this.fragmentStyle[index] = kind === "fragment" ? destructionKind === "tree" ? 1 : destructionKind === "rock" ? 2 : 3 : 0;
+      this.fragmentStyle[index] = kind === "fragment"
+        ? destructionKind === "tree" ? 1
+          : destructionKind === "rock" ? 2
+            : destructionKind === "fence" ? 4
+              : destructionKind === "wall" ? 5 : 3
+        : 0;
       this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 1.4;
       this.positions[index * 3 + 1] = car.position.y - 0.35 + Math.random() * 0.25;
       this.positions[index * 3 + 2] = car.position.z + (Math.random() - 0.5) * 1.4;
