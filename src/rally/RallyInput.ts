@@ -46,6 +46,7 @@ const DEFAULT_INPUT_DELTA = 1 / 60;
 const RELATIVE_STEERING_DEAD_ZONE_PX = 8;
 const RELATIVE_STEERING_FULL_DISTANCE_PX = 96;
 const RELATIVE_STEERING_CURVE = 1.25;
+const RELATIVE_TOUCH_STEERING_DIRECTION = -1;
 const AUTO_DRIFT_STEER_THRESHOLD = 0.75;
 const AUTO_DRIFT_EXIT_STEER = 0.24;
 const AUTO_DRIFT_HOLD_SECONDS = 0.14;
@@ -88,6 +89,20 @@ export function relativeSteeringValue(
   return Math.sign(displacement) * Math.pow(normalized, curve);
 }
 
+/**
+ * Mobile touch steering deliberately uses the game's current thumb mapping.
+ * Keep this inversion at the touch boundary so keyboard, AI, drift and car
+ * physics continue to use their existing steering convention.
+ */
+export function relativeTouchSteeringValue(
+  displacementX: number,
+  deadZonePx = RELATIVE_STEERING_DEAD_ZONE_PX,
+  fullDistancePx = RELATIVE_STEERING_FULL_DISTANCE_PX,
+  curveExponent = RELATIVE_STEERING_CURVE,
+): number {
+  return RELATIVE_TOUCH_STEERING_DIRECTION * relativeSteeringValue(displacementX, deadZonePx, fullDistancePx, curveExponent);
+}
+
 /** Use CSS pixels and a bounded viewport ratio so landscape phones get a
  * comfortable thumb travel without making desktop debug input too sensitive. */
 export function relativeSteeringConfigForViewport(width: number): RallyRelativeSteeringConfig {
@@ -103,8 +118,8 @@ export function automaticThrottleForPhase(phase: RallyPhase | undefined): number
 }
 
 function approach(current: number, target: number, amount: number): number {
-  if (current < target) return Math.min(target, current + amount);
-  return Math.max(target, current - amount);
+  const blend = Math.max(0, Math.min(1, amount));
+  return current + (target - current) * blend;
 }
 
 export function invertSteering(value: number): number {
@@ -170,9 +185,12 @@ export class RallyInput {
     const keyboardBoost = this.keys.has("Space") || this.keys.has("KeyE");
     const keyboardControlActive = keyboardSteer !== 0 || keyboardThrottle || keyboardBrake;
     const rawSteer = this.manualSteer ?? keyboardSteer;
-    // Apply the optional user direction once, after the raw input source is
-    // selected. Dead-zone and smoothing then share one steering path.
-    const directedSteer = this.steeringDirection === "inverted" ? invertSteering(rawSteer) : rawSteer;
+    // Touch relative steering is already mapped at its source boundary. The
+    // legacy direction preference remains for keyboard/absolute debug input,
+    // but must not reverse touch, AI or the vehicle's counter-steer convention.
+    const directedSteer = !this.manualSteerIsRelative && this.steeringDirection === "inverted"
+      ? invertSteering(rawSteer)
+      : rawSteer;
     const targetSteer = this.manualSteerIsRelative
       ? clamp(directedSteer * this.steeringSensitivity)
       : applyDeadZone(clamp(directedSteer * this.steeringSensitivity));
@@ -218,7 +236,7 @@ export class RallyInput {
     if (this.steerPointerId !== pointerId) return false;
     this.steerCurrentX = finiteOr(currentX, this.steerOriginX);
     const config = relativeSteeringConfigForViewport(this.surface?.clientWidth ?? 390);
-    this.manualSteer = relativeSteeringValue(this.steerCurrentX - this.steerOriginX, config.deadZonePx, config.fullDistancePx);
+    this.manualSteer = relativeTouchSteeringValue(this.steerCurrentX - this.steerOriginX, config.deadZonePx, config.fullDistancePx);
     return true;
   }
 
@@ -367,6 +385,7 @@ export const RALLY_INPUT_CONSTANTS = {
   relativeSteeringDeadZonePx: RELATIVE_STEERING_DEAD_ZONE_PX,
   relativeSteeringFullDistancePx: RELATIVE_STEERING_FULL_DISTANCE_PX,
   relativeSteeringCurve: RELATIVE_STEERING_CURVE,
+  relativeTouchSteeringDirection: RELATIVE_TOUCH_STEERING_DIRECTION,
   relativeSteeringViewportRatio: 0.14,
   autoDriftSteerThreshold: AUTO_DRIFT_STEER_THRESHOLD,
   autoDriftHoldSeconds: AUTO_DRIFT_HOLD_SECONDS,
