@@ -9,12 +9,14 @@ import { RallyGhostVisual } from "./RallyGhostVisual";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
 import { RallyRaceMode } from "./RallyRaceMode";
+import { rallyModeShowsAI } from "./RallyRaceMode";
+import { createRallySessionRuntime } from "./RallyRuntime";
 import { RallyTrack } from "./RallyTrack";
-import { createRallyTrack } from "./RallyTrackCatalog";
 import type { RallySettings } from "./RallySettings";
 import type { RallyMode, RallyStats } from "./RallyTypes";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
+import type { AIDriverProfile } from "./ai/AIDriverProfile";
 
 export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly renderer: THREE.WebGLRenderer;
@@ -60,7 +62,11 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     sun.position.set(-40, 80, 30);
     this.scene.add(sun);
 
-    this.track = createRallyTrack(trackId);
+    const session = createRallySessionRuntime(trackId);
+    this.track = session.track;
+    this.car = session.car;
+    this.race = session.race;
+    this.raceMode = session.raceMode;
     this.ghostPlayback = new RallyGhostPlayback(trackId);
     this.ghostRecorder = new RallyGhostRecorder(trackId, (run) => {
       this.ghostPlayback.setRun(run);
@@ -69,12 +75,9 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.scene.add(this.track.group);
     this.scene.add(this.effects.group);
     this.scene.add(this.ghostVisual.group);
-    this.car = new RallyCar(this.track);
     this.scene.add(this.car.group);
-    this.race = new RallyRace(this.track, this.car);
-    this.raceMode = new RallyRaceMode(this.track, this.race);
     this.raceMode.setMode(this.mode);
-    this.raceMode.aiCars.forEach((aiCar) => this.scene.add(aiCar.group));
+    this.raceMode.aiCars.forEach((aiCar) => { aiCar.group.visible = rallyModeShowsAI(this.mode); this.scene.add(aiCar.group); });
     this.input = new RallyInput({ onCameraMove: this.handleCameraMove });
     this.input.attach(window, this.renderer.domElement);
 
@@ -107,7 +110,12 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   setRaceMode(mode: RallyMode): void {
     this.mode = mode;
     this.raceMode.setMode(mode);
+    this.raceMode.aiCars.forEach((aiCar) => { aiCar.group.visible = rallyModeShowsAI(mode); });
     if (this.race.phase !== "racing" && this.race.phase !== "countdown") this.race.reset();
+  }
+
+  setDifficulty(difficulty: AIDriverProfile["id"]): void {
+    this.raceMode.setDifficulty(difficulty);
   }
 
   setVehicleClass(id: RallyVehicleId): void {
@@ -205,8 +213,9 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      if (this.mode !== "time-attack") this.raceMode.update(this.input.snapshot(), delta);
-      else this.race.update(this.input.snapshot(), delta);
+      const input = this.input.snapshot(delta);
+      if (this.mode !== "time-attack") this.raceMode.update(input, delta);
+      else this.race.update(input, delta);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.ghostVisual.update(this.ghostPlayback.sampleAt(this.race.lapTime));
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
