@@ -11,7 +11,7 @@ import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
 import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
-import { invertSteering, RallyInput } from "../src/rally/RallyInput";
+import { automaticThrottleForPhase, invertSteering, relativeSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { rallyModeShowsAI, rallyPositionChange, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
@@ -108,6 +108,7 @@ test("steering input is inverted consistently", () => {
 
 test("steering input clamps, smooths, and naturally recenters", () => {
   const input = new RallyInput({ onCameraMove: () => undefined });
+  input.setSteeringDirection("inverted");
   input.setSteering(3);
   const first = input.snapshot().steer;
   assert.ok(first < 0 && first > -1);
@@ -117,6 +118,80 @@ test("steering input clamps, smooths, and naturally recenters", () => {
   input.setSteering(null);
   for (let frame = 0; frame < 60; frame += 1) settled = input.snapshot().steer;
   assert.ok(Math.abs(settled) < 0.01);
+});
+
+test("floating relative steering starts neutral at any touch origin", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  assert.equal(relativeSteeringValue(0), 0);
+  assert.equal(relativeSteeringValue(7), 0);
+  assert.ok(relativeSteeringValue(50) > 0);
+  assert.ok(relativeSteeringValue(-50) < 0);
+  assert.equal(relativeSteeringValue(10000), 1);
+  assert.equal(relativeSteeringValue(-10000), -1);
+
+  assert.equal(input.beginRelativeSteering(11, 100), true);
+  assert.equal(input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true }).steer, 0);
+  assert.equal(input.updateRelativeSteering(11, 300), true);
+  assert.ok(input.snapshot(1, { phase: "racing", speed: 0, grounded: true }).steer > 0);
+  assert.equal(input.endRelativeSteering(11), true);
+  assert.equal(input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true }).brake, 0);
+});
+
+test("relative steering owns one pointer while boost remains independent", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  assert.equal(input.beginRelativeSteering(1, 100), true);
+  assert.equal(input.beginRelativeSteering(2, 300), false);
+  assert.equal(input.updateRelativeSteering(2, 340), false);
+  input.setBoost(true);
+  const simultaneous = input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true });
+  assert.equal(simultaneous.boost, true);
+  assert.equal(simultaneous.throttle, 1);
+  assert.equal(input.endRelativeSteering(2), false);
+  assert.equal(input.endRelativeSteering(1), true);
+  input.setBoost(false);
+  assert.equal(input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true }).boost, false);
+});
+
+test("mobile arcade input auto-accelerates only during racing", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  assert.equal(automaticThrottleForPhase("ready"), 0);
+  assert.equal(automaticThrottleForPhase("countdown"), 0);
+  assert.equal(automaticThrottleForPhase("racing"), 1);
+  assert.equal(automaticThrottleForPhase("finished"), 0);
+  assert.equal(input.snapshot(1 / 60, { phase: "ready" }).throttle, 0);
+  assert.equal(input.snapshot(1 / 60, { phase: "countdown" }).throttle, 0);
+  assert.equal(input.snapshot(1 / 60, { phase: "racing" }).throttle, 1);
+  assert.equal(input.snapshot(1 / 60, { phase: "finished" }).throttle, 0);
+});
+
+test("held strong relative steering engages timed auto drift and counter-steer remains raw", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.beginRelativeSteering(7, 200);
+  input.updateRelativeSteering(7, 320);
+  const cadence = 1 / 60;
+  let driftInput = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+  for (let elapsed = cadence; elapsed < RALLY_INPUT_CONSTANTS.autoDriftHoldSeconds + cadence; elapsed += cadence) {
+    driftInput = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+  }
+  assert.ok(driftInput.brake > 0, "a strong steer held long enough should create virtual brake");
+  assert.equal(driftInput.throttle, RALLY_INPUT_CONSTANTS.autoDriftThrottle);
+  input.updateRelativeSteering(7, 80);
+  assert.ok(input.relativeSteeringState().steer < 0, "the touch displacement itself should reverse for counter-steer");
+  let counter = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+  for (let frame = 0; frame < 20; frame += 1) counter = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+  assert.ok(counter.steer < 0, "moving back across the origin should provide counter-steer");
+  input.endRelativeSteering(7);
+  assert.equal(input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true }).brake, 0);
+});
+
+test("auto drift is suppressed at low speed and while airborne", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.beginRelativeSteering(3, 100);
+  input.updateRelativeSteering(3, 240);
+  for (let frame = 0; frame < 30; frame += 1) input.snapshot(1 / 60, { phase: "racing", speed: 4, grounded: true });
+  assert.equal(input.autoDriftActive, false);
+  for (let frame = 0; frame < 30; frame += 1) input.snapshot(1 / 60, { phase: "racing", speed: 12, grounded: false });
+  assert.equal(input.autoDriftActive, false);
 });
 
 test("steering smoothing is stable across render cadences", () => {
