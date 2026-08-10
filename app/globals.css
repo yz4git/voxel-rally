@@ -31,6 +31,7 @@ button { font: inherit; cursor: pointer; }
 .hud-smash { border-color: rgba(255, 193, 92, .62); }
 .hud-smash strong { color: #ffd36a; }
 .rally-reward { align-self: center; color: #fff0a8; font-size: 15px; font-style: italic; font-weight: 1000; letter-spacing: .08em; text-shadow: 0 3px 18px rgba(255, 145, 44, .8); transform: skew(-8deg); }
+.rally-landing { color: #a8f7ff; text-shadow: 0 3px 18px rgba(78, 219, 255, .8); }
 .hud-lap { min-width: 106px; }
 .hud-checkpoint strong { color: #9de6dc; }
 .hud-split strong { color: #ffcf8a; }
