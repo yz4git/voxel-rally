@@ -48,6 +48,7 @@ export interface RallyObstacleCollision extends RallyObstacle {
 }
 
 export type RallySceneryKind = "building" | "tree" | "rock";
+export type RallySceneryPriority = "solid" | "decorative";
 
 export interface RallySceneryInstance {
   id: string;
@@ -60,9 +61,13 @@ export interface RallySceneryInstance {
   scaleZ: number;
   rotationY: number;
   solid: boolean;
+  priority: RallySceneryPriority;
   collisionRadius: number;
   footprint: number;
   height: number;
+  /** Quality filtering is visual-only and never changes staticColliders. */
+  visible: boolean;
+  renderIndex: number;
 }
 
 export type RallyStaticColliderSource = "obstacle" | "scenery" | "gate-post";
@@ -214,6 +219,8 @@ export class RallyTrack {
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
   private readonly sceneryMeshes: THREE.InstancedMesh[] = [];
   private readonly sceneryCounts: number[] = [];
+  private readonly sceneryItemsByMesh: RallySceneryInstance[][] = [];
+  private readonly scenerySolidCounts: number[] = [];
 
   constructor(definition: RallyTrackDefinition = TRACK_01) {
     this.definition = definition;
@@ -405,7 +412,12 @@ export class RallyTrack {
     const multiplier = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
     this.sceneryMeshes.forEach((mesh, index) => {
       const fullCount = this.sceneryCounts[index] ?? mesh.count;
-      mesh.count = Math.min(fullCount, Math.max(4, Math.floor(fullCount * multiplier)));
+      const items = this.sceneryItemsByMesh[index] ?? [];
+      const solidCount = this.scenerySolidCounts[index] ?? items.filter((item) => item.solid).length;
+      const decorativeCount = Math.max(0, fullCount - solidCount);
+      const visibleCount = Math.min(fullCount, solidCount + Math.floor(decorativeCount * multiplier));
+      mesh.count = visibleCount;
+      items.forEach((item, itemIndex) => { item.visible = itemIndex < visibleCount; });
     });
   }
 
@@ -877,13 +889,20 @@ export class RallyTrack {
       rock: this.visualTheme.rock,
     };
     for (const kind of ["building", "tree", "rock"] as const) {
-      const items = this.scenery.filter((item) => item.kind === kind);
+      // Keep every solid instance at the front of its pool. InstancedMesh can
+      // then reduce only decorative scenery with count without hiding a
+      // collider that remains active in the shared physics world.
+      const items = this.scenery
+        .filter((item) => item.kind === kind)
+        .sort((first, second) => Number(second.solid) - Number(first.solid) || first.id.localeCompare(second.id));
       const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
       const mesh = new THREE.InstancedMesh(geometryByKind[kind], material, Math.max(1, items.length));
       mesh.name = `rally-scenery-${kind}`;
       const transform = new THREE.Object3D();
       const color = new THREE.Color(colorByKind[kind]);
       items.forEach((item, index) => {
+        item.renderIndex = index;
+        item.visible = true;
         transform.position.set(item.x, item.y, item.z);
         transform.scale.set(item.scaleX, item.scaleY, item.scaleZ);
         transform.rotation.y = item.rotationY;
@@ -898,6 +917,8 @@ export class RallyTrack {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.sceneryMeshes.push(mesh);
       this.sceneryCounts.push(mesh.count);
+      this.sceneryItemsByMesh.push(items);
+      this.scenerySolidCounts.push(items.filter((item) => item.solid).length);
       group.add(mesh);
     }
     return group;
@@ -932,6 +953,7 @@ export class RallyTrack {
         query.gravelHalfWidth + footprint + RALLY_CONFIG.track.scenerySafetyMargin * 2,
       )) continue;
       const height = 3.6 * scaleY;
+      const solid = kind === "building" || attempt % 5 !== 0;
       placements.push({
         id: `${this.id}-scenery-${placements.length + 1}`,
         kind,
@@ -942,10 +964,13 @@ export class RallyTrack {
         scaleY,
         scaleZ,
         rotationY: theta,
-        solid: true,
+        solid,
+        priority: solid ? "solid" : "decorative",
         collisionRadius: footprint,
         footprint,
         height,
+        visible: true,
+        renderIndex: -1,
       });
     }
     return placements;
