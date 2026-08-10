@@ -1,5 +1,7 @@
 import { RallyCar } from "./RallyCar";
 import type { RallyGhostDeltaState, RallyPhase } from "./RallyTypes";
+import type { RallyEnvironmentVariant } from "./RallySurface";
+import type { RallyVehicleId } from "./VehicleDefinition";
 
 export interface RallyGhostSample {
   time: number;
@@ -15,6 +17,8 @@ export interface RallyGhostRun {
   version: number;
   trackId: string;
   physicsVersion: string;
+  environmentVariant?: RallyEnvironmentVariant;
+  vehicleId?: RallyVehicleId;
   duration: number;
   samples: RallyGhostSample[];
 }
@@ -24,9 +28,9 @@ export interface RallyGhostComparison {
   state: RallyGhostDeltaState;
 }
 
-export const RALLY_GHOST_DATA_VERSION = 2;
+export const RALLY_GHOST_DATA_VERSION = 3;
 export const RALLY_GHOST_PHYSICS_VERSION = "arcade-vehicle-v2";
-const GHOST_STORAGE_KEY = "voxel-rally.ghost.v2";
+const GHOST_STORAGE_KEY = "voxel-rally.ghost.v3";
 const LEGACY_GHOST_STORAGE_KEY = "voxel-rally.ghost.v1";
 const SAMPLE_INTERVAL = 1 / 15;
 const MAX_SAMPLES = 900;
@@ -40,13 +44,18 @@ function storage(): Storage | null {
   }
 }
 
-export function loadGhostRun(trackId: string): RallyGhostRun | null {
+export function rallyGhostStorageKey(trackId: string, environmentVariant: RallyEnvironmentVariant = "dry", vehicleId: RallyVehicleId = "compact"): string {
+  return `${trackId}:${environmentVariant}:${vehicleId}`;
+}
+
+export function loadGhostRun(trackId: string, environmentVariant: RallyEnvironmentVariant = "dry", vehicleId: RallyVehicleId = "compact"): RallyGhostRun | null {
   const target = storage();
   const saved = target?.getItem(GHOST_STORAGE_KEY) ?? target?.getItem(LEGACY_GHOST_STORAGE_KEY);
   if (!saved) return null;
   try {
     const parsed = JSON.parse(saved) as { tracks?: Record<string, RallyGhostRun> };
-    const run = parsed.tracks?.[trackId] as Partial<RallyGhostRun> | undefined;
+    const key = rallyGhostStorageKey(trackId, environmentVariant, vehicleId);
+    const run = (parsed.tracks?.[key] ?? parsed.tracks?.[trackId]) as Partial<RallyGhostRun> | undefined;
     if (!run || !Array.isArray(run.samples) || run.samples.length < 2) return null;
     if (typeof run.physicsVersion === "string" && run.physicsVersion !== RALLY_GHOST_PHYSICS_VERSION) return null;
     const validSamples = run.samples.filter((sample) => Number.isFinite(sample.time)
@@ -64,6 +73,8 @@ export function loadGhostRun(trackId: string): RallyGhostRun | null {
       version: RALLY_GHOST_DATA_VERSION,
       trackId,
       physicsVersion: RALLY_GHOST_PHYSICS_VERSION,
+      environmentVariant: run.environmentVariant === "wet" || run.environmentVariant === "sunset" ? run.environmentVariant : environmentVariant,
+      vehicleId: run.vehicleId === "muscle" || run.vehicleId === "buggy" ? run.vehicleId : vehicleId,
       duration,
       samples,
     };
@@ -79,10 +90,14 @@ export function saveGhostRun(trackId: string, run: RallyGhostRun): void {
     const saved = target.getItem(GHOST_STORAGE_KEY);
     const parsed = saved ? JSON.parse(saved) as { tracks?: Record<string, RallyGhostRun> } : {};
     const tracks = parsed.tracks ?? {};
-    tracks[trackId] = {
+    const environmentVariant = run.environmentVariant ?? "dry";
+    const vehicleId = run.vehicleId ?? "compact";
+    tracks[rallyGhostStorageKey(trackId, environmentVariant, vehicleId)] = {
       version: RALLY_GHOST_DATA_VERSION,
       trackId,
       physicsVersion: RALLY_GHOST_PHYSICS_VERSION,
+      environmentVariant,
+      vehicleId,
       duration: run.duration,
       samples: run.samples.slice(0, MAX_SAMPLES),
     };
@@ -108,9 +123,22 @@ export class RallyGhostPlayback {
   private cursor = 0;
   private progressCursor = 0;
   private lastProgress = 0;
+  private trackId: string;
+  private environmentVariant: RallyEnvironmentVariant;
+  private vehicleId: RallyVehicleId;
 
-  constructor(trackId: string) {
-    this.run = loadGhostRun(trackId);
+  constructor(trackId: string, environmentVariant: RallyEnvironmentVariant = "dry", vehicleId: RallyVehicleId = "compact") {
+    this.trackId = trackId;
+    this.environmentVariant = environmentVariant;
+    this.vehicleId = vehicleId;
+    this.run = loadGhostRun(trackId, environmentVariant, vehicleId);
+  }
+
+  setContext(trackId: string, environmentVariant: RallyEnvironmentVariant, vehicleId: RallyVehicleId): void {
+    this.trackId = trackId;
+    this.environmentVariant = environmentVariant;
+    this.vehicleId = vehicleId;
+    this.setRun(loadGhostRun(trackId, environmentVariant, vehicleId));
   }
 
   setRun(run: RallyGhostRun | null): void {
@@ -175,9 +203,16 @@ export class RallyGhostRecorder {
   private nextSampleTime = 0;
 
   constructor(
-    private readonly trackId: string,
+    private trackId: string,
     private readonly onSaved: (run: RallyGhostRun) => void,
+    private environmentVariant: RallyEnvironmentVariant = "dry",
+    private vehicleId: RallyVehicleId = "compact",
   ) {}
+
+  setContext(environmentVariant: RallyEnvironmentVariant, vehicleId: RallyVehicleId): void {
+    this.environmentVariant = environmentVariant;
+    this.vehicleId = vehicleId;
+  }
 
   begin(): void {
     this.recording = true;
@@ -211,6 +246,8 @@ export class RallyGhostRecorder {
       version: RALLY_GHOST_DATA_VERSION,
       trackId: this.trackId,
       physicsVersion: RALLY_GHOST_PHYSICS_VERSION,
+      environmentVariant: this.environmentVariant,
+      vehicleId: this.vehicleId,
       duration: lapTime,
       samples: this.samples.slice(0, MAX_SAMPLES),
     };
