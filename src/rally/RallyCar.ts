@@ -343,18 +343,30 @@ export class RallyCar {
     if (collision) {
       this.position.x += collision.normalX * collision.penetration;
       this.position.z += collision.normalZ * collision.penetration;
+      const obstacle = collision.source === "obstacle"
+        ? this.track.obstacles.find((candidate) => candidate.id === collision.id)
+        : undefined;
+      const isSafetyBlock = obstacle?.kind === "safety-block";
       const canBreakShortcut = collision.source === "obstacle"
         && collision.destructible
-        && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower;
+        && (isSafetyBlock || Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower);
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
         this.destructionCount += 1;
-        this.lastDestructionKind = this.track.obstacles.find((obstacle) => obstacle.id === collision.id)?.kind ?? "barrier";
+        this.lastDestructionKind = obstacle?.kind ?? "barrier";
         const boostedSmash = this.boostActive;
         this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionBoostReward(this.lastDestructionKind, boostedSmash));
         this.rewardMessage = boostedSmash ? "BOOST SMASH" : "SMASH";
         this.rewardTimer = 1.2;
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
-        this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
+        // A normal safety-block mistake is a soft 22% speed penalty. BOOST
+        // turns the same roadside miss into a no-slowdown smash, while both
+        // paths keep the separation impulse and only a small heading assist.
+        this.forwardVelocity *= isSafetyBlock && boostedSmash ? 1 : RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
+        if (isSafetyBlock) {
+          const roadQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
+          const headingDelta = Math.atan2(Math.sin(roadQuery.heading - this.heading), Math.cos(roadQuery.heading - this.heading));
+          this.heading += headingDelta * (boostedSmash ? 0.06 : 0.24);
+        }
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
         this.shortcutBreakImpact = 1;
       } else {
