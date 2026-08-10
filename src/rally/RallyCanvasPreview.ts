@@ -130,11 +130,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      const input = this.input.snapshot(delta, {
-        phase: this.race.phase,
-        speed: this.car.speed,
-        grounded: this.car.grounded,
-      });
+      const input = this.input.snapshot(delta, this.race.mobileDrivingContext());
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
       this.chaseCamera.update(this.car, delta);
