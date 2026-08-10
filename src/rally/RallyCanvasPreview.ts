@@ -54,11 +54,11 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.car = session.car;
     this.race = session.race;
     this.raceMode = session.raceMode;
-    this.ghostPlayback = new RallyGhostPlayback(trackId);
+    this.ghostPlayback = new RallyGhostPlayback(trackId, this.track.environmentVariant, this.car.definition.id);
     this.ghostRecorder = new RallyGhostRecorder(trackId, (run) => {
       this.ghostPlayback.setRun(run);
       this.race.setGhostRun(run);
-    });
+    }, this.track.environmentVariant, this.car.definition.id);
     this.raceMode.setMode(this.mode);
     this.input = new RallyInput({
       onCameraMove: (deltaX, deltaY) => { this.chaseCamera.drag(deltaX, deltaY); },
@@ -75,7 +75,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; this.race.setGhostEnabled(enabled); }
   setRaceMode(mode: RallyMode): void { this.mode = mode; this.raceMode.setMode(mode); if (this.race.phase !== "racing" && this.race.phase !== "countdown") this.race.reset(); }
   setDifficulty(difficulty: AIDriverProfile["id"]): void { this.raceMode.setDifficulty(difficulty); }
-  setVehicleClass(id: RallyVehicleId): void { this.car.setDefinition(getRallyVehicleDefinition(id)); if (this.mode !== "time-attack") this.raceMode.reset(); else this.race.reset(); }
+  setVehicleClass(id: RallyVehicleId): void { this.car.setDefinition(getRallyVehicleDefinition(id)); this.race.setGhostContext(); this.ghostPlayback.setContext(this.track.id, this.track.environmentVariant, id); this.ghostRecorder.setContext(this.track.environmentVariant, id); if (this.mode !== "time-attack") this.raceMode.reset(); else this.race.reset(); }
   setSettings(settings: RallySettings): void {
     this.input.setSteeringDirection(settings.steeringDirection);
     this.input.setSteeringSensitivity(settings.touchSteeringSensitivity);
@@ -123,7 +123,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
       this.chaseCamera.update(this.car, delta);
-      this.audio.update(this.car, this.race.phase, delta);
+      this.audio.update(this.car, this.race.phase, delta, this.race.nextCheckpoint);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.draw();
       this.statsTimer += delta;
