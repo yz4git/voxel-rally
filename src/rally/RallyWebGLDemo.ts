@@ -162,6 +162,10 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.input.setBrake(active);
   }
 
+  setBoost(active: boolean): void {
+    this.input.setBoost(active);
+  }
+
   pause(): void {
     this.paused = true;
     this.input.clear();
