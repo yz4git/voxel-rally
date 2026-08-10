@@ -25,6 +25,7 @@ import { damageEffects } from "../src/rally/RallyDamage";
 import { getRallySurfaceProfile, listRallySurfaces } from "../src/rally/RallySurface";
 import { DEFAULT_RALLY_SETTINGS, parseRallySettings, RALLY_SETTINGS_VERSION } from "../src/rally/RallySettings";
 import { evaluateRallyDrift } from "../src/rally/RallyDrift";
+import { rallyDestructionBoostReward } from "../src/rally/RallyDestruction";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -378,6 +379,13 @@ test("destruction feedback counts a smash, rewards bounded energy, and restores 
   assert.equal(car.lastDestructionKind, null);
   car.dispose();
   track.dispose();
+});
+
+test("boosted destruction pays a larger bounded reward than a normal smash", () => {
+  const normal = rallyDestructionBoostReward("barrier", false);
+  const boosted = rallyDestructionBoostReward("barrier", true);
+  assert.ok(boosted > normal);
+  assert.ok(boosted <= 0.3);
 });
 
 test("arcade car exposes forward and lateral velocity with speed-limited steering", () => {
