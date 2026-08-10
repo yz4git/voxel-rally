@@ -170,7 +170,8 @@ export class RallyEffects {
         ? destructionKind === "tree" ? 1
           : destructionKind === "rock" ? 2
             : destructionKind === "fence" ? 4
-              : destructionKind === "wall" ? 5 : 3
+              : destructionKind === "wall" ? 5
+                : destructionKind === "safety-block" ? 3 : 3
         : 0;
       this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 1.4;
       this.positions[index * 3 + 1] = car.position.y - 0.35 + Math.random() * 0.25;
