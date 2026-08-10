@@ -53,7 +53,7 @@ export const TRACK_02: RallyTrackDefinition = {
     { id: "mountain-rock-01", x: 28, z: 41, radius: 2.1, kind: "rock" },
     { id: "mountain-rock-02", x: -35, z: 29, radius: 1.8, kind: "rock" },
     { id: "mountain-barrier-01", x: 36, z: 68, radius: 1.4, kind: "barrier" },
-    { id: "mountain-wall-01", x: 18, z: 57, radius: 2.1, kind: "barrier", destructible: true },
+    { id: "mountain-wall-01", x: 18, z: 57, radius: 2.1, kind: "wall", destructible: true },
   ],
   scenery: { count: 64, radiusX: 34, radiusZ: 72 },
   medalTimes: { gold: 38, silver: 47, bronze: 60 },
