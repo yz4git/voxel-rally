@@ -229,11 +229,12 @@ export class RallyCar {
       );
     }
 
-    const collision = this.track.obstacleCollision(this.position.x, this.position.z, 1.05);
+    const collision = this.track.staticCollision(this.position.x, this.position.z, 1.05);
     if (collision) {
       this.position.x += collision.normalX * collision.penetration;
       this.position.z += collision.normalZ * collision.penetration;
-      const canBreakShortcut = collision.destructible
+      const canBreakShortcut = collision.source === "obstacle"
+        && collision.destructible
         && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower;
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
@@ -277,7 +278,7 @@ export class RallyCar {
       this.respawn();
       return;
     }
-    if (this.grounded && suspension.groundedRatio >= 0.75 && query.onRoad && !this.track.obstacleCollision(this.position.x, this.position.z, 1.05)) {
+    if (this.grounded && suspension.groundedRatio >= 0.75 && query.onRoad && !this.track.staticCollision(this.position.x, this.position.z, 1.05)) {
       this.lastSafeTransform.x = this.position.x;
       this.lastSafeTransform.y = this.position.y;
       this.lastSafeTransform.z = this.position.z;
