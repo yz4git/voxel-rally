@@ -360,6 +360,26 @@ test("high-speed impact breaks a destructible shortcut and reset restores it", (
   track.dispose();
 });
 
+test("destruction feedback counts a smash, rewards bounded energy, and restores cleanly", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const wall = track.obstacles.find((obstacle) => obstacle.destructible);
+  assert.ok(wall);
+  car.position.set(wall.x - wall.radius - 0.5, track.groundHeight(wall.x, wall.z) + 0.62, wall.z);
+  car.heading = Math.PI / 2;
+  car.forwardVelocity = 14;
+  car.speed = 14;
+  car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  assert.equal(car.destructionCount, 1);
+  assert.equal(car.lastDestructionKind, "barrier");
+  assert.ok(car.boostEnergy > 0 && car.boostEnergy <= 1);
+  car.reset();
+  assert.equal(car.destructionCount, 0);
+  assert.equal(car.lastDestructionKind, null);
+  car.dispose();
+  track.dispose();
+});
+
 test("arcade car exposes forward and lateral velocity with speed-limited steering", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
