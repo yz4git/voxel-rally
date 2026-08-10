@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
+import { RallyCar } from "../src/rally/RallyCar";
 import { RallyTrack, RALLY_TRACK_CONSTANTS } from "../src/rally/RallyTrack";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
@@ -106,6 +107,35 @@ test("solid scenery, gates, and obstacle shapes share the track collision API", 
         assert.equal(track.staticCollision(outsideX, outsideZ, 0.1), null);
       }
     }
+    track.dispose();
+  }
+});
+
+test("WebGL road mesh edges and static vehicle visuals stay on the shared surface", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const road = track.group.children[1] as THREE.Mesh;
+    const positions = road.geometry.getAttribute("position");
+    for (let sampleIndex = 0; sampleIndex < track.segments; sampleIndex += 19) {
+      const sample = track.sampleAtDistance((track.length * sampleIndex) / track.segments);
+      const vertexStart = sampleIndex * 2 + Math.floor((sampleIndex + 1) / 2) * 2;
+      const sideX = -sample.tangentZ;
+      const sideZ = sample.tangentX;
+      const halfWidth = sample.roadWidth / 2;
+      for (const side of [-1, 1]) {
+        const vertexIndex = vertexStart + (side < 0 ? 0 : 1);
+        const x = positions.getX(vertexIndex);
+        const y = positions.getY(vertexIndex);
+        const z = positions.getZ(vertexIndex);
+        const expectedX = sample.x + sideX * halfWidth * (side < 0 ? 1 : -1);
+        const expectedZ = sample.z + sideZ * halfWidth * (side < 0 ? 1 : -1);
+        assert.ok(Math.hypot(x - expectedX, z - expectedZ) < 0.001);
+        assert.ok(Math.abs(y - sample.y - RALLY_TRACK_CONSTANTS.roadVisualEpsilon) < 0.08);
+      }
+    }
+    const car = new RallyCar(track);
+    assert.ok(Math.abs(car.visualWheelBottomGap()) < 0.08);
+    car.dispose();
     track.dispose();
   }
 });
