@@ -154,6 +154,7 @@ export class RallyRace {
     const active = this.phase === "racing";
     const previousX = this.previousX;
     const previousZ = this.previousZ;
+    const previousProgress = this.progress;
     this.car.update(input, delta, active);
     if (!active) return;
 
@@ -175,7 +176,12 @@ export class RallyRace {
     this.wrongWay = Math.abs(this.car.speed) > RALLY_CONFIG.race.wrongWaySpeed && signedVelocity < -1;
     const next = this.track.sampleCheckpoint(this.nextCheckpoint);
     const crossing = this.crossedGate(previousX, previousZ, this.car.position.x, this.car.position.z, next);
-    if (crossing.crossed) {
+    const finishProgressWrap = this.nextCheckpoint === this.track.checkpoints.length
+      && previousProgress > 0.9
+      && this.progress < 0.1
+      && signedVelocity > 0
+      && this.withinGate(this.car.position.x, this.car.position.z, next);
+    if (crossing.crossed || finishProgressWrap) {
       if (!crossing.forward) {
         this.missedCheckpoint = true;
         this.message = "MISS CHECKPOINT";
@@ -229,6 +235,13 @@ export class RallyRace {
       return { crossed: false, forward: false };
     }
     return { crossed: true, forward: previousSide < currentSide };
+  }
+
+  private withinGate(x: number, z: number, gate: ReturnType<RallyTrack["sampleCheckpoint"]>): boolean {
+    const sideX = -gate.tangentZ;
+    const sideZ = gate.tangentX;
+    const lateral = (x - gate.x) * sideX + (z - gate.z) * sideZ;
+    return Math.abs(lateral) <= gate.roadWidth * RALLY_CONFIG.race.gateLateralTolerance;
   }
 
   private rememberVehiclePosition(): void {
