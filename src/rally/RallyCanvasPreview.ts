@@ -342,8 +342,14 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       if (!obstacle.active) continue;
       const projected = project(obstacle.x, this.track.groundHeight(obstacle.x, obstacle.z) + obstacle.radius, obstacle.z);
       if (projected.depth < 2 || projected.depth > 180) continue;
-      context.fillStyle = rallyThemeCss(obstacle.destructible ? visualTheme.warning : visualTheme.rock);
-      context.fillRect(projected.x - 6, projected.y - 12, 12, 12);
+      const safetyBlock = obstacle.kind === "safety-block";
+      context.fillStyle = rallyThemeCss(safetyBlock ? visualTheme.shortcut : obstacle.destructible ? visualTheme.warning : visualTheme.rock);
+      context.fillRect(projected.x - (safetyBlock ? 8 : 6), projected.y - (safetyBlock ? 14 : 12), safetyBlock ? 16 : 12, safetyBlock ? 14 : 12);
+      if (safetyBlock) {
+        context.strokeStyle = rallyThemeCss(visualTheme.accent);
+        context.lineWidth = 1.5;
+        context.strokeRect(projected.x - 8, projected.y - 14, 16, 14);
+      }
     }
     for (const shortcut of this.track.shortcutZones) {
       const projected = project(shortcut.entryX, this.track.groundHeight(shortcut.entryX, shortcut.entryZ) + 0.4, shortcut.entryZ);
