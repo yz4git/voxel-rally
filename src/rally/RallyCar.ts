@@ -11,7 +11,7 @@ const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
 const CAR_HEIGHT = RALLY_CONFIG.vehicle.height;
 const HALF_BODY_WIDTH = RALLY_CONFIG.vehicle.bodyWidth / 2;
 const HALF_BODY_LENGTH = RALLY_CONFIG.vehicle.bodyLength / 2;
-const VISUAL_WHEEL_RADIUS = 0.37;
+const VISUAL_WHEEL_RADIUS = RALLY_VEHICLES.compact.visual.wheelRadius;
 
 export interface RallySuspensionState {
   averageGround: number;
@@ -331,10 +331,9 @@ export class RallyCar {
   }
 
   setDefinition(definition: RallyVehicleDefinition): void {
+    this.disposeVisual();
     this.definition = definition;
-    this.bodyMaterial?.color.setHex(definition.bodyColor);
-    this.accentMaterial?.color.setHex(definition.accentColor);
-    this.glassMaterial?.color.setHex(definition.glassColor);
+    this.buildVisual();
     this.reset();
   }
 
@@ -427,39 +426,79 @@ export class RallyCar {
   }
 
   private buildVisual(): void {
+    const profile = this.definition.visual;
     const bodyMaterial = new THREE.MeshLambertMaterial({ color: this.definition.bodyColor, flatShading: true });
     const accentMaterial = new THREE.MeshLambertMaterial({ color: this.definition.accentColor, flatShading: true });
     const glassMaterial = new THREE.MeshLambertMaterial({ color: this.definition.glassColor, emissive: 0x1e5360, emissiveIntensity: 0.35, flatShading: true });
     const tireMaterial = new THREE.MeshLambertMaterial({ color: 0x202933, flatShading: true });
+    const headlightMaterial = new THREE.MeshLambertMaterial({ color: 0xfff3c4, emissive: 0xffd66e, emissiveIntensity: 0.8, flatShading: true });
+    const tailLightMaterial = new THREE.MeshLambertMaterial({ color: 0xff4c4c, emissive: 0xd51f2d, emissiveIntensity: 0.45, flatShading: true });
     this.bodyMaterial = bodyMaterial;
     this.accentMaterial = accentMaterial;
     this.glassMaterial = glassMaterial;
     this.visualRoot.position.y = -CAR_HEIGHT;
-    this.group.add(this.visualRoot);
+    if (!this.visualRoot.parent) this.group.add(this.visualRoot);
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 3.25), bodyMaterial);
-    chassis.position.y = 0.62;
-    this.visualRoot.add(chassis);
+    const addBox = (
+      name: string,
+      width: number,
+      height: number,
+      length: number,
+      x: number,
+      y: number,
+      z: number,
+      material: THREE.Material,
+    ): THREE.Mesh => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, length), material);
+      mesh.name = name;
+      mesh.position.set(x, y, z);
+      this.visualRoot.add(mesh);
+      return mesh;
+    };
 
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.22, 1.12), accentMaterial);
-    hood.position.set(0, 0.94, 0.76);
-    this.visualRoot.add(hood);
+    const bodyY = profile.wheelRadius + profile.chassisHeight * 0.58;
+    addBox("chassis", profile.bodyWidth, profile.chassisHeight, profile.bodyLength, 0, bodyY, 0, bodyMaterial);
+    addBox(
+      "hood",
+      profile.hoodWidth,
+      profile.hoodHeight,
+      profile.hoodLength,
+      0,
+      profile.wheelRadius + profile.chassisHeight + profile.hoodHeight * 0.46,
+      profile.hoodZ,
+      accentMaterial,
+    );
+    addBox("cabin", profile.cabinWidth, profile.cabinHeight, profile.cabinLength, 0, profile.cabinY, profile.cabinZ, glassMaterial);
+    addBox(
+      "windshield",
+      profile.cabinWidth * 0.84,
+      profile.cabinHeight * 0.65,
+      0.06,
+      0,
+      profile.cabinY + 0.02,
+      profile.cabinZ + profile.cabinLength / 2 + 0.04,
+      glassMaterial,
+    );
+    addBox("front-bumper", profile.bumperWidth, 0.2, 0.22, 0, profile.wheelRadius + 0.2, profile.bodyLength / 2 + 0.08, accentMaterial);
+    addBox("rear-bumper", profile.bumperWidth * 0.94, 0.2, 0.22, 0, profile.wheelRadius + 0.2, -profile.bodyLength / 2 - 0.08, accentMaterial);
 
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.68, 1.35), glassMaterial);
-    cabin.position.set(0, 1.05, -0.38);
-    cabin.scale.z = 0.9;
-    this.visualRoot.add(cabin);
+    const lightY = profile.wheelRadius + profile.chassisHeight * 0.72;
+    const lightX = profile.bodyWidth * 0.29;
+    const frontLightZ = profile.bodyLength / 2 + 0.13;
+    const rearLightZ = -profile.bodyLength / 2 - 0.13;
+    addBox("headlight-left", 0.23, 0.15, 0.08, -lightX, lightY, frontLightZ, headlightMaterial);
+    addBox("headlight-right", 0.23, 0.15, 0.08, lightX, lightY, frontLightZ, headlightMaterial);
+    addBox("tail-light-left", 0.22, 0.15, 0.08, -lightX, lightY, rearLightZ, tailLightMaterial);
+    addBox("tail-light-right", 0.22, 0.15, 0.08, lightX, lightY, rearLightZ, tailLightMaterial);
 
-    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.2, 0.22), accentMaterial);
-    bumper.position.set(0, 0.42, 1.61);
-    this.visualRoot.add(bumper);
-
-    const wheelGeometry = new THREE.CylinderGeometry(VISUAL_WHEEL_RADIUS, VISUAL_WHEEL_RADIUS, 0.26, 10);
+    const wheelGeometry = new THREE.CylinderGeometry(profile.wheelRadius, profile.wheelRadius, profile.wheelWidth, 10);
     for (const side of [-1, 1]) {
-      for (const z of [-1.06, 1.05]) {
+      for (const z of [profile.rearWheelZ, profile.frontWheelZ]) {
         const pivot = new THREE.Group();
-        pivot.position.set(side * 0.92, VISUAL_WHEEL_RADIUS, z);
+        pivot.name = z > 0 ? `front-wheel-pivot-${side < 0 ? "left" : "right"}` : `rear-wheel-pivot-${side < 0 ? "left" : "right"}`;
+        pivot.position.set(side * profile.wheelTrack / 2, profile.wheelRadius, z);
         const wheel = new THREE.Mesh(wheelGeometry, tireMaterial);
+        wheel.name = z > 0 ? "front-wheel" : "rear-wheel";
         wheel.rotation.z = Math.PI / 2;
         pivot.add(wheel);
         this.visualRoot.add(pivot);
@@ -468,9 +507,43 @@ export class RallyCar {
       }
     }
 
-    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.15, 0.24), accentMaterial);
-    spoiler.position.set(0, 1.02, -1.55);
-    this.visualRoot.add(spoiler);
+    for (const side of [-1, 1]) {
+      for (const z of [profile.frontWheelZ, profile.rearWheelZ]) {
+        addBox("fender", 0.28, profile.fenderHeight, 0.78, side * profile.wheelTrack / 2, profile.wheelRadius * 1.75, z, accentMaterial);
+      }
+    }
+    addBox("spoiler", profile.spoilerWidth, 0.15, 0.24, 0, profile.spoilerY, -profile.bodyLength / 2 - 0.18, accentMaterial);
+    addBox("spoiler-left", 0.12, profile.spoilerY - profile.wheelRadius, 0.12, -profile.spoilerWidth * 0.34, profile.spoilerY / 2 + profile.wheelRadius * 0.5, -profile.bodyLength / 2 - 0.18, accentMaterial);
+    addBox("spoiler-right", 0.12, profile.spoilerY - profile.wheelRadius, 0.12, profile.spoilerWidth * 0.34, profile.spoilerY / 2 + profile.wheelRadius * 0.5, -profile.bodyLength / 2 - 0.18, accentMaterial);
+
+    if (profile.style === "muscle") {
+      addBox("hood-scoop", profile.hoodWidth * 0.28, 0.14, profile.hoodLength * 0.36, 0, profile.wheelRadius + profile.chassisHeight + profile.hoodHeight + 0.04, profile.hoodZ - 0.08, accentMaterial);
+    }
+    if (profile.frame) {
+      const frameY = profile.cabinY + profile.cabinHeight * 0.18;
+      const frameZ = profile.cabinZ;
+      addBox("roll-frame-left", 0.11, profile.cabinHeight + 0.62, 0.11, -profile.cabinWidth * 0.48, frameY, frameZ, accentMaterial);
+      addBox("roll-frame-right", 0.11, profile.cabinHeight + 0.62, 0.11, profile.cabinWidth * 0.48, frameY, frameZ, accentMaterial);
+      addBox("roll-frame-top", profile.cabinWidth, 0.11, 0.11, 0, frameY + profile.cabinHeight * 0.5 + 0.25, frameZ, accentMaterial);
+    }
+  }
+
+  private disposeVisual(): void {
+    for (const child of [...this.visualRoot.children]) {
+      child.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry.dispose();
+        if (Array.isArray(mesh.material)) mesh.material.forEach((material) => material.dispose());
+        else mesh.material.dispose();
+      });
+      this.visualRoot.remove(child);
+    }
+    this.wheels.length = 0;
+    this.frontWheelPivots.length = 0;
+    this.bodyMaterial = null;
+    this.accentMaterial = null;
+    this.glassMaterial = null;
   }
 
   private syncVisual(steer: number, delta: number): void {
