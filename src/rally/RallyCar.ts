@@ -263,6 +263,18 @@ export class RallyCar {
       targetLateralVelocity,
       (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * airGrip * delta,
     );
+    if (active && roadAssist && roadAssist.lateralVelocityScale < 0.9999 && this.grounded) {
+      const roadSide = Math.sign(currentQuery.lateralDistance);
+      if (roadSide !== 0 && roadSide * this.lateralVelocity > 0) {
+        // Apply the stability pass after steering slip is generated as well as
+        // before it. Otherwise a large outward steering target could recreate
+        // the same lateral velocity in the same fixed step.
+        this.lateralVelocity *= Math.pow(
+          Math.max(0.8, Math.min(1, roadAssist.lateralVelocityScale)),
+          delta * 60,
+        );
+      }
+    }
 
     const forwardX = Math.sin(this.heading);
     const forwardZ = Math.cos(this.heading);
