@@ -57,6 +57,7 @@ export interface RallyStats {
   wrongWay: boolean;
   missedCheckpoint: boolean;
   sector: number;
+  lastSplit: number | null;
   medal: RallyMedal | null;
   bestDelta: number | null;
   ghostDelta: number | null;
