@@ -6,8 +6,8 @@ import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
-import { medalForLapTime, rallyProgressStorageKey } from "../src/rally/RallyProgress";
-import { rallyGhostStorageKey, RallyGhostPlayback } from "../src/rally/RallyGhost";
+import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
+import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
@@ -404,7 +404,7 @@ test("time attack medal thresholds are ordered and achievable", () => {
 test("ghost playback interpolates position and heading samples", () => {
   const playback = new RallyGhostPlayback("test-track");
   playback.setRun({
-    version: 2,
+    version: RALLY_GHOST_DATA_VERSION,
     trackId: "test-track",
     physicsVersion: "arcade-vehicle-v2",
     duration: 2,
@@ -426,6 +426,8 @@ test("ghost playback interpolates position and heading samples", () => {
   const behind = playback.compareAtProgress(0.5, 1.4);
   assert.ok(behind.delta !== null && behind.delta > 0);
   assert.equal(behind.state, "behind");
+  playback.setRun({ version: 2, trackId: "test-track", physicsVersion: "old-physics", duration: 2, samples: [] });
+  assert.equal(playback.sampleAt(0), null);
 });
 
 test("renderer selection falls back after WebGL initialization failure", () => {
@@ -768,6 +770,28 @@ test("environment overrides create independent track variants and save keys", ()
   dry.dispose();
   wet.dispose();
   sunset.dispose();
+});
+
+test("time attack progress persists separately for dry and wet environments", () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    },
+  });
+  try {
+    saveTrackProgress({ trackId: "track-01", environmentVariant: "dry", bestLap: 31, bestSplits: [10] });
+    saveTrackProgress({ trackId: "track-01", environmentVariant: "wet", bestLap: 34, bestSplits: [11] });
+    assert.equal(loadTrackProgress("track-01", 4, "dry").bestLap, 31);
+    assert.equal(loadTrackProgress("track-01", 4, "wet").bestLap, 34);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });
 
 test("rally settings are versioned, bounded, and safe to recover", () => {
