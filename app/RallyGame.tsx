@@ -12,6 +12,7 @@ import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
 import type { RallyVehicleId } from "../src/rally/VehicleDefinition";
 import type { AIDriverProfile } from "../src/rally/ai/AIDriverProfile";
 import type { RallyEnvironmentVariant } from "../src/rally/RallySurface";
+import { RALLY_BUILD_ID } from "../src/rally/RallyBuildInfo";
 
 const INITIAL_STATS: RallyStats = {
   trackId: "track-01",
@@ -131,7 +132,19 @@ export default function Home() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     const swUrl = new URL("./sw.js", window.location.href);
-    void navigator.serviceWorker.register(swUrl.pathname).catch(() => undefined);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshed = false;
+    const onControllerChange = () => {
+      if (!hadController || refreshed) return;
+      refreshed = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+    void navigator.serviceWorker.register(swUrl.pathname, { updateViaCache: "none" }).then((registration) => {
+      void registration.update();
+      registration.waiting?.postMessage({ type: "SKIP_WAITING" });
+    }).catch(() => undefined);
+    return () => navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
   }, []);
 
   useEffect(() => {
@@ -387,6 +400,7 @@ export default function Home() {
           <span>DEBUG · {stats.telemetry.surface.toUpperCase()}</span>
           <small>FWD {stats.telemetry.forwardSpeed.toFixed(1)} · LAT {stats.telemetry.lateralSpeed.toFixed(1)} · SLIP {stats.telemetry.slipAngle.toFixed(2)}</small>
           <small>STEER {stats.telemetry.steer.toFixed(2)} · AIR {stats.telemetry.airTime.toFixed(2)} · DAMAGE {stats.vehicle.bodyDamage.toFixed(2)}</small>
+          <small>BUILD {RALLY_BUILD_ID}</small>
         </div>}
 
         <div className={`rally-message phase-${stats.phase} ${rallyMessageEventClass(stats.message)}`}>
