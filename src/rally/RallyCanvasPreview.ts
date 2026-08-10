@@ -95,6 +95,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   setSteering(value: number | null): void { this.input.setSteering(value); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
+  setBoost(active: boolean): void { this.input.setBoost(active); }
   pause(): void { this.paused = true; this.input.clear(); }
   resume(): void { this.paused = false; this.clock.getDelta(); }
   getStats(): RallyStats { return this.mode !== "time-attack" ? this.raceMode.stats("canvas3d") : this.race.stats("canvas3d"); }
