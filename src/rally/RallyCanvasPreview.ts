@@ -198,27 +198,53 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     };
 
     const currentQuery = this.track.queryAt(this.car.position.x, this.car.position.z);
-    const roadColor = [rallyThemeCss(visualTheme.road), rallyThemeCss(visualTheme.roadEdge)];
+    const roadColor = rallyThemeCss(visualTheme.road);
     for (let segment = this.drawDistanceSegments; segment >= -8; segment -= 1) {
       const distance = currentQuery.distance + segment * 2.4;
       const sample = this.track.sampleAtDistance(distance);
-      const halfWidth = sample.roadWidth / 2;
-      const left = project(sample.x - sample.tangentZ * halfWidth, sample.y, sample.z + sample.tangentX * halfWidth);
-      const right = project(sample.x + sample.tangentZ * halfWidth, sample.y, sample.z - sample.tangentX * halfWidth);
       const next = this.track.sampleAtDistance(distance + 2.4);
-      const nextHalfWidth = next.roadWidth / 2;
-      const nextLeft = project(next.x - next.tangentZ * nextHalfWidth, next.y, next.z + next.tangentX * nextHalfWidth);
-      const nextRight = project(next.x + next.tangentZ * nextHalfWidth, next.y, next.z - next.tangentX * nextHalfWidth);
-      context.fillStyle = segment % 2 === 0 ? roadColor[0] : roadColor[1];
-      context.beginPath();
-      context.moveTo(left.x, left.y);
-      context.lineTo(right.x, right.y);
-      context.lineTo(nextRight.x, nextRight.y);
-      context.lineTo(nextLeft.x, nextLeft.y);
-      context.closePath();
-      context.fill();
+      const sampleQuery = this.track.queryAt(sample.x, sample.z);
+      const point = (routeSample: typeof sample, distanceFromCenter: number, side: number) => project(
+        routeSample.x - routeSample.tangentZ * distanceFromCenter * side,
+        routeSample.y,
+        routeSample.z + routeSample.tangentX * distanceFromCenter * side,
+      );
+      const drawBand = (innerWidth: number, outerWidth: number, color: string): void => {
+        const leftOuter = point(sample, outerWidth, 1);
+        const rightOuter = point(sample, outerWidth, -1);
+        const nextLeftOuter = point(next, outerWidth, 1);
+        const nextRightOuter = point(next, outerWidth, -1);
+        context.fillStyle = color;
+        context.beginPath();
+        context.moveTo(leftOuter.x, leftOuter.y);
+        context.lineTo(rightOuter.x, rightOuter.y);
+        context.lineTo(nextRightOuter.x, nextRightOuter.y);
+        context.lineTo(nextLeftOuter.x, nextLeftOuter.y);
+        context.closePath();
+        context.fill();
+        if (innerWidth > 0) {
+          const leftInner = point(sample, innerWidth, 1);
+          const rightInner = point(sample, innerWidth, -1);
+          const nextLeftInner = point(next, innerWidth, 1);
+          const nextRightInner = point(next, innerWidth, -1);
+          context.fillStyle = rallyThemeCss(visualTheme.terrain);
+          context.beginPath();
+          context.moveTo(leftInner.x, leftInner.y);
+          context.lineTo(rightInner.x, rightInner.y);
+          context.lineTo(nextRightInner.x, nextRightInner.y);
+          context.lineTo(nextLeftInner.x, nextLeftInner.y);
+          context.closePath();
+          context.fill();
+        }
+      };
+      drawBand(sampleQuery.shoulderHalfWidth, sampleQuery.gravelHalfWidth, rallyThemeCss(visualTheme.shoulder));
+      drawBand(sampleQuery.roadHalfWidth, sampleQuery.shoulderHalfWidth, rallyThemeCss(visualTheme.roadEdge));
+      const roadSurfaceColor = sampleQuery.surface === "road" || sampleQuery.surface === "asphalt"
+        ? roadColor
+        : sampleQuery.surface === "mud" ? rallyThemeCss(visualTheme.rock) : rallyThemeCss(visualTheme.shoulder);
+      drawBand(0, sampleQuery.roadHalfWidth, segment % 2 === 0 ? roadSurfaceColor : rallyThemeCss(visualTheme.road));
       if (segment % 4 === 0) {
-        context.fillStyle = "rgba(232, 210, 133, .85)";
+        context.fillStyle = rallyThemeCss(visualTheme.accent);
         const lane = project(sample.x, sample.y + 0.04, sample.z);
         context.fillRect(lane.x - 2, lane.y - 2, 4, 4);
       }
