@@ -10,12 +10,16 @@ export const RALLY_CONFIG = {
     terrainMaxX: 60,
     terrainMinZ: -34,
     terrainMaxZ: 186,
-    queryFallbackDistance: 12,
+    // Keep a caller's local segment hint through wide off-road/self-crossing
+    // sections. Full-track fallback is reserved for real teleports or a
+    // position that is well outside the hinted corridor.
+    queryFallbackDistance: 24,
     roadVisualEpsilon: 0.035,
     terrainVisualEpsilon: 0.03,
     shoulderWidthRatio: 0.18,
     gravelHalfWidthRatio: 1.35,
     scenerySafetyMargin: 3,
+    protectedGateClearance: 42,
   },
   vehicle: {
     maxSpeed: 28,
