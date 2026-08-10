@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
 import { getRallySurfaceProfile } from "./RallySurface";
+import type { RallyGraphicsQuality } from "./RallySettings";
 
 const MAX_PARTICLES = 96;
 const MAX_SKID_MARKS = 72;
@@ -31,6 +32,7 @@ export class RallyEffects {
   private previousLanding = 0;
   private previousCollision = 0;
   private previousShortcutBreak = 0;
+  private effectScale = 1;
 
   constructor() {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
@@ -54,6 +56,12 @@ export class RallyEffects {
       this.skidPositions[index * 6 + 1] = -100;
       this.skidPositions[index * 6 + 4] = -100;
     }
+  }
+
+  setQuality(quality: RallyGraphicsQuality): void {
+    this.effectScale = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
+    this.skidLines.visible = quality !== "low";
+    (this.points.material as THREE.PointsMaterial).size = quality === "high" ? 0.48 : 0.42;
   }
 
   update(car: RallyCar, checkpoint: number, deltaSeconds: number): void {
@@ -120,7 +128,8 @@ export class RallyEffects {
 
   private emit(car: RallyCar, count: number, strength: number, kind: ParticleKind): void {
     const kindCode = kind === "smoke" ? 1 : kind === "spray" ? 2 : kind === "fragment" ? 3 : 0;
-    for (let countIndex = 0; countIndex < count; countIndex += 1) {
+    const scaledCount = Math.max(1, Math.round(count * this.effectScale));
+    for (let countIndex = 0; countIndex < scaledCount; countIndex += 1) {
       const index = this.cursor;
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.65 + strength * 0.35;
@@ -135,7 +144,8 @@ export class RallyEffects {
   }
 
   private emitSmoke(car: RallyCar, count: number): void {
-    for (let countIndex = 0; countIndex < count; countIndex += 1) {
+    const scaledCount = Math.max(1, Math.round(count * this.effectScale));
+    for (let countIndex = 0; countIndex < scaledCount; countIndex += 1) {
       const index = this.cursor;
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.9;
