@@ -10,6 +10,7 @@ import { listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
 import { DEFAULT_RALLY_SETTINGS, loadRallySettings, resetRallySaveData, saveRallySettings, type RallySettings } from "../src/rally/RallySettings";
 import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
 import type { RallyVehicleId } from "../src/rally/VehicleDefinition";
+import type { AIDriverProfile } from "../src/rally/ai/AIDriverProfile";
 
 const INITIAL_STATS: RallyStats = {
   trackId: "track-01",
@@ -66,6 +67,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<RallySettings>(() => loadRallySettings());
   const [raceMode, setRaceMode] = useState<RallyMode>("time-attack");
+  const [difficulty, setDifficulty] = useState<AIDriverProfile["id"]>("normal");
   const [vehicleClass, setVehicleClass] = useState<RallyVehicleId>(() => loadRallySettings().selectedVehicle);
   const [trackId, setTrackId] = useState("track-01");
   const [progression, setProgression] = useState(() => loadRallyChampionship());
@@ -133,6 +135,10 @@ export default function Home() {
   useEffect(() => {
     demoRef.current?.setRaceMode(raceMode);
   }, [raceMode]);
+
+  useEffect(() => {
+    demoRef.current?.setDifficulty(difficulty);
+  }, [difficulty]);
 
   useEffect(() => {
     demoRef.current?.setVehicleClass(vehicleClass);
@@ -304,6 +310,7 @@ export default function Home() {
                   <button key={id} disabled={!progression.unlockedVehicles.includes(id)} className={`${vehicleClass === id ? "selected" : ""}${progression.unlockedVehicles.includes(id) ? "" : " locked"}`} onClick={() => chooseVehicle(id)}>{id.toUpperCase()}{progression.unlockedVehicles.includes(id) ? "" : " 🔒"}</button>
                 ))}
               </div>
+              {raceMode !== "time-attack" && <div className="vehicle-select" aria-label="Select AI difficulty"><span>AI</span>{(["easy", "normal", "hard"] as const).map((level) => <button key={level} className={difficulty === level ? "selected" : ""} onClick={() => setDifficulty(level)}>{level.toUpperCase()}</button>)}</div>}
               {raceMode === "championship" && <small>CHAMPIONSHIP POINTS {progression.points}</small>}
             </>}
             {stats.phase === "finished" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
