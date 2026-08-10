@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import { TRACK_01 } from "./tracks/Track01";
-import type { RallyTrackDefinition, TrackControlPoint } from "./tracks/TrackDefinition";
+import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
@@ -203,6 +203,7 @@ export class RallyTrack {
   readonly staticColliders: RallyStaticCollider[] = [];
   readonly gatePosts: RallyStaticCollider[] = [];
   readonly shortcutZones: readonly RallyShortcutZone[];
+  readonly gameplayBeats: readonly TrackGameplayBeat[];
   readonly guidance: readonly RallyGuidanceMarker[];
   readonly routeGraph: RallyRouteGraph | null;
   readonly environmentVariant: RallyEnvironmentVariant;
@@ -235,6 +236,7 @@ export class RallyTrack {
       };
     });
     this.shortcutZones = [...(definition.shortcutZones ?? [])];
+    this.gameplayBeats = [...(definition.gameplayBeats ?? [])].sort((first, second) => first.progress - second.progress);
     this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
     this.environmentVariant = definition.environmentVariant ?? "dry";
     this.visualTheme = getRallyVisualTheme(this.id, this.environmentVariant);
