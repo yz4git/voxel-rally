@@ -3,6 +3,7 @@ import { TRACK_01 } from "./tracks/Track01";
 import { TRACK_02 } from "./tracks/Track02";
 import { TRACK_03 } from "./tracks/Track03";
 import type { RallyTrackDefinition } from "./tracks/TrackDefinition";
+import type { RallyEnvironmentVariant } from "./RallySurface";
 
 const TRACK_DEFINITIONS: readonly RallyTrackDefinition[] = [TRACK_01, TRACK_02, TRACK_03];
 
@@ -14,6 +15,8 @@ export function getRallyTrackDefinition(trackId: string): RallyTrackDefinition |
   return TRACK_DEFINITIONS.find((definition) => definition.id === trackId) ?? null;
 }
 
-export function createRallyTrack(trackId = TRACK_01.id): RallyTrack {
-  return new RallyTrack(getRallyTrackDefinition(trackId) ?? TRACK_01);
+export function createRallyTrack(trackId = TRACK_01.id, environmentVariant?: RallyEnvironmentVariant): RallyTrack {
+  const definition = getRallyTrackDefinition(trackId) ?? TRACK_01;
+  if (!environmentVariant || definition.environmentVariant === environmentVariant) return new RallyTrack(definition);
+  return new RallyTrack({ ...definition, environmentVariant });
 }
