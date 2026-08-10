@@ -1,10 +1,15 @@
-import { RALLY_AI_PROFILES } from "./ai/AIDriverProfile";
+import { RALLY_AI_PROFILES, type AIDriverProfile } from "./ai/AIDriverProfile";
 import { RallyAIDriver } from "./ai/RallyAIDriver";
 import { RallyCar } from "./RallyCar";
 import { RallyRace } from "./RallyRace";
 import { RallyTrack } from "./RallyTrack";
 import { RALLY_VEHICLES } from "./VehicleDefinition";
+import { RallyFixedStepClock } from "./RallySimulation";
 import type { RallyInputState, RallyMode, RallyStats } from "./RallyTypes";
+
+export function rallyModeShowsAI(mode: RallyMode): boolean {
+  return mode !== "time-attack";
+}
 
 interface RaceParticipant {
   id: string;
@@ -20,16 +25,20 @@ export class RallyRaceMode {
   private readonly participants: RaceParticipant[];
   private readonly orderedParticipants: RaceParticipant[] = [];
   private mode: RallyMode = "race";
+  private difficulty: AIDriverProfile["id"];
+  private readonly simulationClock = new RallyFixedStepClock();
 
   constructor(
     readonly track: RallyTrack,
     readonly playerRace: RallyRace,
+    difficulty: AIDriverProfile["id"] = "normal",
   ) {
-    const profiles = [RALLY_AI_PROFILES.easy, RALLY_AI_PROFILES.normal, RALLY_AI_PROFILES.hard];
+    this.difficulty = difficulty;
+    const profile = RALLY_AI_PROFILES[difficulty];
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
-      const car = new RallyCar(track, profiles[index].id === "easy" ? RALLY_VEHICLES.compact : profiles[index].id === "normal" ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
+      const car = new RallyCar(track, index === 0 ? RALLY_VEHICLES.compact : index === 1 ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
       const race = new RallyRace(track, car, false, true);
-      const driver = new RallyAIDriver(car, track, profiles[index]);
+      const driver = new RallyAIDriver(car, track, profile);
       return { id, car, race, driver, finishTime: null, position: index + 2 };
     });
     this.aiCars = ai.map((participant) => participant.car);
@@ -46,7 +55,18 @@ export class RallyRaceMode {
     this.playerRace.car.setDamageEnabled(mode !== "time-attack");
   }
 
+  setDifficulty(difficulty: AIDriverProfile["id"]): void {
+    this.difficulty = difficulty;
+    const profile = RALLY_AI_PROFILES[difficulty];
+    this.participants.forEach((participant) => participant.driver?.setProfile(profile));
+  }
+
+  getDifficulty(): AIDriverProfile["id"] {
+    return this.difficulty;
+  }
+
   start(): void {
+    this.simulationClock.reset();
     this.participants.forEach((participant) => {
       participant.finishTime = null;
       participant.position = 1;
@@ -70,6 +90,7 @@ export class RallyRaceMode {
   }
 
   reset(): void {
+    this.simulationClock.reset();
     this.participants.forEach((participant) => {
       participant.finishTime = null;
       participant.race.reset();
@@ -78,18 +99,23 @@ export class RallyRaceMode {
   }
 
   update(playerInput: RallyInputState, deltaSeconds: number): void {
-    this.participants[0].race.update(playerInput, deltaSeconds);
-    for (let index = 1; index < this.participants.length; index += 1) {
-      const participant = this.participants[index];
-      const input = participant.driver?.update(deltaSeconds) ?? { throttle: 0, brake: 0, steer: 0 };
-      participant.race.update(input, deltaSeconds);
-      if (participant.finishTime === null && participant.race.phase === "finished") {
-        participant.finishTime = participant.race.lapTime;
+    this.simulationClock.advance(deltaSeconds, (fixedDelta) => {
+      // Advance every participant in one shared fixed step. This prevents a
+      // 30 Hz render frame from updating the player twice before the AI sees
+      // the first of those positions, which otherwise changes traffic and
+      // overtake decisions at different render cadences.
+      this.participants[0].race.updateFixed(playerInput, fixedDelta);
+      for (let index = 1; index < this.participants.length; index += 1) {
+        const participant = this.participants[index];
+        const input = participant.driver?.update(fixedDelta) ?? { throttle: 0, brake: 0, steer: 0 };
+        participant.race.updateFixed(input, fixedDelta);
       }
-    }
-    if (this.participants[0].finishTime === null && this.participants[0].race.phase === "finished") {
-      this.participants[0].finishTime = this.participants[0].race.lapTime;
-    }
+      this.participants.forEach((participant) => {
+        if (participant.finishTime === null && participant.race.phase === "finished") {
+          participant.finishTime = participant.race.lapTime;
+        }
+      });
+    });
     this.updatePositions();
   }
 
