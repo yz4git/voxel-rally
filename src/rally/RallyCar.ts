@@ -5,6 +5,7 @@ import { RallyTrack } from "./RallyTrack";
 import { collisionDamage, damageEffects, RALLY_DAMAGE_LIMIT } from "./RallyDamage";
 import { getRallySurfaceProfile } from "./RallySurface";
 import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
+import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -38,6 +39,10 @@ export class RallyCar {
   verticalVelocity = 0;
   slipAngle = 0;
   drifting = false;
+  driftGrade: RallyDriftGrade = "NONE";
+  driftScore = 0;
+  driftCount = 0;
+  boostEnergy = 0;
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
@@ -57,6 +62,8 @@ export class RallyCar {
   private visualRoll = 0;
   private visualCompression = 0;
   private visualRecoil = 0;
+  private driftDuration = 0;
+  private driftEventTimer = 0;
   private nearestSegmentHint = 0;
   private lastSteer = 0;
   private lastThrottle = 0;
@@ -83,6 +90,10 @@ export class RallyCar {
     this.verticalVelocity = 0;
     this.slipAngle = 0;
     this.drifting = false;
+    this.driftGrade = "NONE";
+    this.driftScore = 0;
+    this.driftCount = 0;
+    this.boostEnergy = 0;
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
@@ -99,6 +110,8 @@ export class RallyCar {
     this.visualRoll = 0;
     this.visualCompression = 0;
     this.visualRecoil = 0;
+    this.driftDuration = 0;
+    this.driftEventTimer = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -124,6 +137,7 @@ export class RallyCar {
 
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
+    const wasDrifting = this.drifting;
     const driftRequested = active
       && brake > 0.18
       && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.driftMinSpeed
@@ -280,6 +294,29 @@ export class RallyCar {
     this.visualRecoil = approach(this.visualRecoil, targetRecoil, 12 * delta);
     this.speed = this.forwardVelocity;
     this.slipAngle = Math.atan2(this.lateralVelocity, Math.max(0.1, Math.abs(this.forwardVelocity)));
+    const driftEvaluation = evaluateRallyDrift({
+      speed: this.forwardVelocity,
+      slipAngle: this.slipAngle,
+      steer,
+      duration: this.driftDuration + delta,
+      surface: this.surface,
+      grounded: this.grounded,
+    });
+    if (this.drifting && driftEvaluation.eligible) {
+      this.driftDuration += delta;
+      this.driftGrade = driftEvaluation.grade;
+      this.driftScore += driftEvaluation.scorePerSecond * delta;
+      this.boostEnergy = Math.min(1, this.boostEnergy + driftEvaluation.energyPerSecond * delta);
+    } else {
+      if (wasDrifting && this.driftDuration >= 0.18) {
+        this.driftCount += 1;
+        this.driftEventTimer = 1.2;
+      }
+      this.driftDuration = 0;
+      this.driftGrade = this.driftEventTimer > 0 ? this.driftGrade : "NONE";
+    }
+    this.driftEventTimer = Math.max(0, this.driftEventTimer - delta);
+    if (this.driftEventTimer <= 0 && !this.drifting) this.driftGrade = "NONE";
     this.velocity.set(
       forwardX * this.forwardVelocity + rightX * this.lateralVelocity,
       this.verticalVelocity,
@@ -324,6 +361,10 @@ export class RallyCar {
       collisionImpact: this.collisionImpact,
       bodyDamage: this.bodyDamage,
       smokeLevel: this.smokeLevel,
+      driftGrade: this.driftGrade,
+      driftScore: this.driftScore,
+      driftCount: this.driftCount,
+      boostEnergy: this.boostEnergy,
       grounded: this.grounded,
     };
   }
@@ -340,6 +381,9 @@ export class RallyCar {
       grounded: this.grounded,
       surface: this.surface,
       drifting: this.drifting,
+      driftGrade: this.driftGrade,
+      driftDuration: this.driftDuration,
+      boostEnergy: this.boostEnergy,
       airTime: this.airTime,
     };
   }
@@ -434,6 +478,10 @@ export class RallyCar {
     this.groundedRatio = 1;
     this.collisionImpact = 0;
     this.shortcutBreakImpact = 0;
+    this.driftDuration = 0;
+    this.driftEventTimer = 0;
+    this.driftGrade = "NONE";
+    this.boostEnergy = 0;
     this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
     this.airTime = 0;
     this.surface = "road";
