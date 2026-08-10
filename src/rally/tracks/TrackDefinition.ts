@@ -42,6 +42,17 @@ export interface TrackSceneryRules {
   radiusZ: number;
 }
 
+export interface TrackSafetyBlockZone {
+  id: string;
+  startProgress: number;
+  endProgress: number;
+  side: "left" | "right" | "both";
+  /** Extra distance beyond road/shoulder, in world units. */
+  offset: number;
+  spacing: number;
+  blockType?: "voxel-safety";
+}
+
 export type TrackGameplayBeatKind = "straight" | "s-curve" | "brake-corner" | "forest" | "jump" | "destructible-shortcut" | "finish-sprint" | "hairpin" | "rock-tunnel" | "descent" | "safe-route" | "fast-route" | "destruction-route" | "off-road";
 
 export interface TrackGameplayBeat {
@@ -62,6 +73,7 @@ export interface RallyTrackDefinition {
   surfaceZones?: readonly TrackSurfaceZone[];
   shortcutZones?: readonly TrackShortcutDefinition[];
   obstacles?: readonly TrackObstacleDefinition[];
+  safetyBlockZones?: readonly TrackSafetyBlockZone[];
   scenery?: TrackSceneryRules;
   gameplayBeats?: readonly TrackGameplayBeat[];
   environmentVariant?: RallyEnvironmentVariant;
