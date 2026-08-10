@@ -724,6 +724,31 @@ test("vehicle classes share RallyCar physics while changing handling roles", () 
   track.dispose();
 });
 
+test("vehicle classes expose distinct low-poly rally silhouettes", () => {
+  const track = new RallyTrack();
+  const cars = [
+    new RallyCar(track, RALLY_VEHICLES.compact),
+    new RallyCar(track, RALLY_VEHICLES.muscle),
+    new RallyCar(track, RALLY_VEHICLES.buggy),
+  ];
+  assert.deepEqual(cars.map((car) => car.definition.visual.style), ["compact", "muscle", "buggy"]);
+  assert.ok(RALLY_VEHICLES.muscle.visual.bodyLength > RALLY_VEHICLES.compact.visual.bodyLength);
+  assert.ok(RALLY_VEHICLES.buggy.visual.wheelRadius > RALLY_VEHICLES.compact.visual.wheelRadius);
+  for (const car of cars) {
+    for (const name of ["chassis", "hood", "cabin", "windshield", "front-bumper", "rear-bumper", "spoiler", "headlight-left", "tail-light-left"]) {
+      assert.ok(car.group.getObjectByName(name), `${car.definition.id} is missing ${name}`);
+    }
+    assert.equal(car.group.getObjectsByProperty("type", "Mesh").length >= 13, true);
+    assert.ok(Math.abs(car.visualWheelBottomGap()) < 0.08);
+  }
+  assert.ok(cars[1].group.getObjectByName("hood-scoop"));
+  assert.ok(cars[2].group.getObjectByName("roll-frame-left"));
+  cars[0].setDefinition(RALLY_VEHICLES.buggy);
+  assert.ok(cars[0].group.getObjectByName("roll-frame-left"));
+  for (const car of cars) car.dispose();
+  track.dispose();
+});
+
 test("championship progression unlocks tracks and vehicles with safe versioned saves", () => {
   let save = parseRallyChampionshipSave({ version: RALLY_CHAMPIONSHIP_SAVE_VERSION, points: 0, unlockedTracks: ["track-01"], unlockedVehicles: ["compact"], results: {} });
   assert.deepEqual(save.unlockedTracks, ["track-01"]);
