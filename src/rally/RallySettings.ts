@@ -17,8 +17,9 @@ export interface RallySettings {
   selectedVehicle: RallyVehicleId;
 }
 
-export const RALLY_SETTINGS_VERSION = 1;
-export const RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v1";
+export const RALLY_SETTINGS_VERSION = 2;
+export const RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v2";
+const LEGACY_RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v1";
 export const DEFAULT_RALLY_SETTINGS: RallySettings = {
   soundEnabled: true,
   musicEnabled: true,
@@ -49,7 +50,7 @@ function finite(value: unknown, fallback: number, minimum: number, maximum: numb
 export function parseRallySettings(value: unknown): RallySettings {
   if (!value || typeof value !== "object") return { ...DEFAULT_RALLY_SETTINGS };
   const candidate = value as Partial<RallySettings> & { version?: unknown };
-  if (candidate.version !== RALLY_SETTINGS_VERSION) return { ...DEFAULT_RALLY_SETTINGS };
+  if (candidate.version !== 1 && candidate.version !== RALLY_SETTINGS_VERSION) return { ...DEFAULT_RALLY_SETTINGS };
   return {
     soundEnabled: typeof candidate.soundEnabled === "boolean" ? candidate.soundEnabled : DEFAULT_RALLY_SETTINGS.soundEnabled,
     musicEnabled: typeof candidate.musicEnabled === "boolean" ? candidate.musicEnabled : DEFAULT_RALLY_SETTINGS.musicEnabled,
@@ -66,7 +67,8 @@ export function parseRallySettings(value: unknown): RallySettings {
 }
 
 export function loadRallySettings(): RallySettings {
-  const saved = storage()?.getItem(RALLY_SETTINGS_STORAGE_KEY);
+  const target = storage();
+  const saved = target?.getItem(RALLY_SETTINGS_STORAGE_KEY) ?? target?.getItem(LEGACY_RALLY_SETTINGS_STORAGE_KEY);
   if (!saved) return { ...DEFAULT_RALLY_SETTINGS };
   try {
     return parseRallySettings(JSON.parse(saved));
@@ -90,6 +92,7 @@ export function resetRallySaveData(): void {
   if (!target) return;
   for (const key of [
     RALLY_SETTINGS_STORAGE_KEY,
+    LEGACY_RALLY_SETTINGS_STORAGE_KEY,
     "voxel-rally.time-attack.v1",
     "voxel-rally.ghost.v1",
     "voxel-rally.ghost.v2",
