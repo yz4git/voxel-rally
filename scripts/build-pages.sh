@@ -5,6 +5,8 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 project_root="$(cd -- "${script_dir}/.." && pwd)"
 cd "${project_root}"
 
+export VOXEL_RALLY_BUILD_ID="${VOXEL_RALLY_BUILD_ID:-${GITHUB_SHA:-$(git rev-parse --short HEAD 2>/dev/null || printf local)}}"
+
 vinext_bin="${project_root}/node_modules/.bin/vinext"
 if [[ ! -x "${vinext_bin}" ]]; then
   echo "vinext is not installed; run npm ci first." >&2
