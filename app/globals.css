@@ -26,6 +26,7 @@ button { font: inherit; cursor: pointer; }
 .hud-speed strong { color: #ffe47e; }
 .hud-lap { min-width: 106px; }
 .hud-checkpoint strong { color: #9de6dc; }
+.hud-split strong { color: #ffcf8a; }
 .hud-progress strong { color: #b8c7ff; }
 .hud-ghost strong { color: #9af4e7; }
 .hud-ghost.ghost-behind strong { color: #ffcf8a; }
@@ -51,6 +52,14 @@ button { font: inherit; cursor: pointer; }
 .rally-message { position: absolute; z-index: 3; top: max(76px, calc(env(safe-area-inset-top) + 70px)); left: 50%; display: grid; gap: 5px; min-width: 160px; padding: 8px 16px; transform: translateX(-50%); border-radius: 99px; color: #f1ffff; background: rgba(5, 20, 28, .5); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-align: center; text-shadow: 0 2px 7px rgba(0,0,0,.3); pointer-events: none; }
 .rally-message strong { color: #ffe17a; font-size: 28px; line-height: 1; }
 .rally-message.phase-finished { color: #8affd9; }
+.rally-message.phase-countdown { top: 50%; min-width: 0; padding: 0; transform: translate(-50%, -50%); border-radius: 0; background: transparent; }
+.rally-message.phase-countdown span { display: none; }
+.rally-message.phase-countdown strong { color: #ffe17a; font-size: clamp(74px, 16vw, 148px); line-height: .8; letter-spacing: .02em; text-shadow: 0 5px 22px rgba(0,0,0,.45), 0 0 24px rgba(255, 214, 92, .3); animation: rally-countdown-pop .42s ease-out both; }
+.rally-message.event-go { padding: 10px 22px; color: #062a2a; background: rgba(129, 239, 213, .9); box-shadow: 0 0 34px rgba(110, 255, 220, .42); animation: rally-event-flash .5s ease-out both; }
+.rally-message.event-checkpoint { color: #fff1ba; background: rgba(94, 67, 28, .76); box-shadow: 0 0 22px rgba(255, 208, 106, .25); animation: rally-event-flash .45s ease-out both; }
+.rally-message.event-finish { top: 38%; color: #caffed; background: rgba(16, 87, 74, .78); box-shadow: 0 0 30px rgba(115, 255, 218, .28); animation: rally-event-flash .6s ease-out both; }
+@keyframes rally-countdown-pop { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
+@keyframes rally-event-flash { 0% { opacity: 0; transform: translateX(-50%) scale(.82); } 45% { opacity: 1; transform: translateX(-50%) scale(1.06); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 .rally-error { position: absolute; z-index: 10; top: 50%; left: 50%; width: min(90vw, 360px); padding: 16px; transform: translate(-50%, -50%); border: 1px solid rgba(255, 166, 122, .6); border-radius: 14px; background: rgba(30, 22, 18, .9); color: #ffe0c4; line-height: 1.6; text-align: center; }
 .renderer-badge { position: absolute; z-index: 3; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); padding: 5px 8px; border: 1px solid rgba(223, 255, 255, .25); border-radius: 7px; color: rgba(224, 251, 255, .72); background: rgba(5, 20, 28, .45); font-size: 8px; font-weight: 900; letter-spacing: .14em; pointer-events: none; }
 
