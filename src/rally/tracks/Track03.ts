@@ -73,9 +73,9 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-rock-03", x: 8, z: 106, radius: 2.4, kind: "rock" },
     { id: "badlands-ruin-01", x: -32, z: 126, radius: 2.2, kind: "barrier" },
     { id: "badlands-ruin-02", x: 34, z: 121, radius: 2.4, kind: "barrier" },
-    { id: "badlands-wall-01", x: -38, z: 84, radius: 2.5, kind: "barrier", destructible: true },
-    { id: "badlands-wall-02", x: 34, z: 65, radius: 2.3, kind: "barrier", destructible: true },
-    { id: "badlands-wall-03", x: 15, z: 132, radius: 2.6, kind: "barrier", destructible: true },
+    { id: "badlands-wall-01", x: -38, z: 84, radius: 2.5, kind: "wall", destructible: true },
+    { id: "badlands-wall-02", x: 34, z: 65, radius: 2.3, kind: "wall", destructible: true },
+    { id: "badlands-wall-03", x: 15, z: 132, radius: 2.6, kind: "wall", destructible: true },
   ],
   routeGraph: {
     startNodeId: "start",
