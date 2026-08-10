@@ -4,6 +4,7 @@ export type RallySurface = "road" | "asphalt" | "dirt" | "gravel" | "grass" | "m
 export type RallyGhostDeltaState = "ahead" | "behind" | "near";
 export type RallyMode = "time-attack" | "race" | "championship";
 import type { RallyVehicleId } from "./VehicleDefinition";
+import type { RallyDriftGrade } from "./RallyDrift";
 
 export interface RallyInputState {
   throttle: number;
@@ -26,6 +27,10 @@ export interface RallyVehicleSnapshot {
   collisionImpact: number;
   bodyDamage: number;
   smokeLevel: number;
+  driftGrade: RallyDriftGrade;
+  driftScore: number;
+  driftCount: number;
+  boostEnergy: number;
   grounded: boolean;
 }
 
@@ -40,6 +45,9 @@ export interface RallyTelemetry {
   grounded: boolean;
   surface: RallySurface;
   drifting: boolean;
+  driftGrade: RallyDriftGrade;
+  driftDuration: number;
+  boostEnergy: number;
   airTime: number;
 }
 
