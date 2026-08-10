@@ -97,6 +97,21 @@ export interface RallyShortcutZone {
   obstacleId: string;
 }
 
+export type RallyGuidanceKind = "corner" | "jump" | "shortcut";
+
+export interface RallyGuidanceMarker {
+  id: string;
+  kind: RallyGuidanceKind;
+  progress: number;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  roadWidth: number;
+  intensity: number;
+  label: string;
+}
+
 export interface RallyTrackQuery extends TrackNearestPoint {
   groundHeight: number;
   onRoad: boolean;
@@ -123,6 +138,10 @@ function lerp(a: number, b: number, amount: number): number {
 function wrapDistance(distance: number, length: number): number {
   const wrapped = distance % length;
   return wrapped < 0 ? wrapped + length : wrapped;
+}
+
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
 function distanceSquaredToSegment(
@@ -184,6 +203,7 @@ export class RallyTrack {
   readonly staticColliders: RallyStaticCollider[] = [];
   readonly gatePosts: RallyStaticCollider[] = [];
   readonly shortcutZones: readonly RallyShortcutZone[];
+  readonly guidance: readonly RallyGuidanceMarker[];
   readonly routeGraph: RallyRouteGraph | null;
   readonly environmentVariant: RallyEnvironmentVariant;
   readonly visualTheme: ReturnType<typeof getRallyVisualTheme>;
@@ -222,6 +242,7 @@ export class RallyTrack {
     this.samples = sampleData.samples;
     this.segmentLengths = sampleData.segmentLengths;
     this.length = sampleData.totalLength;
+    this.guidance = this.createGuidanceMarkers();
     this.scenery = this.createSceneryPlacements();
     this.createStaticColliders();
     this.buildVisuals();
@@ -531,6 +552,7 @@ export class RallyTrack {
     this.group.add(this.buildRoadMarkings());
     this.group.add(this.buildVoxelScenery());
     this.buildObstacleVisuals();
+    this.buildGuidanceVisuals();
     this.samples.forEach((sample, index) => {
       if (index === 0) this.group.add(this.createGate(sample, this.visualTheme.start, "START"));
     });
@@ -718,6 +740,108 @@ export class RallyTrack {
     if (surface === "dirt" || surface === "gravel") return this.visualTheme.shoulder;
     if (surface === "mud") return this.visualTheme.rock;
     return this.visualTheme.terrainAlt;
+  }
+
+  private createGuidanceMarkers(): RallyGuidanceMarker[] {
+    const markers: RallyGuidanceMarker[] = [];
+    const stepDistance = this.length / this.segments;
+    let lastCornerProgress = -1;
+    for (let index = 0; index < this.segments; index += 4) {
+      const distance = index * stepDistance;
+      const previous = this.sampleAtDistance(distance - stepDistance * 2);
+      const current = this.sampleAtDistance(distance);
+      const next = this.sampleAtDistance(distance + stepDistance * 2);
+      const turn = Math.abs(wrapAngle(Math.atan2(next.tangentX, next.tangentZ) - Math.atan2(previous.tangentX, previous.tangentZ)));
+      const progress = current.distance / this.length;
+      if (turn > 0.22 && (lastCornerProgress < 0 || Math.abs(progress - lastCornerProgress) > 0.045)) {
+        markers.push({
+          id: `${this.id}-corner-${markers.length + 1}`,
+          kind: "corner",
+          progress,
+          x: current.x,
+          y: current.y,
+          z: current.z,
+          heading: current.heading,
+          roadWidth: current.roadWidth,
+          intensity: Math.min(1, turn / 0.9),
+          label: turn > 0.62 ? "HAIRPIN" : "TURN",
+        });
+        lastCornerProgress = progress;
+      }
+      const slopeIn = current.y - previous.y;
+      const slopeOut = next.y - current.y;
+      if (slopeIn > 0.08 && slopeOut < -0.08) {
+        markers.push({
+          id: `${this.id}-jump-${markers.length + 1}`,
+          kind: "jump",
+          progress,
+          x: current.x,
+          y: current.y,
+          z: current.z,
+          heading: current.heading,
+          roadWidth: current.roadWidth,
+          intensity: Math.min(1, Math.abs(slopeIn - slopeOut) / 0.8),
+          label: "JUMP",
+        });
+      }
+    }
+    for (const edge of this.routeGraph?.edges ?? []) {
+      if (edge.kind !== "jump") continue;
+      const sample = this.sampleAtDistance(this.length * edge.startProgress);
+      markers.push({
+        id: `${this.id}-${edge.id}-guide`,
+        kind: "jump",
+        progress: edge.startProgress,
+        x: sample.x,
+        y: sample.y,
+        z: sample.z,
+        heading: sample.heading,
+        roadWidth: sample.roadWidth,
+        intensity: 1,
+        label: "JUMP",
+      });
+    }
+    for (const shortcut of this.shortcutZones) {
+      const query = this.queryAt(shortcut.entryX, shortcut.entryZ);
+      markers.push({
+        id: `${shortcut.id}-guide`,
+        kind: "shortcut",
+        progress: query.progress,
+        x: shortcut.entryX,
+        y: query.groundHeight,
+        z: shortcut.entryZ,
+        heading: query.heading,
+        roadWidth: query.roadWidth,
+        intensity: 1,
+        label: "SHORTCUT",
+      });
+    }
+    return markers.sort((a, b) => a.progress - b.progress);
+  }
+
+  private buildGuidanceVisuals(): void {
+    const group = new THREE.Group();
+    group.name = "rally-guidance";
+    const cornerGeometry = new THREE.BoxGeometry(2.4, 0.16, 0.16);
+    const jumpGeometry = new THREE.BoxGeometry(3.1, 0.1, 0.62);
+    const shortcutGeometry = new THREE.BoxGeometry(3.2, 0.12, 0.18);
+    const cornerMaterial = new THREE.MeshLambertMaterial({ color: this.visualTheme.warning, emissive: this.visualTheme.warning, emissiveIntensity: 0.25, flatShading: true });
+    const jumpMaterial = new THREE.MeshLambertMaterial({ color: this.visualTheme.accent, emissive: this.visualTheme.accent, emissiveIntensity: 0.3, flatShading: true });
+    const shortcutMaterial = new THREE.MeshLambertMaterial({ color: this.visualTheme.shortcut, emissive: this.visualTheme.shortcut, emissiveIntensity: 0.35, flatShading: true });
+    for (const marker of this.guidance) {
+      const geometry = marker.kind === "corner" ? cornerGeometry : marker.kind === "jump" ? jumpGeometry : shortcutGeometry;
+      const material = marker.kind === "corner" ? cornerMaterial : marker.kind === "jump" ? jumpMaterial : shortcutMaterial;
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = `rally-guidance-${marker.kind}`;
+      const side = marker.kind === "corner" ? (marker.intensity > 0.55 ? 1 : -1) : 0;
+      const sideX = -Math.cos(marker.heading) * side;
+      const sideZ = Math.sin(marker.heading) * side;
+      mesh.position.set(marker.x + sideX * (marker.kind === "corner" ? marker.roadWidth * 0.55 : 0), marker.y + (marker.kind === "corner" ? 1.8 : 0.08), marker.z + sideZ * (marker.kind === "corner" ? marker.roadWidth * 0.55 : 0));
+      mesh.rotation.y = marker.heading;
+      mesh.userData.guidance = marker;
+      group.add(mesh);
+    }
+    this.group.add(group);
   }
 
   private buildVoxelScenery(): THREE.Group {
