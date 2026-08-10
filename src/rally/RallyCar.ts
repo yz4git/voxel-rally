@@ -13,6 +13,9 @@ const CAR_HEIGHT = RALLY_CONFIG.vehicle.height;
 const HALF_BODY_WIDTH = RALLY_CONFIG.vehicle.bodyWidth / 2;
 const HALF_BODY_LENGTH = RALLY_CONFIG.vehicle.bodyLength / 2;
 const VISUAL_WHEEL_RADIUS = RALLY_VEHICLES.compact.visual.wheelRadius;
+const BOOST_DRAIN_PER_SECOND = 0.42;
+const BOOST_ACCELERATION_MULTIPLIER = 1.42;
+const BOOST_TOP_SPEED_RATIO = 1.18;
 
 export interface RallySuspensionState {
   averageGround: number;
@@ -43,6 +46,7 @@ export class RallyCar {
   driftScore = 0;
   driftCount = 0;
   boostEnergy = 0;
+  boostActive = false;
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
@@ -94,6 +98,7 @@ export class RallyCar {
     this.driftScore = 0;
     this.driftCount = 0;
     this.boostEnergy = 0;
+    this.boostActive = false;
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
@@ -131,6 +136,11 @@ export class RallyCar {
     const throttle = active ? Math.max(0, Math.min(1, input.throttle)) : 0;
     const brake = active ? Math.max(0, Math.min(1, input.brake)) : 0;
     const steer = active ? Math.max(-1, Math.min(1, input.steer)) : 0;
+    this.boostActive = active && input.boost === true && throttle > 0.02 && this.boostEnergy > 0.02;
+    if (this.boostActive) {
+      this.boostEnergy = Math.max(0, this.boostEnergy - BOOST_DRAIN_PER_SECOND * delta);
+      if (this.boostEnergy <= 0) this.boostActive = false;
+    }
     this.lastThrottle = throttle;
     this.lastBrake = brake;
     this.lastSteer = steer;
@@ -149,7 +159,11 @@ export class RallyCar {
       this.drifting = false;
     }
     if (throttle > 0.02) {
-      this.forwardVelocity += throttle * RALLY_CONFIG.vehicle.acceleration * this.definition.accelerationRatio * delta;
+      this.forwardVelocity += throttle
+        * RALLY_CONFIG.vehicle.acceleration
+        * this.definition.accelerationRatio
+        * (this.boostActive ? BOOST_ACCELERATION_MULTIPLIER : 1)
+        * delta;
     }
     if (brake > 0) {
       if (this.forwardVelocity > 0.15) {
@@ -172,7 +186,10 @@ export class RallyCar {
     this.forwardVelocity -= (resistance + aerodynamicDrag) * delta;
     if (Math.abs(this.forwardVelocity) < 0.04 && throttle < 0.02 && brake < 0.02) this.forwardVelocity = 0;
     const effects = damageEffects(this.bodyDamage);
-    this.forwardVelocity = Math.max(-REVERSE_SPEED, Math.min(this.definition.maxSpeed * effects.maxSpeedRatio, this.forwardVelocity));
+    this.forwardVelocity = Math.max(
+      -REVERSE_SPEED,
+      Math.min(this.definition.maxSpeed * effects.maxSpeedRatio * (this.boostActive ? BOOST_TOP_SPEED_RATIO : 1), this.forwardVelocity),
+    );
 
     const speedFactor = Math.min(1, Math.abs(this.forwardVelocity) / 12);
     const steeringRate = RALLY_CONFIG.vehicle.steeringRateLowSpeed
@@ -365,6 +382,7 @@ export class RallyCar {
       driftScore: this.driftScore,
       driftCount: this.driftCount,
       boostEnergy: this.boostEnergy,
+      boostActive: this.boostActive,
       grounded: this.grounded,
     };
   }
@@ -384,6 +402,7 @@ export class RallyCar {
       driftGrade: this.driftGrade,
       driftDuration: this.driftDuration,
       boostEnergy: this.boostEnergy,
+      boostActive: this.boostActive,
       airTime: this.airTime,
     };
   }
@@ -482,6 +501,7 @@ export class RallyCar {
     this.driftEventTimer = 0;
     this.driftGrade = "NONE";
     this.boostEnergy = 0;
+    this.boostActive = false;
     this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
     this.airTime = 0;
     this.surface = "road";
@@ -707,4 +727,7 @@ export const RALLY_CAR_CONSTANTS = {
   maxSpeed: MAX_SPEED,
   carHeight: CAR_HEIGHT,
   visualWheelRadius: VISUAL_WHEEL_RADIUS,
+  boostDrainPerSecond: BOOST_DRAIN_PER_SECOND,
+  boostAccelerationMultiplier: BOOST_ACCELERATION_MULTIPLIER,
+  boostTopSpeedRatio: BOOST_TOP_SPEED_RATIO,
 };
