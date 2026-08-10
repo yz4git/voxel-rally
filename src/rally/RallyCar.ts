@@ -357,7 +357,10 @@ export class RallyCar {
         this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionBoostReward(this.lastDestructionKind, boostedSmash));
         this.rewardMessage = boostedSmash ? "BOOST SMASH" : "SMASH";
         this.rewardTimer = 1.2;
-        if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
+        // Safety blocks are the forgiving roadside recovery layer: they still
+        // cost speed and create an impact, but do not stack race damage while
+        // the player or an AI is being returned toward the road.
+        if (this.damageEnabled && !isSafetyBlock) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
         // A normal safety-block mistake is a soft 22% speed penalty. BOOST
         // turns the same roadside miss into a no-slowdown smash, while both
         // paths keep the separation impulse and only a small heading assist.
@@ -365,7 +368,7 @@ export class RallyCar {
         if (isSafetyBlock) {
           const roadQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
           const headingDelta = Math.atan2(Math.sin(roadQuery.heading - this.heading), Math.cos(roadQuery.heading - this.heading));
-          this.heading += headingDelta * (boostedSmash ? 0.06 : 0.24);
+          this.heading += headingDelta * (boostedSmash ? 0.08 : 0.4);
         }
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
         this.shortcutBreakImpact = 1;
