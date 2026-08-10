@@ -109,6 +109,26 @@ test("road presentation exposes shared shoulders, surface overlay, and guide mar
   }
 });
 
+test("scenery uses shared instanced low-poly assets for buildings, trees, and rocks", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const building = track.group.getObjectByName("rally-scenery-building") as THREE.InstancedMesh;
+    const tree = track.group.getObjectByName("rally-scenery-tree") as THREE.InstancedMesh;
+    const rock = track.group.getObjectByName("rally-scenery-rock") as THREE.InstancedMesh;
+    assert.ok(building && tree && rock, `${track.id} scenery asset groups are incomplete`);
+    assert.ok(building.count + tree.count + rock.count === track.scenery.length);
+    assert.equal(building.geometry.type, "BoxGeometry");
+    assert.equal(tree.geometry.type, "ConeGeometry");
+    assert.equal(rock.geometry.type, "DodecahedronGeometry");
+    const fullCounts = [building.count, tree.count, rock.count];
+    track.setGraphicsQuality("low");
+    assert.ok(building.count <= fullCounts[0] && tree.count <= fullCounts[1] && rock.count <= fullCounts[2]);
+    track.setGraphicsQuality("high");
+    assert.deepEqual([building.count, tree.count, rock.count], fullCounts);
+    track.dispose();
+  }
+});
+
 test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
