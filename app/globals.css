@@ -26,6 +26,8 @@ button { font: inherit; cursor: pointer; }
 .hud-speed strong { color: #ffe47e; }
 .hud-drift { border-color: rgba(255, 142, 89, .58); }
 .hud-drift strong { color: #ff9c62; font-size: 11px; letter-spacing: .03em; }
+.hud-boost { min-width: 68px; }
+.hud-boost strong { color: #83e6ff; }
 .hud-lap { min-width: 106px; }
 .hud-checkpoint strong { color: #9de6dc; }
 .hud-split strong { color: #ffcf8a; }
@@ -73,6 +75,8 @@ button { font: inherit; cursor: pointer; }
 .pedal-button { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 950; letter-spacing: .08em; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .brake-button { border: 1px solid rgba(255, 170, 126, .68); background: rgba(137, 64, 42, .78); box-shadow: 0 8px 22px rgba(0,0,0,.2); }
 .gas-button { width: 88px; height: 88px; border: 1px solid rgba(255, 229, 121, .82); color: #302708; background: rgba(248, 194, 67, .92); box-shadow: 0 8px 25px rgba(0,0,0,.25), 0 0 18px rgba(255, 220, 88, .25); }
+.boost-button { width: 72px; height: 72px; border: 1px solid rgba(126, 234, 255, .78); color: #05252a; background: rgba(97, 202, 228, .84); box-shadow: 0 8px 22px rgba(0,0,0,.2), 0 0 18px rgba(95, 220, 255, .2); }
+.boost-button.active { color: #fff; background: rgba(91, 121, 255, .94); box-shadow: 0 0 25px rgba(104, 149, 255, .62); }
 .pedal-button:active { transform: scale(.93); filter: brightness(1.15); }
 
 .race-panel { position: absolute; z-index: 8; top: 50%; left: 50%; display: grid; justify-items: center; gap: 8px; width: min(86vw, 340px); padding: 24px 22px 20px; transform: translate(-50%, -50%); border: 1px solid rgba(166, 255, 237, .42); border-radius: 20px; background: rgba(5, 22, 31, .84); box-shadow: 0 20px 70px rgba(0,0,0,.35); backdrop-filter: blur(12px); text-align: center; }
