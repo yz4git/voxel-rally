@@ -42,7 +42,7 @@ export interface TrackSceneryRules {
   radiusZ: number;
 }
 
-export type TrackGameplayBeatKind = "straight" | "s-curve" | "brake-corner" | "forest" | "jump" | "destructible-shortcut" | "finish-sprint" | "hairpin" | "rock-tunnel" | "descent";
+export type TrackGameplayBeatKind = "straight" | "s-curve" | "brake-corner" | "forest" | "jump" | "destructible-shortcut" | "finish-sprint" | "hairpin" | "rock-tunnel" | "descent" | "safe-route" | "fast-route" | "destruction-route" | "off-road";
 
 export interface TrackGameplayBeat {
   id: string;
