@@ -5,7 +5,7 @@ import { loadTrackProgress, medalForLapTime, saveTrackProgress, type RallyMedal 
 import { RallyTrack } from "./RallyTrack";
 import { RallyFixedStepClock } from "./RallySimulation";
 import { predictedTrackQuery, RALLY_STEERING_ASSIST_CONSTANTS, type RallySteeringAssistMode } from "./RallySteeringAssist";
-import { evaluateRallyRoadAssist, neutralRallyRoadAssist, roadEdgePressure, type RallyRoadAssistResult } from "./RallyRoadAssist";
+import { evaluateRallyRoadAssist, neutralRallyRoadAssist, roadEdgePressure, safeLaneHalfWidth, worldCrossTrackVelocity, type RallyRoadAssistResult } from "./RallyRoadAssist";
 import type { RallyInputFrameContext } from "./RallyInput";
 import type { RallyGhostDeltaState, RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
 
@@ -41,6 +41,7 @@ export class RallyRace {
   private mobileArcadeInput = false;
   private appliedAssistSteer = 0;
   private outwardSteerHoldSeconds = 0;
+  private targetLane = 0;
   private roadAssistState: RallyRoadAssistResult = neutralRallyRoadAssist(0, {
     strength: 0,
     direction: 0,
@@ -89,6 +90,7 @@ export class RallyRace {
     this.progressSegmentHint = 0;
     this.appliedAssistSteer = 0;
     this.outwardSteerHoldSeconds = 0;
+    this.targetLane = 0;
     this.roadAssistState = neutralRallyRoadAssist(0, {
       strength: 0,
       direction: 0,
@@ -124,6 +126,7 @@ export class RallyRace {
     this.progressSegmentHint = 0;
     this.appliedAssistSteer = 0;
     this.outwardSteerHoldSeconds = 0;
+    this.targetLane = 0;
     this.roadAssistState = neutralRallyRoadAssist(0, {
       strength: 0,
       direction: 0,
@@ -159,6 +162,14 @@ export class RallyRace {
       turnAheadStrength: this.roadAssistState.upcomingTurnStrength,
       autoThrottle: this.roadAssistState.autoThrottleScale,
       autoDrift: this.autoDriftActive,
+      targetLane: this.roadAssistState.targetLane,
+      desiredLateralDistance: this.roadAssistState.desiredLateralDistance,
+      crossTrackVelocity: this.roadAssistState.crossTrackVelocity,
+      roadFollowSteer: this.roadAssistState.roadFollowSteer,
+      laneSteer: this.roadAssistState.laneSteer,
+      headingAssist: this.roadAssistState.headingAssist,
+      brakingDistance: this.roadAssistState.brakingDistance,
+      targetCornerSpeed: this.roadAssistState.targetCornerSpeed,
     };
   }
 
@@ -211,8 +222,14 @@ export class RallyRace {
       RALLY_CONFIG.vehicle.bodyWidth / 2,
       predicted.lateralDistance,
     );
+    const crossTrackVelocity = worldCrossTrackVelocity(
+      this.car.velocity.x,
+      this.car.velocity.z,
+      current.tangentX,
+      current.tangentZ,
+    );
     const side = Math.sign(predicted.lateralDistance || current.lateralDistance);
-    const outwardLateral = side !== 0 && side * this.car.lateralVelocity > 0.08;
+    const outwardLateral = side !== 0 && side * crossTrackVelocity > 0.08;
     const roadRecovery = edgePressure > 0.62 && (outwardLateral || (!predicted.onRoad && Math.abs(this.car.speed) > 3));
     return {
       phase: this.phase,
@@ -222,6 +239,18 @@ export class RallyRace {
       upcomingTurnDirection: turn.direction,
       roadEdgePressure: edgePressure,
       roadRecovery,
+      targetLane: this.targetLane,
+    };
+  }
+
+  /** Shared camera hint: keep the next physical road bend readable without
+   * putting gameplay rules into either renderer. */
+  roadHeadingForCamera(): { heading: number; strength: number } {
+    const current = this.track.queryAt(this.car.position.x, this.car.position.z, this.progressSegmentHint);
+    const turn = this.track.upcomingTurnAt(current, Math.abs(this.car.speed), this.car.boostActive);
+    return {
+      heading: turn.targetHeading ?? current.heading,
+      strength: turn.strength,
     };
   }
 
@@ -327,6 +356,11 @@ export class RallyRace {
       predictedSpeed,
     );
     const upcomingTurn = this.track.upcomingTurnAt(current, predictedSpeed, this.car.boostActive || input.boost === true);
+    const laneInputEnabled = this.mobileArcadeInput && this.steeringAssistMode !== "off";
+    const requestedLane = laneInputEnabled ? Math.max(-1, Math.min(1, input.steer)) : 0;
+    const laneRate = this.steeringAssistMode === "strong" ? 3.8 : 4.8;
+    const laneDelta = Math.max(-laneRate * delta, Math.min(laneRate * delta, requestedLane - this.targetLane));
+    this.targetLane = Math.max(-1, Math.min(1, this.targetLane + laneDelta));
     const shortcutIntent = this.isShortcutIntent(input.steer, current.progress);
     const predictedSide = Math.sign(predicted.lateralDistance);
     const outwardInput = predictedSide !== 0 && predictedSide * input.steer > 0.42 && Math.abs(input.steer) >= 0.72;
@@ -360,7 +394,13 @@ export class RallyRace {
       predicted.lateralDistance,
     );
     const lateralSide = Math.sign(predicted.lateralDistance || current.lateralDistance);
-    const outwardLateral = lateralSide !== 0 && lateralSide * this.car.lateralVelocity > 0.08;
+    const crossTrackVelocity = worldCrossTrackVelocity(
+      this.car.velocity.x,
+      this.car.velocity.z,
+      current.tangentX,
+      current.tangentZ,
+    );
+    const outwardLateral = lateralSide !== 0 && lateralSide * crossTrackVelocity > 0.08;
     const roadRecovery = edgePressure > 0.62 && (outwardLateral || (!predicted.onRoad && outwardInput));
     const output = evaluateRallyRoadAssist({
       playerSteer: input.steer,
@@ -374,7 +414,11 @@ export class RallyRace {
       speed: Math.abs(this.car.speed),
       forwardVelocity: this.car.forwardVelocity,
       lateralVelocity: this.car.lateralVelocity,
+      crossTrackVelocity,
       upcomingTurn,
+      targetLane: this.targetLane,
+      desiredLateralDistance: this.targetLane * safeLaneHalfWidth(current.roadHalfWidth, RALLY_CONFIG.vehicle.bodyWidth / 2),
+      targetHeading: upcomingTurn.targetHeading ?? predicted.heading,
       predictedLateralDistance: predicted.lateralDistance,
       shortcutIntent,
       intentionalOffRoad,
@@ -387,7 +431,11 @@ export class RallyRace {
       mode: this.steeringAssistMode,
     });
     this.roadAssistState = output;
-    this.autoDriftActive = this.mobileArcadeInput && input.brake >= 0.3 && Math.abs(input.steer) >= 0.25;
+    this.autoDriftActive = this.mobileArcadeInput
+      && input.brake >= 0.3
+      && Math.abs(input.steer) >= 0.25
+      && upcomingTurn.strength >= 0.18
+      && !roadRecovery;
     const assistRate = this.steeringAssistMode === "strong"
       ? RALLY_STEERING_ASSIST_CONSTANTS.strongMaxStrength * 16
       : RALLY_STEERING_ASSIST_CONSTANTS.normalMaxStrength * 16;
