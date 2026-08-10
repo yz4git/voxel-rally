@@ -10,6 +10,7 @@ export interface RallyInputState {
   throttle: number;
   brake: number;
   steer: number;
+  boost?: boolean;
 }
 
 export interface RallyVehicleSnapshot {
@@ -31,6 +32,7 @@ export interface RallyVehicleSnapshot {
   driftScore: number;
   driftCount: number;
   boostEnergy: number;
+  boostActive: boolean;
   grounded: boolean;
 }
 
@@ -48,6 +50,7 @@ export interface RallyTelemetry {
   driftGrade: RallyDriftGrade;
   driftDuration: number;
   boostEnergy: number;
+  boostActive: boolean;
   airTime: number;
 }
 
