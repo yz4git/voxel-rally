@@ -13,7 +13,7 @@ import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } fr
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
-import { rallyModeShowsAI, RallyRaceMode } from "../src/rally/RallyRaceMode";
+import { rallyModeShowsAI, rallyPositionChange, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
 import { createRallyTrack, getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
@@ -794,6 +794,12 @@ test("race mode assigns distinct non-cheating AI personalities", () => {
   mode.dispose();
   playerRace.car.dispose();
   track.dispose();
+});
+
+test("race position changes are signed for clear gain and loss feedback", () => {
+  assert.equal(rallyPositionChange(3, 1), 2);
+  assert.equal(rallyPositionChange(1, 3), -2);
+  assert.equal(rallyPositionChange(2, 2), 0);
 });
 
 test("race mode separates overlapping player and AI cars without a physics teleport", () => {
