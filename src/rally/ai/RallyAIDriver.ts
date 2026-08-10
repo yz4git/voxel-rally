@@ -14,7 +14,7 @@ function angleDifference(target: number, current: number): number {
 }
 
 export class RallyAIDriver {
-  private readonly profile: AIDriverProfile;
+  private profile: AIDriverProfile;
   private segmentHint = 0;
   private lastInput: RallyInputState = { throttle: 0, brake: 0, steer: 0 };
   private readonly traffic: RallyCar[] = [];
@@ -32,6 +32,11 @@ export class RallyAIDriver {
 
   get difficulty(): AIDriverProfile["id"] {
     return this.profile.id;
+  }
+
+  setProfile(profile: AIDriverProfile): void {
+    this.profile = profile;
+    this.lastInput = { throttle: 0, brake: 0, steer: 0 };
   }
 
   update(deltaSeconds: number): RallyInputState {
