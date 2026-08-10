@@ -51,9 +51,12 @@ export class RallyCar {
 
   private readonly wheels: THREE.Mesh[] = [];
   private readonly frontWheelPivots: THREE.Group[] = [];
+  private readonly wheelSuspensionPivots: Array<{ pivot: THREE.Group; front: boolean }> = [];
   private readonly visualRoot = new THREE.Group();
   private visualPitch = 0;
   private visualRoll = 0;
+  private visualCompression = 0;
+  private visualRecoil = 0;
   private nearestSegmentHint = 0;
   private lastSteer = 0;
   private lastThrottle = 0;
@@ -92,6 +95,10 @@ export class RallyCar {
     this.lastThrottle = 0;
     this.lastBrake = 0;
     this.stuckTime = 0;
+    this.visualPitch = 0;
+    this.visualRoll = 0;
+    this.visualCompression = 0;
+    this.visualRecoil = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -99,11 +106,15 @@ export class RallyCar {
     this.lastSafeTransform.y = this.position.y;
     this.lastSafeTransform.z = this.position.z;
     this.lastSafeTransform.heading = this.heading;
+    this.visualRoot.position.set(0, -CAR_HEIGHT, 0);
+    this.visualRoot.rotation.set(0, 0, 0);
+    this.visualRoot.scale.set(1, 1, 1);
     this.syncVisual(0, 0);
   }
 
   update(input: RallyInputState, deltaSeconds: number, active: boolean): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
+    const previousForwardVelocity = this.forwardVelocity;
     const throttle = active ? Math.max(0, Math.min(1, input.throttle)) : 0;
     const brake = active ? Math.max(0, Math.min(1, input.brake)) : 0;
     const steer = active ? Math.max(-1, Math.min(1, input.steer)) : 0;
@@ -252,10 +263,21 @@ export class RallyCar {
     this.collisionImpact = Math.max(0, this.collisionImpact - delta * 4);
     this.shortcutBreakImpact = Math.max(0, this.shortcutBreakImpact - delta * 5);
 
-    const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength);
-    const targetRoll = -steer * (0.04 + speedFactor * 0.1) - (this.drifting ? this.slipAngle * 0.22 : 0);
+    const acceleration = delta > 0 ? (this.forwardVelocity - previousForwardVelocity) / delta : 0;
+    const accelerationPitch = Math.max(-0.1, Math.min(0.1, -acceleration * 0.006));
+    const brakeNoseDive = brake * speedFactor * 0.055;
+    const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength)
+      + accelerationPitch
+      + brakeNoseDive;
+    const targetRoll = -steer * (0.04 + speedFactor * 0.1)
+      - (this.drifting ? this.slipAngle * 0.22 : 0)
+      - this.lateralVelocity * 0.018;
+    const targetCompression = Math.min(0.16, this.landingImpact * 0.24 + Math.max(0, -acceleration) * 0.002);
+    const targetRecoil = Math.min(0.1, this.collisionImpact * 0.1 + this.shortcutBreakImpact * 0.04);
     this.visualPitch = approach(this.visualPitch, targetPitch, 8 * delta);
-    this.visualRoll = approach(this.visualRoll, targetRoll - this.lateralVelocity * 0.018, 8 * delta);
+    this.visualRoll = approach(this.visualRoll, targetRoll, 8 * delta);
+    this.visualCompression = approach(this.visualCompression, targetCompression, 9 * delta);
+    this.visualRecoil = approach(this.visualRecoil, targetRecoil, 12 * delta);
     this.speed = this.forwardVelocity;
     this.slipAngle = Math.atan2(this.lateralVelocity, Math.max(0.1, Math.abs(this.forwardVelocity)));
     this.velocity.set(
@@ -263,7 +285,7 @@ export class RallyCar {
       this.verticalVelocity,
       forwardZ * this.forwardVelocity + rightZ * this.lateralVelocity,
     );
-    this.syncVisual(steer, delta);
+    this.syncVisual(steer, delta, suspension);
 
     if (!this.isFiniteAndInRecoverableBounds()) {
       this.respawn();
@@ -391,6 +413,15 @@ export class RallyCar {
     return bounds.min.y - (this.position.y - CAR_HEIGHT);
   }
 
+  visualMotionState(): { pitch: number; roll: number; compression: number; recoil: number } {
+    return {
+      pitch: this.visualPitch,
+      roll: this.visualRoll,
+      compression: this.visualCompression,
+      recoil: this.visualRecoil,
+    };
+  }
+
   respawn(): void {
     this.position.set(this.lastSafeTransform.x, this.lastSafeTransform.y, this.lastSafeTransform.z);
     this.heading = this.lastSafeTransform.heading;
@@ -503,6 +534,7 @@ export class RallyCar {
         pivot.add(wheel);
         this.visualRoot.add(pivot);
         this.wheels.push(wheel);
+        this.wheelSuspensionPivots.push({ pivot, front: z > 0 });
         if (z > 0) this.frontWheelPivots.push(pivot);
       }
     }
@@ -541,17 +573,31 @@ export class RallyCar {
     }
     this.wheels.length = 0;
     this.frontWheelPivots.length = 0;
+    this.wheelSuspensionPivots.length = 0;
     this.bodyMaterial = null;
     this.accentMaterial = null;
     this.glassMaterial = null;
   }
 
-  private syncVisual(steer: number, delta: number): void {
+  private syncVisual(steer: number, delta: number, suspension?: RallySuspensionState): void {
     this.group.position.copy(this.position);
     this.group.rotation.y = this.heading;
     this.group.rotation.x = this.visualPitch;
     this.group.rotation.z = this.visualRoll;
+    this.visualRoot.position.set(
+      0,
+      -CAR_HEIGHT - this.visualCompression,
+      -this.visualRecoil * 0.22,
+    );
+    this.visualRoot.rotation.x = this.drifting ? this.slipAngle * 0.08 : 0;
+    this.visualRoot.rotation.z = this.drifting ? -this.slipAngle * 0.05 : 0;
+    this.visualRoot.scale.set(1, 1 - this.visualCompression * 0.22, 1);
     this.frontWheelPivots.forEach((pivot) => { pivot.rotation.y = steer * 0.35; });
+    const frontTravel = suspension ? (1 - suspension.groundedRatio) * 0.08 + (suspension.contacts[0] && suspension.contacts[1] ? 0 : 0.08) : 0;
+    const rearTravel = suspension ? (1 - suspension.groundedRatio) * 0.08 + (suspension.contacts[2] && suspension.contacts[3] ? 0 : 0.08) : 0;
+    this.wheelSuspensionPivots.forEach(({ pivot, front }) => {
+      pivot.position.y = this.definition.visual.wheelRadius - (front ? frontTravel : rearTravel);
+    });
     const wheelSpin = this.forwardVelocity * delta * 2.8;
     this.wheels.forEach((wheel) => { wheel.rotation.x += wheelSpin; });
     this.bodyMaterial?.color.setHex(this.definition.bodyColor).multiplyScalar(1 - this.bodyDamage * 0.32);
