@@ -7,6 +7,9 @@ export interface RallyDemoHandle {
   startRace(): void;
   resetRace(): void;
   setSteering(value: number | null): void;
+  beginRelativeSteering(pointerId: number, originX: number): boolean;
+  updateRelativeSteering(pointerId: number, currentX: number): boolean;
+  endRelativeSteering(pointerId: number): boolean;
   setThrottle(active: boolean): void;
   setBrake(active: boolean): void;
   setBoost(active: boolean): void;
