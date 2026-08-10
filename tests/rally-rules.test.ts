@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
-import { RallyCar } from "../src/rally/RallyCar";
+import { RallyCar, RALLY_CAR_CONSTANTS } from "../src/rally/RallyCar";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
@@ -136,6 +136,19 @@ test("steering smoothing is stable across render cadences", () => {
   assert.ok(Math.abs(at120.released - at60.released) < 0.000001);
 });
 
+test("boost input is independent from throttle and brake controls", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.setThrottle(true);
+  input.setBoost(true);
+  assert.deepEqual(input.snapshot(), { steer: 0, throttle: 1, brake: 0, boost: true });
+  input.setBoost(false);
+  input.setBrake(true);
+  assert.equal(input.snapshot().boost, false);
+  assert.equal(input.snapshot().brake, 1);
+  input.clear();
+  assert.equal(input.snapshot().throttle, 0);
+});
+
 test("car accelerates, steers, and follows the terrain height", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
@@ -178,6 +191,24 @@ test("vehicle visual motion responds to acceleration, braking, steering, and imp
   assert.ok(car.visualMotionState().recoil > 0);
   assert.ok(Number.isFinite(car.visualMotionState().pitch));
   assert.ok(Number.isFinite(car.visualMotionState().roll));
+  car.dispose();
+  track.dispose();
+});
+
+test("boost consumes earned energy and raises arcade acceleration without a physics fork", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  car.boostEnergy = 0.8;
+  const energyBefore = car.boostEnergy;
+  car.update({ throttle: 1, brake: 0, steer: 0, boost: true }, 1 / 60, true);
+  assert.equal(car.boostActive, true);
+  assert.ok(car.boostEnergy < energyBefore);
+  const speedDuringBoost = car.speed;
+  for (let frame = 0; frame < 30; frame += 1) car.update({ throttle: 1, brake: 0, steer: 0, boost: true }, 1 / 60, true);
+  assert.ok(car.speed > speedDuringBoost);
+  car.update({ throttle: 0, brake: 0, steer: 0, boost: false }, 1 / 60, true);
+  assert.equal(car.boostActive, false);
+  assert.ok(car.speed <= car.definition.maxSpeed * RALLY_CAR_CONSTANTS.boostTopSpeedRatio + 0.01);
   car.dispose();
   track.dispose();
 });
