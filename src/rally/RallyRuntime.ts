@@ -3,6 +3,7 @@ import { RallyRace } from "./RallyRace";
 import { RallyRaceMode } from "./RallyRaceMode";
 import { createRallyTrack } from "./RallyTrackCatalog";
 import { getRallyVehicleDefinition, type RallyVehicleId } from "./VehicleDefinition";
+import type { RallyEnvironmentVariant } from "./RallySurface";
 
 /**
  * Shared gameplay construction for WebGL and Canvas adapters. Renderers own
@@ -16,8 +17,8 @@ export interface RallySessionRuntime {
   raceMode: RallyRaceMode;
 }
 
-export function createRallySessionRuntime(trackId: string, vehicleId: RallyVehicleId = "compact"): RallySessionRuntime {
-  const track = createRallyTrack(trackId);
+export function createRallySessionRuntime(trackId: string, vehicleId: RallyVehicleId = "compact", environmentVariant?: RallyEnvironmentVariant): RallySessionRuntime {
+  const track = createRallyTrack(trackId, environmentVariant);
   const car = new RallyCar(track, getRallyVehicleDefinition(vehicleId));
   const race = new RallyRace(track, car);
   const raceMode = new RallyRaceMode(track, race);
