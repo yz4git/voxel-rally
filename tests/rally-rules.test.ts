@@ -26,6 +26,7 @@ import { getRallySurfaceProfile, listRallySurfaces } from "../src/rally/RallySur
 import { DEFAULT_RALLY_SETTINGS, parseRallySettings, RALLY_SETTINGS_VERSION } from "../src/rally/RallySettings";
 import { evaluateRallyDrift } from "../src/rally/RallyDrift";
 import { rallyDestructionBoostReward } from "../src/rally/RallyDestruction";
+import { evaluateRallyLanding, rallyLandingBoostReward } from "../src/rally/RallyLanding";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -256,8 +257,16 @@ test("Track 01 produces a real airborne segment and landing during a driven lap"
   assert.ok(airborneFrames > 0, "a normal Track 01 drive should leave the ground");
   assert.equal(landed, true, "the driven jump should land again");
   assert.ok(car.airTime === 0 || car.airTime < 0.25);
+  assert.ok(car.landingCount >= 1);
   car.dispose();
   track.dispose();
+});
+
+test("landing ratings reward a stable jump and reject a hard sideways landing", () => {
+  assert.equal(evaluateRallyLanding({ impact: 0.22, lateralSpeed: 0.4, pitch: 0.02, roll: 0.03, airTime: 0.35 }), "PERFECT LANDING");
+  assert.equal(evaluateRallyLanding({ impact: 0.42, lateralSpeed: 2.2, pitch: 0.1, roll: 0.12, airTime: 0.35 }), "CLEAN LANDING");
+  assert.equal(evaluateRallyLanding({ impact: 0.9, lateralSpeed: 0.2, pitch: 0, roll: 0, airTime: 0.35 }), "BAD LANDING");
+  assert.ok(rallyLandingBoostReward("PERFECT LANDING") > rallyLandingBoostReward("CLEAN LANDING"));
 });
 
 test("wheel contact ratio reaches zero when the ground is far below the car", () => {
