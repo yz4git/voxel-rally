@@ -35,6 +35,16 @@ export const TRACK_02: RallyTrackDefinition = {
     { id: "mountain-dirt-up", start: 0.24, end: 0.42, surface: "dirt" },
     { id: "mountain-rock-down", start: 0.67, end: 0.81, surface: "rock" },
   ],
+  gameplayBeats: [
+    { id: "mountain-opening-climb", progress: 0.04, kind: "straight", label: "OPENING CLIMB" },
+    { id: "mountain-risk-shortcut", progress: 0.14, kind: "destructible-shortcut", label: "RISK SHORTCUT" },
+    { id: "mountain-hairpin-one", progress: 0.28, kind: "hairpin", label: "HAIRPIN 1" },
+    { id: "mountain-hairpin-two", progress: 0.44, kind: "hairpin", label: "HAIRPIN 2" },
+    { id: "mountain-crest-jump", progress: 0.58, kind: "jump", label: "CREST JUMP" },
+    { id: "mountain-rock-tunnel", progress: 0.7, kind: "rock-tunnel", label: "ROCK TUNNEL" },
+    { id: "mountain-long-descent", progress: 0.82, kind: "descent", label: "LONG DESCENT" },
+    { id: "mountain-finish-run", progress: 0.94, kind: "finish-sprint", label: "FINISH RUN" },
+  ],
   environmentVariant: "sunset",
   shortcutZones: [
     { id: "mountain-shortcut", entryX: 25, entryZ: 50, exitX: 8, exitZ: 67, obstacleId: "mountain-wall-01" },
