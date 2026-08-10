@@ -6,6 +6,7 @@ import { collisionDamage, damageEffects, RALLY_DAMAGE_LIMIT } from "./RallyDamag
 import { getRallySurfaceProfile } from "./RallySurface";
 import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
 import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
+import { rallyDestructionProfile, type RallyDestructionKind } from "./RallyDestruction";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -47,6 +48,8 @@ export class RallyCar {
   driftCount = 0;
   boostEnergy = 0;
   boostActive = false;
+  destructionCount = 0;
+  lastDestructionKind: RallyDestructionKind | null = null;
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
@@ -99,6 +102,8 @@ export class RallyCar {
     this.driftCount = 0;
     this.boostEnergy = 0;
     this.boostActive = false;
+    this.destructionCount = 0;
+    this.lastDestructionKind = null;
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
@@ -279,6 +284,9 @@ export class RallyCar {
         && collision.destructible
         && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower;
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
+        this.destructionCount += 1;
+        this.lastDestructionKind = this.track.obstacles.find((obstacle) => obstacle.id === collision.id)?.kind ?? "barrier";
+        this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionProfile(this.lastDestructionKind).boostReward);
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
         this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
@@ -383,6 +391,8 @@ export class RallyCar {
       driftCount: this.driftCount,
       boostEnergy: this.boostEnergy,
       boostActive: this.boostActive,
+      destructionCount: this.destructionCount,
+      lastDestructionKind: this.lastDestructionKind,
       grounded: this.grounded,
     };
   }
