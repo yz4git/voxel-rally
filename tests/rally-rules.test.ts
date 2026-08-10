@@ -6,7 +6,7 @@ import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
-import { medalForLapTime } from "../src/rally/RallyProgress";
+import { medalForLapTime, rallyProgressStorageKey } from "../src/rally/RallyProgress";
 import { rallyGhostStorageKey, RallyGhostPlayback } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
@@ -14,7 +14,7 @@ import { RallyRace } from "../src/rally/RallyRace";
 import { rallyModeShowsAI, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
-import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
+import { createRallyTrack, getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
 import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
@@ -755,6 +755,21 @@ test("surface profiles and weather variants change grip without adding heavy run
   mountain.dispose();
 });
 
+test("environment overrides create independent track variants and save keys", () => {
+  const dry = createRallyTrack("track-01", "dry");
+  const wet = createRallyTrack("track-01", "wet");
+  const sunset = createRallyTrack("track-01", "sunset");
+  assert.equal(dry.environmentVariant, "dry");
+  assert.equal(wet.environmentVariant, "wet");
+  assert.equal(sunset.environmentVariant, "sunset");
+  assert.equal(rallyProgressStorageKey("track-01", "dry"), "track-01:dry");
+  assert.notEqual(rallyProgressStorageKey("track-01", "wet"), rallyProgressStorageKey("track-01", "dry"));
+  assert.equal(dry.length, wet.length);
+  dry.dispose();
+  wet.dispose();
+  sunset.dispose();
+});
+
 test("rally settings are versioned, bounded, and safe to recover", () => {
   const parsed = parseRallySettings({
     version: RALLY_SETTINGS_VERSION,
@@ -769,6 +784,10 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
   assert.equal(parsed.steeringDirection, "normal");
   assert.equal(parsed.graphicsQuality, "low");
   assert.equal(parsed.debugTelemetry, true);
+  const migrated = parseRallySettings({ version: 1, soundEnabled: false, musicEnabled: true, selectedVehicle: "buggy", onboardingSeen: true });
+  assert.equal(migrated.soundEnabled, false);
+  assert.equal(migrated.selectedVehicle, "buggy");
+  assert.equal(migrated.onboardingSeen, true);
   assert.deepEqual(parseRallySettings({ version: 999 }), DEFAULT_RALLY_SETTINGS);
 });
 
