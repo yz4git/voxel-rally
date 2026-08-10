@@ -54,6 +54,26 @@ button { font: inherit; cursor: pointer; }
 .vehicle-select button { padding: 6px 7px; border: 1px solid rgba(224,255,255,.24); border-radius: 7px; color: rgba(230,250,250,.68); background: rgba(15,47,55,.48); font-size: 7px; font-weight: 900; letter-spacing: .06em; }
 .vehicle-select button.selected { border-color: #ffda63; color: #2b2508; background: #ffda63; }
 .vehicle-select button.locked { opacity: .48; }
+.selection-group { display: grid; gap: 3px; width: 100%; }
+.selection-label { color: #87e5d3; font-size: 8px; font-weight: 900; letter-spacing: .12em; }
+.selection-cards { display: grid; gap: 4px; width: 100%; }
+.track-cards, .vehicle-cards, .environment-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.selection-card { display: grid; gap: 3px; min-width: 0; padding: 6px 5px; border: 1px solid rgba(224,255,255,.24); border-radius: 8px; color: rgba(230,250,250,.75); background: rgba(15,47,55,.48); text-align: left; }
+.selection-card b { overflow: hidden; color: #f4ffff; font-size: 7px; letter-spacing: .04em; text-overflow: ellipsis; white-space: nowrap; }
+.selection-card small { overflow: hidden; color: #9ec6c8; font-size: 7px; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.selection-card em { color: #ffae8f; font-size: 6px; font-style: normal; font-weight: 900; letter-spacing: .08em; }
+.selection-card.selected { border-color: #83e6db; background: linear-gradient(135deg, rgba(89, 187, 174, .72), rgba(18, 69, 75, .72)); box-shadow: inset 0 0 0 1px rgba(204,255,245,.24); }
+.selection-card.selected b, .selection-card.selected small { color: #effffb; }
+.track-card.forest { border-top: 2px solid #69d7a0; }
+.track-card.mountain { border-top: 2px solid #ff9869; }
+.track-card.badlands { border-top: 2px solid #cb76ff; }
+.vehicle-card.compact { border-top: 2px solid #83e6db; }
+.vehicle-card.muscle { border-top: 2px solid #ffb25f; }
+.vehicle-card.buggy { border-top: 2px solid #a5ec73; }
+.environment-card.wet { border-top: 2px solid #74d4ff; }
+.environment-card.sunset { border-top: 2px solid #ff9b73; }
+.environment-card.dry { border-top: 2px solid #ffe074; }
+.selection-card:disabled { opacity: .45; }
 .track-select { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 1px 0; }
 .track-select span { margin-right: 2px; color: #87e5d3; font-size: 8px; font-weight: 900; letter-spacing: .12em; }
 .track-select button { padding: 6px 8px; border: 1px solid rgba(224,255,255,.24); border-radius: 7px; color: rgba(230,250,250,.68); background: rgba(15,47,55,.48); font-size: 7px; font-weight: 900; letter-spacing: .06em; }
@@ -96,6 +116,10 @@ button { font: inherit; cursor: pointer; }
 .race-medal { color: #ffe17a !important; font-size: 17px !important; letter-spacing: .18em; }
 .championship-results { display: grid; gap: 3px; width: 100%; color: #b7d2d5; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 .championship-results strong { margin-top: 4px; }
+.result-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.result-summary div { display: grid; gap: 2px; padding: 5px 3px; border-radius: 6px; background: rgba(23, 68, 72, .52); }
+.result-summary span { color: #8dc7c5; font-size: 6px; font-weight: 900; letter-spacing: .08em; }
+.result-summary b { overflow: hidden; color: #f5ffff; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .start-button { min-width: 150px; margin-top: 7px; padding: 12px 24px; border: 1px solid rgba(255, 227, 116, .8); border-radius: 11px; color: #2b2508; background: #ffda63; font-size: 12px; font-weight: 950; letter-spacing: .14em; box-shadow: 0 6px 18px rgba(255, 207, 80, .18); }
 .start-button:active { transform: scale(.96); }
 .race-panel small { color: #9ddbd2; font-size: 10px; letter-spacing: .12em; }
