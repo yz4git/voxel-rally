@@ -323,15 +323,22 @@ test("brake and steering create a recoverable arcade drift", () => {
 
 test("controlled drift produces graded feedback and bounded reward energy", () => {
   const base = { speed: 18, slipAngle: 0.28, steer: 0.62, surface: "road" as const, grounded: true };
-  const drift = evaluateRallyDrift({ ...base, duration: 0.18 });
-  const good = evaluateRallyDrift({ ...base, duration: 0.42 });
-  const great = evaluateRallyDrift({ ...base, duration: 0.7, slipAngle: 0.48 });
+  const drift = evaluateRallyDrift({ ...base, duration: 0.18, courseProgressDistance: 4, forwardDistance: 4 });
+  const good = evaluateRallyDrift({ ...base, duration: 0.42, courseProgressDistance: 8, forwardDistance: 8 });
+  const great = evaluateRallyDrift({ ...base, duration: 0.7, slipAngle: 0.48, courseProgressDistance: 13, forwardDistance: 13 });
   assert.equal(drift.grade, "DRIFT");
   assert.equal(good.grade, "GOOD DRIFT");
   assert.equal(great.grade, "GREAT DRIFT");
   assert.ok(great.energyPerSecond > drift.energyPerSecond);
   assert.equal(evaluateRallyDrift({ ...base, speed: 3, duration: 1 }).eligible, false);
   assert.equal(evaluateRallyDrift({ ...base, grounded: false, duration: 1 }).eligible, false);
+});
+
+test("drift reward diminishes when the car stops making course progress", () => {
+  const moving = evaluateRallyDrift({ speed: 18, slipAngle: 0.3, steer: 0.7, duration: 1, surface: "road", grounded: true, courseProgressDistance: 12, forwardDistance: 12 });
+  const farm = evaluateRallyDrift({ speed: 18, slipAngle: 0.3, steer: 0.7, duration: 1, surface: "road", grounded: true, courseProgressDistance: 0, forwardDistance: 0, samePlaceTime: 1.2 });
+  assert.ok(moving.energyPerSecond > farm.energyPerSecond * 4);
+  assert.notEqual(farm.grade, "GREAT DRIFT");
 });
 
 test("obstacle collision reduces speed and reports impact", () => {
@@ -382,7 +389,7 @@ test("destruction feedback counts a smash, rewards bounded energy, and restores 
   car.speed = 14;
   car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
   assert.equal(car.destructionCount, 1);
-  assert.equal(car.lastDestructionKind, "barrier");
+  assert.equal(car.lastDestructionKind, wall.kind);
   assert.ok(car.boostEnergy > 0 && car.boostEnergy <= 1);
   car.reset();
   assert.equal(car.destructionCount, 0);
@@ -396,6 +403,15 @@ test("boosted destruction pays a larger bounded reward than a normal smash", () 
   const boosted = rallyDestructionBoostReward("barrier", true);
   assert.ok(boosted > normal);
   assert.ok(boosted <= 0.3);
+});
+
+test("destructible materials expose distinct wall and fence profiles", () => {
+  assert.ok(rallyDestructionBoostReward("wall", true) > rallyDestructionBoostReward("barrier", false));
+  assert.ok(rallyDestructionBoostReward("fence", false) < rallyDestructionBoostReward("rock", false));
+  const track = new RallyTrack();
+  assert.ok(track.obstacles.some((obstacle) => obstacle.kind === "fence" && obstacle.destructible));
+  assert.ok(track.obstacles.some((obstacle) => obstacle.kind === "wall" && obstacle.destructible));
+  track.dispose();
 });
 
 test("arcade car exposes forward and lateral velocity with speed-limited steering", () => {
@@ -761,6 +777,25 @@ test("AI difficulty changes racecraft parameters without changing shared physics
   assert.ok(RALLY_AI_PROFILES.hard.shortcutUsage > RALLY_AI_PROFILES.easy.shortcutUsage);
   assert.ok(RALLY_AI_PROFILES.easy.mistakeProbability > RALLY_AI_PROFILES.hard.mistakeProbability);
   assert.ok(RALLY_AI_PROFILES.hard.overtakeOffset > RALLY_AI_PROFILES.easy.overtakeOffset);
+});
+
+test("AI boost uses earned energy and never starts with an empty meter", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES.hard, RALLY_AI_PERSONALITIES.aggressive);
+  assert.equal(driver.update(1 / 60).boost, false);
+  car.boostEnergy = 1;
+  let requested = false;
+  for (let frame = 0; frame < 420; frame += 1) {
+    const input = driver.update(1 / 60);
+    requested ||= input.boost === true;
+    car.update(input, 1 / 60, true);
+    if (requested && car.boostCount > 0) break;
+  }
+  assert.equal(requested, true);
+  assert.ok(car.boostCount > 0);
+  car.dispose();
+  track.dispose();
 });
 
 test("race mode starts a player and three AI cars on a non-overlapping grid", () => {
