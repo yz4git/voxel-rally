@@ -4,7 +4,7 @@ Voxel Rally is a lightweight smartphone arcade rally game built around a three-d
 
 ## Playable content
 
-- Arcade Rally handling: acceleration, braking, reverse, grip, drift, jump, suspension, collision and recoverable damage.
+- Arcade Rally handling: auto acceleration, virtual-brake drift, reverse (keyboard), grip, jump, suspension, collision and recoverable damage.
 - Three tracks: Forest Circuit, Mountain Pass and Voxel Badlands.
 - Time Attack with medals, sector splits, persistent best laps and a personal-best ghost.
 - Race Mode with three CPU drivers using the same RallyCar physics as the player.
@@ -18,14 +18,14 @@ Voxel Rally is a lightweight smartphone arcade rally game built around a three-d
 
 ## Controls
 
-- Touch the lower-left half of the screen and slide left/right to steer.
-- GAS accelerates.
-- BRAKE slows the car; BRAKE + STEER starts an arcade drift.
-- BOOST spends earned energy for a short acceleration/top-speed burst.
+- Touch anywhere in the lower-left steering area; that touch point is neutral.
+- Slide left/right from the touch point to steer. The travel distance scales to the landscape viewport and has a small dead zone.
+- Acceleration is automatic after GO. Hold a strong steering slide to engage assisted drift, then slide back across the origin for counter-steering.
+- BOOST is the only right-thumb button. It spends earned energy for a short acceleration/top-speed burst.
 - Drag the 3D view to adjust the chase camera.
 - Keyboard fallback: `W` / `↑` gas, `S` / `↓` brake, `A` / `D` or `←` / `→` steer, `Space` / `E` boost.
 
-Gas and steering, or brake and steering, can be used at the same time. The touch layout, pointer capture, safe areas, landscape orientation and iPhone Safari behavior are prioritized.
+Steering and BOOST use separate pointer owners, so both thumbs can be used at the same time. The touch layout, pointer capture, safe areas, landscape orientation and iPhone Safari behavior are prioritized.
 
 ## Race rules
 
