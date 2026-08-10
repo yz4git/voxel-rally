@@ -10,6 +10,10 @@ function approach(current: number, target: number, amount: number): number {
   return Math.max(target, current - amount);
 }
 
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
 export class RallyChaseCamera {
   readonly position = new THREE.Vector3();
   readonly target = new THREE.Vector3();
@@ -36,7 +40,7 @@ export class RallyChaseCamera {
   setSensitivity(value: number): void { this.sensitivity = clamp(value, 0.5, 1.6); }
   setShakeEnabled(enabled: boolean): void { this.shakeEnabled = enabled; }
 
-  update(car: RallyCar, deltaSeconds: number): void {
+  update(car: RallyCar, deltaSeconds: number, roadHint?: { heading: number; strength: number }): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
     this.elapsed += delta;
     this.returnDelay = Math.max(0, this.returnDelay - delta);
@@ -49,8 +53,11 @@ export class RallyChaseCamera {
     const speedChange = delta > 0 ? (Math.abs(car.speed) - this.previousSpeed) / delta : 0;
     this.previousSpeed = Math.abs(car.speed);
     const accelerationPull = clamp(speedChange * 0.025, -0.65, 0.9);
-    const sinHeading = Math.sin(car.heading);
-    const cosHeading = Math.cos(car.heading);
+    const hintStrength = clamp(roadHint?.strength ?? 0, 0, 1);
+    const roadHeading = roadHint?.heading ?? car.heading;
+    const cameraHeading = car.heading + wrapAngle(roadHeading - car.heading) * (0.12 + hintStrength * 0.22);
+    const sinHeading = Math.sin(cameraHeading);
+    const cosHeading = Math.cos(cameraHeading);
     const cosOrbit = Math.cos(this.orbit);
     const sinOrbit = Math.sin(this.orbit);
     this.forward.set(
