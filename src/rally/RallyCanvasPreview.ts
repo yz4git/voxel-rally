@@ -134,7 +134,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       this.race.setMobileArcadeInput(this.input.isMobileArcadeActive());
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
-      this.chaseCamera.update(this.car, delta);
+      this.chaseCamera.update(this.car, delta, this.race.roadHeadingForCamera());
       this.audio.update(this.car, this.race.phase, delta, this.race.nextCheckpoint);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
       this.draw();
