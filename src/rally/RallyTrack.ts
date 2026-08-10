@@ -127,6 +127,14 @@ export interface RallyTrackQuery extends TrackNearestPoint {
   progress: number;
 }
 
+export interface RallyUpcomingTurn {
+  strength: number;
+  direction: number;
+  headingDelta: number;
+  distanceAhead: number;
+  recommendedSpeed: number;
+}
+
 const {
   terrainStep: TERRAIN_STEP,
   terrainMinX: TERRAIN_MIN_X,
@@ -325,6 +333,32 @@ export class RallyTrack {
       gravelHalfWidth,
       surface,
       progress: this.length > 0 ? nearest.distance / this.length : 0,
+    };
+  }
+
+  /**
+   * Look ahead along the physical racing line instead of guessing curvature
+   * from renderer geometry. The result is shared by mobile input and race
+   * rules, so Canvas and WebGL make the same throttle/drift decisions.
+   */
+  upcomingTurnAt(query: RallyTrackQuery, speed: number, boostActive = false): RallyUpcomingTurn {
+    const absoluteSpeed = Math.max(0, Number.isFinite(speed) ? Math.abs(speed) : 0);
+    const nearDistance = Math.max(5, absoluteSpeed * (boostActive ? 0.32 : 0.24));
+    const farDistance = Math.max(12, absoluteSpeed * (boostActive ? 0.78 : 0.62));
+    const near = this.sampleAtDistance(query.distance + nearDistance);
+    const far = this.sampleAtDistance(query.distance + farDistance);
+    const nearDelta = wrapAngle(near.heading - query.heading);
+    const farDelta = wrapAngle(far.heading - near.heading);
+    const headingDelta = wrapAngle(nearDelta * 0.42 + farDelta * 0.58);
+    const strength = Math.max(0, Math.min(1, (Math.abs(nearDelta) * 0.8 + Math.abs(farDelta) * 1.2) / 0.82));
+    const recommendedSpeed = RALLY_CONFIG.vehicle.maxSpeed
+      * Math.max(0.56, Math.min(1, 1 - strength * 0.5));
+    return {
+      strength,
+      direction: Math.abs(headingDelta) < 0.03 ? 0 : Math.sign(headingDelta),
+      headingDelta,
+      distanceAhead: nearDistance,
+      recommendedSpeed,
     };
   }
 
