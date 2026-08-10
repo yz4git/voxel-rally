@@ -198,6 +198,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     };
 
     const currentQuery = this.track.queryAt(this.car.position.x, this.car.position.z);
+    const visualDepth = this.drawDistanceSegments * 3.2;
     const roadColor = rallyThemeCss(visualTheme.road);
     for (let segment = this.drawDistanceSegments; segment >= -8; segment -= 1) {
       const distance = currentQuery.distance + segment * 2.4;
@@ -250,7 +251,34 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       }
     }
 
-    const visualDepth = this.drawDistanceSegments * 3.2;
+    for (const marker of this.track.guidance) {
+      const projected = project(marker.x, marker.y + (marker.kind === "corner" ? 1.7 : 0.12), marker.z);
+      if (projected.depth < 2 || projected.depth > visualDepth) continue;
+      const markerScale = 430 / Math.max(6, projected.depth);
+      context.save();
+      context.translate(projected.x, projected.y);
+      context.rotate(-marker.heading);
+      context.strokeStyle = rallyThemeCss(marker.kind === "corner" ? visualTheme.warning : marker.kind === "jump" ? visualTheme.accent : visualTheme.shortcut);
+      context.fillStyle = context.strokeStyle;
+      context.lineWidth = Math.max(1.5, markerScale * 0.08);
+      if (marker.kind === "corner") {
+        context.beginPath();
+        context.moveTo(-markerScale * 0.75, -markerScale * 0.25);
+        context.lineTo(0, 0);
+        context.lineTo(-markerScale * 0.75, markerScale * 0.25);
+        context.stroke();
+      } else if (marker.kind === "jump") {
+        context.fillRect(-markerScale * 0.9, -markerScale * 0.08, markerScale * 1.8, markerScale * 0.16);
+        context.fillRect(-markerScale * 0.54, -markerScale * 0.38, markerScale * 0.12, markerScale * 0.76);
+        context.fillRect(markerScale * 0.42, -markerScale * 0.38, markerScale * 0.12, markerScale * 0.76);
+      } else {
+        context.fillRect(-markerScale * 0.9, -markerScale * 0.08, markerScale * 1.8, markerScale * 0.16);
+        context.font = "700 9px system-ui, sans-serif";
+        context.fillText("SHORTCUT", -markerScale * 0.7, -markerScale * 0.24);
+      }
+      context.restore();
+    }
+
     for (const item of this.track.scenery) {
       const projected = project(item.x, item.y, item.z);
       if (projected.depth < 2 || projected.depth > visualDepth) continue;
