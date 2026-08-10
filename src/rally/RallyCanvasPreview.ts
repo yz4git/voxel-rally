@@ -12,6 +12,7 @@ import { createRallySessionRuntime } from "./RallyRuntime";
 import { RallyTrack } from "./RallyTrack";
 import type { RallySettings } from "./RallySettings";
 import type { RallyMode, RallyStats } from "./RallyTypes";
+import type { RallyEnvironmentVariant } from "./RallySurface";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
@@ -35,11 +36,13 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private paused = false;
   private mode: RallyMode = "time-attack";
   private graphicsPixelRatio = 1.5;
+  private drawDistanceSegments = 54;
 
   constructor(
     private readonly mount: HTMLElement,
     onStats: (stats: RallyStats) => void,
     trackId = "track-01",
+    environmentVariant?: RallyEnvironmentVariant,
   ) {
     this.onStats = onStats;
     this.canvas = document.createElement("canvas");
@@ -49,7 +52,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     if (!context) throw new Error("Canvas 2D is unavailable");
     this.context = context;
     this.mount.appendChild(this.canvas);
-    const session = createRallySessionRuntime(trackId);
+    const session = createRallySessionRuntime(trackId, "compact", environmentVariant);
     this.track = session.track;
     this.car = session.car;
     this.race = session.race;
@@ -84,6 +87,8 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.audio.setSoundEnabled(settings.soundEnabled);
     this.audio.setMusicEnabled(settings.musicEnabled);
     this.graphicsPixelRatio = settings.graphicsQuality === "low" ? 0.9 : settings.graphicsQuality === "high" ? 2 : 1.5;
+    this.drawDistanceSegments = settings.graphicsQuality === "low" ? 34 : settings.graphicsQuality === "high" ? 70 : 54;
+    this.track.setGraphicsQuality(settings.graphicsQuality);
     this.resize();
   }
   setSteering(value: number | null): void { this.input.setSteering(value); }
@@ -140,11 +145,13 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     const height = this.canvas.clientHeight || this.canvas.height;
     const context = this.context;
     const sky = context.createLinearGradient(0, 0, 0, height * 0.64);
-    sky.addColorStop(0, "#8bd4e1");
-    sky.addColorStop(1, "#e6d39d");
+    const skyTop = this.track.environmentVariant === "wet" ? "#6f879a" : this.track.environmentVariant === "sunset" ? "#d98a67" : "#8bd4e1";
+    const skyBottom = this.track.environmentVariant === "wet" ? "#a8b6bb" : this.track.environmentVariant === "sunset" ? "#f0ba7a" : "#e6d39d";
+    sky.addColorStop(0, skyTop);
+    sky.addColorStop(1, skyBottom);
     context.fillStyle = sky;
     context.fillRect(0, 0, width, height);
-    context.fillStyle = "#354e39";
+    context.fillStyle = this.track.environmentVariant === "wet" ? "#304b52" : this.track.environmentVariant === "sunset" ? "#5b4738" : "#354e39";
     context.fillRect(0, height * 0.48, width, height * 0.52);
 
     const cameraDirectionX = this.chaseCamera.target.x - this.chaseCamera.position.x;
@@ -169,7 +176,8 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     };
 
     const currentQuery = this.track.queryAt(this.car.position.x, this.car.position.z);
-    for (let segment = 54; segment >= -8; segment -= 1) {
+    const roadColor = this.track.environmentVariant === "wet" ? ["#405664", "#3b505d"] : this.track.environmentVariant === "sunset" ? ["#725d5a", "#675452"] : ["#556978", "#4b5f6d"];
+    for (let segment = this.drawDistanceSegments; segment >= -8; segment -= 1) {
       const distance = currentQuery.distance + segment * 2.4;
       const sample = this.track.sampleAtDistance(distance);
       const halfWidth = sample.roadWidth / 2;
@@ -179,7 +187,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       const nextHalfWidth = next.roadWidth / 2;
       const nextLeft = project(next.x - next.tangentZ * nextHalfWidth, next.y, next.z + next.tangentX * nextHalfWidth);
       const nextRight = project(next.x + next.tangentZ * nextHalfWidth, next.y, next.z - next.tangentX * nextHalfWidth);
-      context.fillStyle = segment % 2 === 0 ? "#556978" : "#4b5f6d";
+      context.fillStyle = segment % 2 === 0 ? roadColor[0] : roadColor[1];
       context.beginPath();
       context.moveTo(left.x, left.y);
       context.lineTo(right.x, right.y);
@@ -236,7 +244,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       context.restore();
     }
     if (this.car.drifting || !this.car.grounded) {
-      context.fillStyle = "rgba(215, 191, 126, .48)";
+      context.fillStyle = this.track.environmentVariant === "wet" ? "rgba(182, 211, 224, .48)" : "rgba(215, 191, 126, .48)";
       for (let index = 0; index < 4; index += 1) {
         const radius = 4 + index * 3;
         context.beginPath();
@@ -261,6 +269,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     context.font = "700 12px system-ui, sans-serif";
     context.fillText("CANVAS 3D PREVIEW", 23, 30);
     context.fillText(`PROGRESS ${Math.round(this.race.progress * 100)}%`, 23, 48);
-    if (this.car.drifting) context.fillText("DRIFT", 23, 66);
+    context.fillText(this.track.environmentVariant.toUpperCase(), 23, 66);
+    if (this.car.drifting) context.fillText("DRIFT", 23, 82);
   }
 }
