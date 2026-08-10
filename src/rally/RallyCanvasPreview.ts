@@ -155,6 +155,26 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     context.fillRect(0, 0, width, height);
     context.fillStyle = rallyThemeCss(visualTheme.terrain);
     context.fillRect(0, height * 0.48, width, height * 0.52);
+    const speedFactor = Math.max(0, Math.min(1, Math.abs(this.car.speed) / 28));
+    if (speedFactor > 0.42) {
+      context.save();
+      context.strokeStyle = rallyThemeCss(visualTheme.accent);
+      context.globalAlpha = (speedFactor - 0.36) * 0.22;
+      context.lineWidth = 2;
+      for (let index = 0; index < 8; index += 1) {
+        const side = index % 2 === 0 ? -1 : 1;
+        const band = Math.floor(index / 2);
+        const y = height * (0.32 + (band % 3) * 0.12);
+        const outer = width * (0.08 + (band % 2) * 0.03);
+        const startX = side < 0 ? outer : width - outer;
+        const endX = side < 0 ? startX + width * (0.02 + speedFactor * 0.04) : startX - width * (0.02 + speedFactor * 0.04);
+        context.beginPath();
+        context.moveTo(startX, y);
+        context.lineTo(endX, y + (band % 2 === 0 ? 2 : -2));
+        context.stroke();
+      }
+      context.restore();
+    }
 
     const cameraDirectionX = this.chaseCamera.target.x - this.chaseCamera.position.x;
     const cameraDirectionZ = this.chaseCamera.target.z - this.chaseCamera.position.z;
