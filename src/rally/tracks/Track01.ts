@@ -58,7 +58,9 @@ export const TRACK_01: RallyTrackDefinition = {
     { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "wall", destructible: true },
   ],
   safetyBlockZones: [
-    { id: "forest-safety-corner", startProgress: 0.32, endProgress: 0.39, side: "right", offset: 2.1, spacing: 3.1, blockType: "voxel-safety" },
+    { id: "forest-brake-safety", startProgress: 0.28, endProgress: 0.36, side: "right", offset: 1.5, spacing: 2.8, blockType: "voxel-safety" },
+    { id: "forest-run-safety", startProgress: 0.4, endProgress: 0.48, side: "left", offset: 1.5, spacing: 2.8, blockType: "voxel-safety" },
+    { id: "forest-jump-approach-safety", startProgress: 0.68, endProgress: 0.74, side: "right", offset: 1.6, spacing: 2.9, blockType: "voxel-safety" },
   ],
   scenery: { count: 72, radiusX: 38, radiusZ: 82 },
   medalTimes: { gold: 30, silver: 36, bronze: 45 },
