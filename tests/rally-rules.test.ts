@@ -48,6 +48,18 @@ test("track query returns shared road facts and stays correct with a segment hin
   track.dispose();
 });
 
+test("track hints remain caller-local when multiple vehicles query different sections", () => {
+  const track = new RallyTrack();
+  const first = track.sampleAtDistance(track.length * 0.08);
+  const second = track.sampleAtDistance(track.length * 0.72);
+  const firstWithHint = track.queryAt(first.x + 0.4, first.z, 0);
+  const secondWithHint = track.queryAt(second.x + 0.4, second.z, Math.floor(track.segments * 0.72));
+  const firstAgain = track.queryAt(first.x + 0.4, first.z, firstWithHint.segmentIndex);
+  assert.equal(firstAgain.segmentIndex, firstWithHint.segmentIndex);
+  assert.equal(secondWithHint.segmentIndex, track.queryAt(second.x + 0.4, second.z, secondWithHint.segmentIndex).segmentIndex);
+  track.dispose();
+});
+
 test("track one definition contains readable elevation and width changes", () => {
   const heights = TRACK_01_DEFINITION.map((point) => point.y);
   const widths = TRACK_01_DEFINITION.map((point) => point.width);
@@ -156,6 +168,57 @@ test("suspension exposes four-point contact state and landing recovery", () => {
   assert.ok(car.groundedRatio > 0.5);
   assert.ok(car.landingImpact >= 0);
   car.respawn();
+  assert.equal(car.speed, 0);
+  assert.equal(car.grounded, true);
+  car.dispose();
+  track.dispose();
+});
+
+test("Track 01 produces a real airborne segment and landing during a driven lap", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES.normal);
+  let airborneFrames = 0;
+  let landed = false;
+  let wasAirborne = false;
+  for (let frame = 0; frame < 3600; frame += 1) {
+    car.update(driver.update(1 / 60), 1 / 60, true);
+    if (!car.grounded) {
+      airborneFrames += 1;
+      wasAirborne = true;
+    } else if (wasAirborne) {
+      landed = true;
+      break;
+    }
+  }
+  assert.ok(airborneFrames > 0, "a normal Track 01 drive should leave the ground");
+  assert.equal(landed, true, "the driven jump should land again");
+  assert.ok(car.airTime === 0 || car.airTime < 0.25);
+  car.dispose();
+  track.dispose();
+});
+
+test("wheel contact ratio reaches zero when the ground is far below the car", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  car.position.y += 5;
+  car.grounded = false;
+  const state = car.suspensionState();
+  assert.equal(state.groundedRatio, 0);
+  assert.deepEqual(state.contacts, [false, false, false, false]);
+  car.dispose();
+  track.dispose();
+});
+
+test("respawn returns to the last safe road transform", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  for (let frame = 0; frame < 30; frame += 1) car.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true);
+  const safe = car.position.clone();
+  car.position.y = -100;
+  car.position.x = 999;
+  car.respawn();
+  assert.ok(car.position.distanceTo(safe) < 3, `respawn moved too far: ${car.position.distanceTo(safe)}`);
   assert.equal(car.speed, 0);
   assert.equal(car.grounded, true);
   car.dispose();
