@@ -133,6 +133,16 @@ export interface RallyUpcomingTurn {
   headingDelta: number;
   distanceAhead: number;
   recommendedSpeed: number;
+  /** Heading deltas sampled at near/mid/far physical distances. */
+  nearHeadingDelta?: number;
+  midHeadingDelta?: number;
+  farHeadingDelta?: number;
+  nearDistance?: number;
+  midDistance?: number;
+  farDistance?: number;
+  brakingDistance?: number;
+  requiredDeceleration?: number;
+  targetHeading?: number;
 }
 
 const {
@@ -343,22 +353,42 @@ export class RallyTrack {
    */
   upcomingTurnAt(query: RallyTrackQuery, speed: number, boostActive = false): RallyUpcomingTurn {
     const absoluteSpeed = Math.max(0, Number.isFinite(speed) ? Math.abs(speed) : 0);
-    const nearDistance = Math.max(5, absoluteSpeed * (boostActive ? 0.32 : 0.24));
-    const farDistance = Math.max(12, absoluteSpeed * (boostActive ? 0.78 : 0.62));
+    const nearDistance = Math.max(7, absoluteSpeed * (boostActive ? 0.32 : 0.24));
+    const midDistance = Math.max(15, absoluteSpeed * (boostActive ? 0.62 : 0.5));
+    const farDistance = Math.max(28, absoluteSpeed * (boostActive ? 1.08 : 0.9));
     const near = this.sampleAtDistance(query.distance + nearDistance);
+    const mid = this.sampleAtDistance(query.distance + midDistance);
     const far = this.sampleAtDistance(query.distance + farDistance);
     const nearDelta = wrapAngle(near.heading - query.heading);
-    const farDelta = wrapAngle(far.heading - near.heading);
-    const headingDelta = wrapAngle(nearDelta * 0.42 + farDelta * 0.58);
-    const strength = Math.max(0, Math.min(1, (Math.abs(nearDelta) * 0.8 + Math.abs(farDelta) * 1.2) / 0.82));
+    const midDelta = wrapAngle(mid.heading - query.heading);
+    const farDelta = wrapAngle(far.heading - query.heading);
+    const headingDelta = wrapAngle(nearDelta * 0.25 + midDelta * 0.4 + farDelta * 0.35);
+    const strength = Math.max(0, Math.min(1, (
+      Math.abs(nearDelta) * 0.45
+      + Math.abs(midDelta) * 0.85
+      + Math.abs(farDelta) * 0.65
+    ) / 0.92));
     const recommendedSpeed = RALLY_CONFIG.vehicle.maxSpeed
-      * Math.max(0.56, Math.min(1, 1 - strength * 0.5));
+      * Math.max(0.54, Math.min(1, 1 - strength * 0.54));
+    const requiredDeceleration = 7.5 + strength * 5.5;
+    const brakingDistance = absoluteSpeed > recommendedSpeed
+      ? (absoluteSpeed ** 2 - recommendedSpeed ** 2) / (2 * requiredDeceleration)
+      : 0;
     return {
       strength,
       direction: Math.abs(headingDelta) < 0.03 ? 0 : Math.sign(headingDelta),
       headingDelta,
       distanceAhead: nearDistance,
       recommendedSpeed,
+      nearHeadingDelta: nearDelta,
+      midHeadingDelta: midDelta,
+      farHeadingDelta: farDelta,
+      nearDistance,
+      midDistance,
+      farDistance,
+      brakingDistance,
+      requiredDeceleration,
+      targetHeading: wrapAngle(query.heading + headingDelta),
     };
   }
 
