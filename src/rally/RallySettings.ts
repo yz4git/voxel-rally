@@ -93,6 +93,7 @@ export function resetRallySaveData(): void {
   for (const key of [
     RALLY_SETTINGS_STORAGE_KEY,
     LEGACY_RALLY_SETTINGS_STORAGE_KEY,
+    "voxel-rally.time-attack.v2",
     "voxel-rally.time-attack.v1",
     "voxel-rally.ghost.v1",
     "voxel-rally.ghost.v2",
