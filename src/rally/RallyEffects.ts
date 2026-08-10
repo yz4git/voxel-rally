@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
+import { getRallySurfaceProfile } from "./RallySurface";
 
 const MAX_PARTICLES = 96;
+const MAX_SKID_MARKS = 72;
+type ParticleKind = "dust" | "smoke" | "spray" | "fragment";
 
 export class RallyEffects {
   readonly group = new THREE.Group();
@@ -11,15 +14,23 @@ export class RallyEffects {
   private readonly velocityX = new Float32Array(MAX_PARTICLES);
   private readonly velocityY = new Float32Array(MAX_PARTICLES);
   private readonly velocityZ = new Float32Array(MAX_PARTICLES);
-  private readonly smoke = new Uint8Array(MAX_PARTICLES);
+  private readonly particleKind = new Uint8Array(MAX_PARTICLES);
   private readonly geometry = new THREE.BufferGeometry();
   private readonly points: THREE.Points;
+  private readonly skidPositions = new Float32Array(MAX_SKID_MARKS * 2 * 3);
+  private readonly skidLife = new Float32Array(MAX_SKID_MARKS);
+  private readonly skidGeometry = new THREE.BufferGeometry();
+  private readonly skidLines: THREE.LineSegments;
+  private readonly skidMaterial: THREE.LineBasicMaterial;
   private cursor = 0;
+  private skidCursor = 0;
   private emissionTimer = 0;
+  private skidEmissionTimer = 0;
   private smokeTimer = 0;
   private previousCheckpoint = 0;
   private previousLanding = 0;
   private previousCollision = 0;
+  private previousShortcutBreak = 0;
 
   constructor() {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
@@ -32,38 +43,69 @@ export class RallyEffects {
       depthWrite: false,
     }));
     this.group.add(this.points);
+    this.skidGeometry.setAttribute("position", new THREE.BufferAttribute(this.skidPositions, 3));
+    this.skidMaterial = new THREE.LineBasicMaterial({ color: 0x20252b, transparent: true, opacity: 0.38, depthWrite: false });
+    this.skidLines = new THREE.LineSegments(this.skidGeometry, this.skidMaterial);
+    this.skidGeometry.setDrawRange(0, MAX_SKID_MARKS * 2);
+    this.group.add(this.skidLines);
     for (let index = 0; index < MAX_PARTICLES; index += 1) this.life[index] = 0;
+    for (let index = 0; index < MAX_SKID_MARKS; index += 1) {
+      this.skidLife[index] = 0;
+      this.skidPositions[index * 6 + 1] = -100;
+      this.skidPositions[index * 6 + 4] = -100;
+    }
   }
 
   update(car: RallyCar, checkpoint: number, deltaSeconds: number): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
     this.emissionTimer -= delta;
+    this.skidEmissionTimer -= delta;
     for (let index = 0; index < MAX_PARTICLES; index += 1) {
       if (this.life[index] <= 0) continue;
       this.life[index] -= delta * 1.8;
       this.positions[index * 3] += this.velocityX[index] * delta;
       this.positions[index * 3 + 1] += this.velocityY[index] * delta;
       this.positions[index * 3 + 2] += this.velocityZ[index] * delta;
-      this.velocityY[index] -= (this.smoke[index] ? 0.35 : 2.5) * delta;
+      const kind = this.particleKind[index];
+      this.velocityY[index] -= (kind === 1 ? 0.35 : kind === 2 ? 0.9 : 2.5) * delta;
       const brightness = Math.max(0, this.life[index]);
-      this.colors[index * 3] = this.smoke[index] ? brightness * 0.72 : brightness;
-      this.colors[index * 3 + 1] = this.smoke[index] ? brightness * 0.72 : brightness * 0.72;
-      this.colors[index * 3 + 2] = this.smoke[index] ? brightness * 0.75 : brightness * 0.38;
+      this.colors[index * 3] = kind === 1 ? brightness * 0.72 : kind === 2 ? brightness * 0.55 : kind === 3 ? brightness : brightness;
+      this.colors[index * 3 + 1] = kind === 1 ? brightness * 0.72 : kind === 2 ? brightness * 0.78 : kind === 3 ? brightness * 0.72 : brightness * 0.72;
+      this.colors[index * 3 + 2] = kind === 1 ? brightness * 0.75 : kind === 2 ? brightness : kind === 3 ? brightness * 0.38 : brightness * 0.38;
     }
-    if (this.emissionTimer <= 0 && (car.drifting || !car.grounded || Math.abs(car.speed) > 10)) {
-      this.emit(car, car.drifting ? 2 : 1, car.drifting ? 0.7 : 0.45);
+    const profile = getRallySurfaceProfile(car.surface, car.environmentVariant);
+    if (this.emissionTimer <= 0 && (car.drifting || !car.grounded || Math.abs(car.speed) > 10) && profile.dustStrength > 0) {
+      const strength = Math.max(0.18, profile.dustStrength);
+      const kind: ParticleKind = car.environmentVariant === "wet" ? "spray" : "dust";
+      this.emit(car, car.drifting ? 2 : 1, car.drifting ? 0.7 * strength : 0.45 * strength, kind);
       this.emissionTimer = car.drifting ? 0.045 : 0.12;
     }
-    if (car.landingImpact > 0.3 && this.previousLanding <= 0.3) this.emit(car, 10, 1);
-    if (car.collisionImpact > 0.45 && this.previousCollision <= 0.45) this.emit(car, 8, 0.9);
+    if (this.skidEmissionTimer <= 0 && car.drifting && Math.abs(car.speed) > 6 && (car.surface === "road" || car.surface === "asphalt" || car.surface === "gravel")) {
+      this.emitSkidMark(car);
+      this.skidEmissionTimer = 0.055;
+    }
+    for (let index = 0; index < MAX_SKID_MARKS; index += 1) {
+      this.skidLife[index] = Math.max(0, this.skidLife[index] - delta * 0.18);
+      if (this.skidLife[index] === 0) {
+        this.skidPositions[index * 6 + 1] = -100;
+        this.skidPositions[index * 6 + 4] = -100;
+      }
+    }
+    if (car.landingImpact > 0.3 && this.previousLanding <= 0.3) this.emit(car, 10, 1, "dust");
+    if (car.collisionImpact > 0.45 && this.previousCollision <= 0.45) this.emit(car, 8, 0.9, "fragment");
+    if (car.shortcutBreakImpact > 0.45 && this.previousShortcutBreak <= 0.45) {
+      this.emit(car, 12, 1, "fragment");
+      this.emit(car, 8, 0.8, "dust");
+    }
     this.smokeTimer -= delta;
     if (car.smokeLevel > 0 && this.smokeTimer <= 0) {
       this.emitSmoke(car, car.smokeLevel > 0.65 ? 2 : 1);
       this.smokeTimer = 0.14;
     }
-    if (checkpoint > this.previousCheckpoint) this.emit(car, 12, 0.85);
+    if (checkpoint > this.previousCheckpoint) this.emit(car, 12, 0.85, "fragment");
     this.previousLanding = car.landingImpact;
     this.previousCollision = car.collisionImpact;
+    this.previousShortcutBreak = car.shortcutBreakImpact;
     this.previousCheckpoint = checkpoint;
     (this.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.getAttribute("color") as THREE.BufferAttribute).needsUpdate = true;
@@ -72,14 +114,17 @@ export class RallyEffects {
   dispose(): void {
     this.geometry.dispose();
     (this.points.material as THREE.Material).dispose();
+    this.skidGeometry.dispose();
+    this.skidMaterial.dispose();
   }
 
-  private emit(car: RallyCar, count: number, strength: number): void {
+  private emit(car: RallyCar, count: number, strength: number, kind: ParticleKind): void {
+    const kindCode = kind === "smoke" ? 1 : kind === "spray" ? 2 : kind === "fragment" ? 3 : 0;
     for (let countIndex = 0; countIndex < count; countIndex += 1) {
       const index = this.cursor;
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.65 + strength * 0.35;
-      this.smoke[index] = 0;
+      this.particleKind[index] = kindCode;
       this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 1.4;
       this.positions[index * 3 + 1] = car.position.y - 0.35 + Math.random() * 0.25;
       this.positions[index * 3 + 2] = car.position.z + (Math.random() - 0.5) * 1.4;
@@ -94,7 +139,7 @@ export class RallyEffects {
       const index = this.cursor;
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.9;
-      this.smoke[index] = 1;
+      this.particleKind[index] = 1;
       this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 0.7;
       this.positions[index * 3 + 1] = car.position.y + 0.75 + Math.random() * 0.35;
       this.positions[index * 3 + 2] = car.position.z - 1.1 + (Math.random() - 0.5) * 0.5;
@@ -102,5 +147,26 @@ export class RallyEffects {
       this.velocityY[index] = 0.5 + Math.random() * 0.35;
       this.velocityZ[index] = (Math.random() - 0.5) * 0.45;
     }
+  }
+
+  private emitSkidMark(car: RallyCar): void {
+    const index = this.skidCursor;
+    this.skidCursor = (this.skidCursor + 1) % MAX_SKID_MARKS;
+    const forwardX = Math.sin(car.heading);
+    const forwardZ = Math.cos(car.heading);
+    const rightX = Math.cos(car.heading);
+    const rightZ = -Math.sin(car.heading);
+    const rearX = car.position.x - forwardX * 1.05;
+    const rearZ = car.position.z - forwardZ * 1.05;
+    const side = index % 2 === 0 ? -0.64 : 0.64;
+    const start = index * 6;
+    this.skidPositions[start] = rearX + rightX * side;
+    this.skidPositions[start + 1] = car.position.y - 0.62;
+    this.skidPositions[start + 2] = rearZ + rightZ * side;
+    this.skidPositions[start + 3] = this.skidPositions[start] - forwardX * 0.85;
+    this.skidPositions[start + 4] = this.skidPositions[start + 1];
+    this.skidPositions[start + 5] = this.skidPositions[start + 2] - forwardZ * 0.85;
+    this.skidLife[index] = 1;
+    (this.skidGeometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   }
 }
