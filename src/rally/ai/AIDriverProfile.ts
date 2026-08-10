@@ -12,6 +12,7 @@ export interface AIDriverProfile {
   shortcutUsage: number;
   overtakeOffset: number;
   jumpThrottle: number;
+  boostUsage: number;
 }
 
 export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverProfile>> = {
@@ -29,6 +30,7 @@ export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverP
     shortcutUsage: 0.1,
     overtakeOffset: 0.7,
     jumpThrottle: 0.7,
+    boostUsage: 0.3,
   },
   normal: {
     id: "normal",
@@ -44,6 +46,7 @@ export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverP
     shortcutUsage: 0.45,
     overtakeOffset: 1.1,
     jumpThrottle: 0.86,
+    boostUsage: 0.68,
   },
   hard: {
     id: "hard",
@@ -59,5 +62,6 @@ export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverP
     shortcutUsage: 0.78,
     overtakeOffset: 1.45,
     jumpThrottle: 0.98,
+    boostUsage: 0.94,
   },
 };
