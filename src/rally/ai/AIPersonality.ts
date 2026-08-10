@@ -9,6 +9,8 @@ export interface AIPersonality {
   brakingMarginRatio: number;
   overtakeRatio: number;
   destructibleSpeedRatio: number;
+  boostBias: number;
+  boostCooldown: number;
 }
 
 export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonality>> = {
@@ -21,6 +23,8 @@ export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonal
     brakingMarginRatio: 0.9,
     overtakeRatio: 1.24,
     destructibleSpeedRatio: 0.92,
+    boostBias: 1.1,
+    boostCooldown: 0.7,
   },
   technical: {
     id: "technical",
@@ -31,6 +35,8 @@ export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonal
     brakingMarginRatio: 1,
     overtakeRatio: 1,
     destructibleSpeedRatio: 0.78,
+    boostBias: 0.86,
+    boostCooldown: 0.95,
   },
   safe: {
     id: "safe",
@@ -41,5 +47,7 @@ export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonal
     brakingMarginRatio: 1.2,
     overtakeRatio: 0.65,
     destructibleSpeedRatio: 0.58,
+    boostBias: 0.55,
+    boostCooldown: 1.2,
   },
 };
