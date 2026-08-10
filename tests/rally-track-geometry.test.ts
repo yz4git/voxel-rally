@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
-import { RallyTrack } from "../src/rally/RallyTrack";
+import { RallyTrack, RALLY_TRACK_CONSTANTS } from "../src/rally/RallyTrack";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
 
@@ -39,4 +39,28 @@ test("all rally tracks use true closed-loop arc-length sampling", () => {
     assert.ok(Math.hypot(start.x - wrapped.x, start.z - wrapped.z) < 0.001);
     track.dispose();
   }
+});
+
+test("visual road width and terrain vertices use the physical track surface", () => {
+  const track = new RallyTrack();
+  const sample = track.sampleAtDistance(track.length * 0.27);
+  const sideX = -sample.tangentZ;
+  const sideZ = sample.tangentX;
+  const edgeX = sample.x + sideX * (sample.roadWidth * 0.5);
+  const edgeZ = sample.z + sideZ * (sample.roadWidth * 0.5);
+  const edge = track.queryAt(edgeX, edgeZ);
+  const outside = track.queryAt(edgeX + sideX * 0.06, edgeZ + sideZ * 0.06);
+  assert.equal(edge.onRoad, true);
+  assert.equal(outside.onRoad, false);
+  assert.ok(Math.abs(edge.roadHalfWidth - sample.roadWidth * 0.5) < 0.01);
+
+  const terrain = track.group.children[0] as THREE.Mesh;
+  const positions = terrain.geometry.getAttribute("position");
+  for (let index = 0; index < positions.count; index += Math.max(1, Math.floor(positions.count / 17))) {
+    const x = positions.getX(index);
+    const y = positions.getY(index);
+    const z = positions.getZ(index);
+    assert.ok(Math.abs((y + RALLY_TRACK_CONSTANTS.terrainVisualEpsilon) - track.groundHeight(x, z)) < 0.001);
+  }
+  track.dispose();
 });
