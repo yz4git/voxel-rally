@@ -69,3 +69,7 @@ export class RallySpeedLines {
   }
 }
 
+/** Attach the pooled lines to the camera so their coordinates stay camera-space. */
+export function attachRallySpeedLines(camera: THREE.Camera, speedLines: RallySpeedLines): void {
+  camera.add(speedLines.group);
+}
