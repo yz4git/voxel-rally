@@ -34,7 +34,7 @@ const INITIAL_STATS: RallyStats = {
   ghostDelta: null,
   ghostState: "near",
   environmentVariant: "dry",
-  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0, roadAssistStrength: 0, edgePressure: 0, turnAheadStrength: 0, autoThrottle: 1, autoDrift: false },
+  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0, roadAssistStrength: 0, edgePressure: 0, turnAheadStrength: 0, autoThrottle: 1, autoDrift: false, targetLane: 0, desiredLateralDistance: 0, crossTrackVelocity: 0, roadFollowSteer: 0, laneSteer: 0, headingAssist: 0, brakingDistance: 0, targetCornerSpeed: 0 },
   mode: "time-attack",
   position: 1,
   positionChange: 0,
@@ -401,6 +401,8 @@ export default function Home() {
           <small>FWD {stats.telemetry.forwardSpeed.toFixed(1)} · LAT {stats.telemetry.lateralSpeed.toFixed(1)} · SLIP {stats.telemetry.slipAngle.toFixed(2)}</small>
           <small>STEER {stats.telemetry.steer.toFixed(2)} · ASSIST {stats.telemetry.roadAssistStrength.toFixed(2)} · EDGE {stats.telemetry.edgePressure.toFixed(2)}</small>
           <small>TURN {stats.telemetry.turnAheadStrength.toFixed(2)} · THROTTLE {stats.telemetry.autoThrottle.toFixed(2)} · AUTO DRIFT {stats.telemetry.autoDrift ? "ON" : "OFF"}</small>
+          <small>LANE {stats.telemetry.targetLane.toFixed(2)} · DESIRED {stats.telemetry.desiredLateralDistance.toFixed(2)} · CROSS {stats.telemetry.crossTrackVelocity.toFixed(2)}</small>
+          <small>FOLLOW {stats.telemetry.roadFollowSteer.toFixed(2)} · LANE STEER {stats.telemetry.laneSteer.toFixed(2)} · BRAKE DIST {stats.telemetry.brakingDistance.toFixed(1)}</small>
           <small>AIR {stats.telemetry.airTime.toFixed(2)} · DAMAGE {stats.vehicle.bodyDamage.toFixed(2)}</small>
           <small>BUILD {RALLY_BUILD_ID}</small>
         </div>}
@@ -535,7 +537,7 @@ export default function Home() {
               <label className="settings-range">CAMERA SENSITIVITY <input type="range" min="0.5" max="1.6" step="0.1" value={settings.cameraSensitivity} onChange={(event) => updateSettings({ cameraSensitivity: Number(event.target.value) })} /></label>
               <label className="settings-range">RELATIVE STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
               <div className="settings-choice"><span>KEYBOARD STEERING</span><button className={settings.steeringDirection === "inverted" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "inverted" })}>INVERTED</button><button className={settings.steeringDirection === "normal" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "normal" })}>NORMAL</button></div>
-              <div className="settings-choice"><span>STEERING ASSIST</span>{(["normal", "strong", "off"] as const).map((assist) => <button key={assist} className={settings.steeringAssist === assist ? "selected" : ""} onClick={() => updateSettings({ steeringAssist: assist })}>{assist.toUpperCase()}</button>)}</div>
+              <div className="settings-choice"><span>ROAD ASSIST <small>Strong: Road Follow + Lane Steering</small></span>{(["normal", "strong", "off"] as const).map((assist) => <button key={assist} className={settings.steeringAssist === assist ? "selected" : ""} onClick={() => updateSettings({ steeringAssist: assist })}>{assist.toUpperCase()}</button>)}</div>
               <div className="settings-choice"><span>GRAPHICS</span>{(["low", "normal", "high"] as const).map((quality) => <button key={quality} className={settings.graphicsQuality === quality ? "selected" : ""} onClick={() => updateSettings({ graphicsQuality: quality })}>{quality.toUpperCase()}</button>)}</div>
               <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setChampionshipRun(championshipRef.current?.run ?? loadRallyChampionshipRun()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setEnvironmentVariant("dry"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
             </div>
