@@ -1,4 +1,5 @@
 import type { RallySteeringDirection } from "./RallyInput";
+import type { RallySteeringAssistMode } from "./RallySteeringAssist";
 import type { RallyVehicleId } from "./VehicleDefinition";
 
 export type RallyGraphicsQuality = "low" | "normal" | "high";
@@ -11,15 +12,17 @@ export interface RallySettings {
   ghostEnabled: boolean;
   touchSteeringSensitivity: number;
   steeringDirection: RallySteeringDirection;
+  steeringAssist: RallySteeringAssistMode;
   graphicsQuality: RallyGraphicsQuality;
   debugTelemetry: boolean;
   onboardingSeen: boolean;
   selectedVehicle: RallyVehicleId;
 }
 
-export const RALLY_SETTINGS_VERSION = 2;
-export const RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v2";
+export const RALLY_SETTINGS_VERSION = 3;
+export const RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v3";
 const LEGACY_RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v1";
+const PREVIOUS_RALLY_SETTINGS_STORAGE_KEY = "voxel-rally.settings.v2";
 export const DEFAULT_RALLY_SETTINGS: RallySettings = {
   soundEnabled: true,
   musicEnabled: true,
@@ -30,6 +33,7 @@ export const DEFAULT_RALLY_SETTINGS: RallySettings = {
   // Floating relative steering follows the finger direction by default:
   // slide left to turn left, slide right to turn right.
   steeringDirection: "normal",
+  steeringAssist: "normal",
   graphicsQuality: "normal",
   debugTelemetry: false,
   onboardingSeen: false,
@@ -52,7 +56,7 @@ function finite(value: unknown, fallback: number, minimum: number, maximum: numb
 export function parseRallySettings(value: unknown): RallySettings {
   if (!value || typeof value !== "object") return { ...DEFAULT_RALLY_SETTINGS };
   const candidate = value as Partial<RallySettings> & { version?: unknown };
-  if (candidate.version !== 1 && candidate.version !== RALLY_SETTINGS_VERSION) return { ...DEFAULT_RALLY_SETTINGS };
+  if (candidate.version !== 1 && candidate.version !== 2 && candidate.version !== RALLY_SETTINGS_VERSION) return { ...DEFAULT_RALLY_SETTINGS };
   return {
     soundEnabled: typeof candidate.soundEnabled === "boolean" ? candidate.soundEnabled : DEFAULT_RALLY_SETTINGS.soundEnabled,
     musicEnabled: typeof candidate.musicEnabled === "boolean" ? candidate.musicEnabled : DEFAULT_RALLY_SETTINGS.musicEnabled,
@@ -61,6 +65,7 @@ export function parseRallySettings(value: unknown): RallySettings {
     ghostEnabled: typeof candidate.ghostEnabled === "boolean" ? candidate.ghostEnabled : DEFAULT_RALLY_SETTINGS.ghostEnabled,
     touchSteeringSensitivity: finite(candidate.touchSteeringSensitivity, 1, 0.6, 1.5),
     steeringDirection: candidate.steeringDirection === "normal" || candidate.steeringDirection === "inverted" ? candidate.steeringDirection : DEFAULT_RALLY_SETTINGS.steeringDirection,
+    steeringAssist: candidate.steeringAssist === "off" || candidate.steeringAssist === "strong" ? candidate.steeringAssist : DEFAULT_RALLY_SETTINGS.steeringAssist,
     graphicsQuality: candidate.graphicsQuality === "low" || candidate.graphicsQuality === "high" ? candidate.graphicsQuality : DEFAULT_RALLY_SETTINGS.graphicsQuality,
     debugTelemetry: typeof candidate.debugTelemetry === "boolean" ? candidate.debugTelemetry : DEFAULT_RALLY_SETTINGS.debugTelemetry,
     onboardingSeen: typeof candidate.onboardingSeen === "boolean" ? candidate.onboardingSeen : DEFAULT_RALLY_SETTINGS.onboardingSeen,
@@ -70,7 +75,9 @@ export function parseRallySettings(value: unknown): RallySettings {
 
 export function loadRallySettings(): RallySettings {
   const target = storage();
-  const saved = target?.getItem(RALLY_SETTINGS_STORAGE_KEY) ?? target?.getItem(LEGACY_RALLY_SETTINGS_STORAGE_KEY);
+  const saved = target?.getItem(RALLY_SETTINGS_STORAGE_KEY)
+    ?? target?.getItem(PREVIOUS_RALLY_SETTINGS_STORAGE_KEY)
+    ?? target?.getItem(LEGACY_RALLY_SETTINGS_STORAGE_KEY);
   if (!saved) return { ...DEFAULT_RALLY_SETTINGS };
   try {
     return parseRallySettings(JSON.parse(saved));
@@ -94,6 +101,7 @@ export function resetRallySaveData(): void {
   if (!target) return;
   for (const key of [
     RALLY_SETTINGS_STORAGE_KEY,
+    PREVIOUS_RALLY_SETTINGS_STORAGE_KEY,
     LEGACY_RALLY_SETTINGS_STORAGE_KEY,
     "voxel-rally.time-attack.v2",
     "voxel-rally.time-attack.v1",
