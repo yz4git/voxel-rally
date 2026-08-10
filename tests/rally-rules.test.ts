@@ -5,9 +5,9 @@ import { RallyCar } from "../src/rally/RallyCar";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
-import { RallyAudio } from "../src/rally/RallyAudio";
+import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { medalForLapTime } from "../src/rally/RallyProgress";
-import { RallyGhostPlayback } from "../src/rally/RallyGhost";
+import { rallyGhostStorageKey, RallyGhostPlayback } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
@@ -386,6 +386,12 @@ test("audio feedback remains safe before a browser audio context exists", () => 
   audio.dispose();
   car.dispose();
   track.dispose();
+});
+
+test("sound and music switches control separate procedural audio channels", () => {
+  assert.deepEqual(rallyAudioChannelVolumes(false, true), { effects: 0, music: 1 });
+  assert.deepEqual(rallyAudioChannelVolumes(true, false), { effects: 1, music: 0 });
+  assert.equal(rallyGhostStorageKey("track-01", "wet", "buggy"), "track-01:wet:buggy");
 });
 
 test("time attack medal thresholds are ordered and achievable", () => {
