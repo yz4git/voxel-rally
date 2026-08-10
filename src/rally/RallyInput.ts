@@ -15,6 +15,7 @@ const CONTROL_CODES = new Set([
   "KeyA",
   "KeyS",
   "KeyD",
+  "KeyE",
   "Space",
 ]);
 
@@ -54,6 +55,7 @@ export class RallyInput {
   private smoothedSteer = 0;
   private manualThrottle = false;
   private manualBrake = false;
+  private manualBoost = false;
   private steeringDirection: RallySteeringDirection = "inverted";
   private steeringSensitivity = 1;
 
@@ -89,6 +91,7 @@ export class RallyInput {
       - (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0);
     const keyboardThrottle = this.keys.has("KeyW") || this.keys.has("ArrowUp");
     const keyboardBrake = this.keys.has("KeyS") || this.keys.has("ArrowDown");
+    const keyboardBoost = this.keys.has("Space") || this.keys.has("KeyE");
     const rawSteer = this.manualSteer ?? keyboardSteer;
     // Screen-left remains a left turn after the single, explicit inversion.
     // Dead-zone and smoothing happen after inversion so every input source
@@ -106,6 +109,7 @@ export class RallyInput {
       steer: this.smoothedSteer,
       throttle: this.manualThrottle || keyboardThrottle ? 1 : 0,
       brake: this.manualBrake || keyboardBrake ? 1 : 0,
+      boost: this.manualBoost || keyboardBoost,
     };
   }
 
@@ -119,6 +123,10 @@ export class RallyInput {
 
   setBrake(active: boolean): void {
     this.manualBrake = active;
+  }
+
+  setBoost(active: boolean): void {
+    this.manualBoost = active;
   }
 
   setSteeringDirection(direction: RallySteeringDirection): void {
@@ -135,6 +143,7 @@ export class RallyInput {
     this.smoothedSteer = 0;
     this.manualThrottle = false;
     this.manualBrake = false;
+    this.manualBoost = false;
     this.endCameraPointer();
   };
 
