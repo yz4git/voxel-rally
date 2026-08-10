@@ -22,6 +22,7 @@ export function createRallySessionRuntime(trackId: string, vehicleId: RallyVehic
   const car = new RallyCar(track, getRallyVehicleDefinition(vehicleId));
   const race = new RallyRace(track, car);
   race.setSteeringAssistMode("strong");
+  race.setMobileArcadeInput(true);
   const raceMode = new RallyRaceMode(track, race);
   raceMode.setMode("time-attack");
   return { track, car, race, raceMode };
