@@ -19,7 +19,7 @@ import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
 import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
-import { parseRallyChampionshipSave, pointsForChampionshipPosition, recordRallyChampionshipResult, RALLY_CHAMPIONSHIP_SAVE_VERSION } from "../src/rally/RallyChampionship";
+import { parseRallyChampionshipRun, parseRallyChampionshipSave, pointsForChampionshipPosition, RallyChampionship, recordRallyChampionshipResult, RALLY_CHAMPIONSHIP_RUN_VERSION, RALLY_CHAMPIONSHIP_SAVE_VERSION, RALLY_CHAMPIONSHIP_TRACK_ORDER } from "../src/rally/RallyChampionship";
 import { damageEffects } from "../src/rally/RallyDamage";
 import { getRallySurfaceProfile, listRallySurfaces } from "../src/rally/RallySurface";
 import { DEFAULT_RALLY_SETTINGS, parseRallySettings, RALLY_SETTINGS_VERSION } from "../src/rally/RallySettings";
@@ -689,6 +689,23 @@ test("championship progression unlocks tracks and vehicles with safe versioned s
   const recovered = parseRallyChampionshipSave({ version: 999, points: "bad", results: null });
   assert.deepEqual(recovered.unlockedTracks, ["track-01"]);
   assert.deepEqual(recovered.unlockedVehicles, ["compact"]);
+});
+
+test("championship run advances through three rounds and produces a final result", () => {
+  const championship = new RallyChampionship({ version: RALLY_CHAMPIONSHIP_SAVE_VERSION, points: 0, unlockedTracks: ["track-01"], unlockedVehicles: ["compact"], results: {} }, parseRallyChampionshipRun({ version: RALLY_CHAMPIONSHIP_RUN_VERSION }));
+  assert.deepEqual(championship.startRun().results, []);
+  const first = championship.recordRound({ trackId: RALLY_CHAMPIONSHIP_TRACK_ORDER[0], position: 1, medal: "GOLD" });
+  assert.equal(first.run.currentRound, 1);
+  assert.equal(first.run.points, 10);
+  const second = championship.recordRound({ trackId: RALLY_CHAMPIONSHIP_TRACK_ORDER[1], position: 3, medal: "BRONZE" });
+  assert.equal(second.run.currentRound, 2);
+  const final = championship.recordRound({ trackId: RALLY_CHAMPIONSHIP_TRACK_ORDER[2], position: 2, medal: "SILVER" });
+  assert.equal(final.run.finished, true);
+  assert.equal(final.run.points, 22);
+  assert.equal(final.run.finalRank, 2);
+  const duplicate = championship.recordRound({ trackId: RALLY_CHAMPIONSHIP_TRACK_ORDER[2], position: 1, medal: "GOLD" });
+  assert.deepEqual(duplicate.run.results, final.run.results);
+  assert.equal(parseRallyChampionshipRun({ version: 999 }).currentRound, 0);
 });
 
 test("arcade damage reduces handling gradually and can be repaired", () => {
