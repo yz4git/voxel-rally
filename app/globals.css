@@ -28,6 +28,8 @@ button { font: inherit; cursor: pointer; }
 .hud-drift strong { color: #ff9c62; font-size: 11px; letter-spacing: .03em; }
 .hud-boost { min-width: 68px; }
 .hud-boost strong { color: #83e6ff; }
+.hud-smash { border-color: rgba(255, 193, 92, .62); }
+.hud-smash strong { color: #ffd36a; }
 .hud-lap { min-width: 106px; }
 .hud-checkpoint strong { color: #9de6dc; }
 .hud-split strong { color: #ffcf8a; }
