@@ -22,6 +22,11 @@ export interface RallyRelativeSteeringState {
   steer: number;
 }
 
+export interface RallyRelativeSteeringConfig {
+  deadZonePx: number;
+  fullDistancePx: number;
+}
+
 const CONTROL_CODES = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -81,6 +86,16 @@ export function relativeSteeringValue(
   const normalized = Math.max(0, Math.min(1, (magnitude - deadZone) / (fullDistance - deadZone)));
   const curve = Math.max(1, finiteOr(curveExponent, RELATIVE_STEERING_CURVE));
   return Math.sign(displacement) * Math.pow(normalized, curve);
+}
+
+/** Use CSS pixels and a bounded viewport ratio so landscape phones get a
+ * comfortable thumb travel without making desktop debug input too sensitive. */
+export function relativeSteeringConfigForViewport(width: number): RallyRelativeSteeringConfig {
+  const viewportWidth = Math.max(1, finiteOr(width, 390));
+  return {
+    deadZonePx: Math.max(6, Math.min(12, viewportWidth * 0.012)),
+    fullDistancePx: Math.max(78, Math.min(128, viewportWidth * 0.14)),
+  };
 }
 
 export function automaticThrottleForPhase(phase: RallyPhase | undefined): number {
@@ -202,7 +217,8 @@ export class RallyInput {
   updateRelativeSteering(pointerId: number, currentX: number): boolean {
     if (this.steerPointerId !== pointerId) return false;
     this.steerCurrentX = finiteOr(currentX, this.steerOriginX);
-    this.manualSteer = relativeSteeringValue(this.steerCurrentX - this.steerOriginX);
+    const config = relativeSteeringConfigForViewport(this.surface?.clientWidth ?? 390);
+    this.manualSteer = relativeSteeringValue(this.steerCurrentX - this.steerOriginX, config.deadZonePx, config.fullDistancePx);
     return true;
   }
 
@@ -351,6 +367,7 @@ export const RALLY_INPUT_CONSTANTS = {
   relativeSteeringDeadZonePx: RELATIVE_STEERING_DEAD_ZONE_PX,
   relativeSteeringFullDistancePx: RELATIVE_STEERING_FULL_DISTANCE_PX,
   relativeSteeringCurve: RELATIVE_STEERING_CURVE,
+  relativeSteeringViewportRatio: 0.14,
   autoDriftSteerThreshold: AUTO_DRIFT_STEER_THRESHOLD,
   autoDriftHoldSeconds: AUTO_DRIFT_HOLD_SECONDS,
   autoDriftBrake: AUTO_DRIFT_BRAKE,
