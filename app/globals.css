@@ -97,16 +97,24 @@ button { font: inherit; cursor: pointer; }
 .rally-error { position: absolute; z-index: 10; top: 50%; left: 50%; width: min(90vw, 360px); padding: 16px; transform: translate(-50%, -50%); border: 1px solid rgba(255, 166, 122, .6); border-radius: 14px; background: rgba(30, 22, 18, .9); color: #ffe0c4; line-height: 1.6; text-align: center; }
 .renderer-badge { position: absolute; z-index: 3; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); padding: 5px 8px; border: 1px solid rgba(223, 255, 255, .25); border-radius: 7px; color: rgba(224, 251, 255, .72); background: rgba(5, 20, 28, .45); font-size: 8px; font-weight: 900; letter-spacing: .14em; pointer-events: none; }
 
-.steer-zone { position: absolute; z-index: 4; inset: 50% auto 0 0; width: 50%; touch-action: none; }
-.steer-control { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; width: min(40vw, 210px); height: 68px; padding: 0 7px; border: 1px solid rgba(233, 255, 255, .42); border-radius: 18px; background: rgba(7, 30, 39, .58); box-shadow: inset 0 0 0 5px rgba(104, 211, 204, .08), 0 8px 24px rgba(0,0,0,.18); pointer-events: none; }
-.steer-arrow { color: #c2f9f0; font-size: 34px; line-height: 1; text-align: center; pointer-events: none; }
-.steer-center { display: grid; height: 46px; place-items: center; border: 1px solid rgba(166, 244, 233, .25); border-radius: 12px; color: rgba(225, 255, 250, .82); font-size: 9px; font-weight: 900; letter-spacing: .14em; pointer-events: none; }
+.steer-zone { position: absolute; z-index: 4; inset: 38% auto 0 0; width: 52%; touch-action: none; }
+.steer-control { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); padding: 7px 10px; border: 1px dashed rgba(218, 255, 249, .22); border-radius: 99px; color: rgba(225, 255, 250, .38); background: rgba(7, 30, 39, .14); font-size: 8px; font-weight: 900; letter-spacing: .16em; pointer-events: none; }
+.steer-guide { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .12s ease-out; }
+.steer-guide.active { opacity: .34; }
+.steer-guide-line { position: absolute; height: 2px; transform-origin: 0 50%; background: rgba(205, 255, 247, .86); box-shadow: 0 0 8px rgba(115, 255, 230, .54); }
+.steer-guide-origin, .steer-guide-current { position: absolute; display: block; width: 22px; height: 22px; transform: translate(-50%, -50%); border-radius: 50%; }
+.steer-guide-origin { border: 2px solid rgba(222, 255, 248, .85); background: rgba(98, 220, 199, .1); }
+.steer-guide-current { width: 14px; height: 14px; border: 2px solid rgba(255, 226, 123, .9); background: rgba(255, 226, 123, .55); box-shadow: 0 0 12px rgba(255, 214, 84, .5); }
 .pedal-controls { position: absolute; z-index: 5; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: end; gap: 10px; }
+.auto-drive-badge { align-self: center; padding: 5px 7px; border: 1px solid rgba(166, 255, 237, .3); border-radius: 99px; color: rgba(221, 255, 248, .6); background: rgba(5, 20, 28, .36); font-size: 7px; font-weight: 950; letter-spacing: .12em; pointer-events: none; }
 .pedal-button { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 950; letter-spacing: .08em; touch-action: none; -webkit-tap-highlight-color: transparent; }
-.brake-button { border: 1px solid rgba(255, 170, 126, .68); background: rgba(137, 64, 42, .78); box-shadow: 0 8px 22px rgba(0,0,0,.2); }
-.gas-button { width: 88px; height: 88px; border: 1px solid rgba(255, 229, 121, .82); color: #302708; background: rgba(248, 194, 67, .92); box-shadow: 0 8px 25px rgba(0,0,0,.25), 0 0 18px rgba(255, 220, 88, .25); }
-.boost-button { width: 72px; height: 72px; border: 1px solid rgba(126, 234, 255, .78); color: #05252a; background: rgba(97, 202, 228, .84); box-shadow: 0 8px 22px rgba(0,0,0,.2), 0 0 18px rgba(95, 220, 255, .2); }
-.boost-button.active { color: #fff; background: rgba(91, 121, 255, .94); box-shadow: 0 0 25px rgba(104, 149, 255, .62); }
+.boost-button { width: 96px; height: 96px; gap: 2px; border: 1px solid rgba(126, 234, 255, .92); color: #05252a; background: rgba(97, 202, 228, .9); box-shadow: 0 8px 22px rgba(0,0,0,.2), 0 0 23px rgba(95, 220, 255, .28); }
+.boost-button strong { font-size: 11px; letter-spacing: .1em; }
+.boost-button small { color: rgba(5, 37, 42, .74); font-size: 13px; font-weight: 1000; }
+.boost-button.empty { border-color: rgba(204, 235, 237, .28); color: rgba(231, 250, 250, .48); background: rgba(52, 82, 90, .62); box-shadow: 0 8px 22px rgba(0,0,0,.16); }
+.boost-button.empty small { color: rgba(224, 245, 245, .52); }
+.boost-button.active { color: #fff; background: rgba(91, 121, 255, .94); box-shadow: 0 0 30px rgba(104, 149, 255, .7); }
+.boost-button.active small { color: rgba(255, 255, 255, .86); }
 .pedal-button:active { transform: scale(.93); filter: brightness(1.15); }
 
 .race-panel { position: absolute; z-index: 8; top: 50%; left: 50%; display: grid; justify-items: center; gap: 8px; width: min(86vw, 340px); padding: 24px 22px 20px; transform: translate(-50%, -50%); border: 1px solid rgba(166, 255, 237, .42); border-radius: 20px; background: rgba(5, 22, 31, .84); box-shadow: 0 20px 70px rgba(0,0,0,.35); backdrop-filter: blur(12px); text-align: center; }
