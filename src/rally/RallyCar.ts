@@ -8,6 +8,7 @@ import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition
 import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
 import { rallyDestructionBoostReward, type RallyDestructionKind, type RallySmashReward } from "./RallyDestruction";
 import { evaluateRallyLanding, rallyLandingBoostReward, type RallyLandingGrade } from "./RallyLanding";
+import type { RallyRoadAssistResult } from "./RallyRoadAssist";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -160,7 +161,7 @@ export class RallyCar {
     this.syncVisual(0, 0);
   }
 
-  update(input: RallyInputState, deltaSeconds: number, active: boolean): void {
+  update(input: RallyInputState, deltaSeconds: number, active: boolean, roadAssist?: RallyRoadAssistResult): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
     const previousForwardVelocity = this.forwardVelocity;
     const throttle = active ? Math.max(0, Math.min(1, input.throttle)) : 0;
@@ -179,6 +180,18 @@ export class RallyCar {
 
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
+    if (active && roadAssist && this.grounded && roadAssist.lateralVelocityScale < 0.9999) {
+      const roadSide = Math.sign(currentQuery.lateralDistance);
+      // Only damp motion that is carrying the car farther away from the
+      // center line. Counter-steer and intentional inward recovery retain
+      // their full lateral authority.
+      if (roadSide !== 0 && roadSide * this.lateralVelocity > 0) {
+        this.lateralVelocity *= Math.pow(
+          Math.max(0.8, Math.min(1, roadAssist.lateralVelocityScale)),
+          delta * 60,
+        );
+      }
+    }
     const wasDrifting = this.drifting;
     const driftRequested = active
       && brake > 0.18
@@ -369,6 +382,10 @@ export class RallyCar {
           const roadQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
           const headingDelta = Math.atan2(Math.sin(roadQuery.heading - this.heading), Math.cos(roadQuery.heading - this.heading));
           this.heading += headingDelta * (boostedSmash ? 0.08 : 0.4);
+          const roadSide = Math.sign(roadQuery.lateralDistance);
+          if (roadSide !== 0 && roadSide * this.lateralVelocity > 0) {
+            this.lateralVelocity *= boostedSmash ? 0.92 : 0.68;
+          }
         }
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
         this.shortcutBreakImpact = 1;
@@ -511,6 +528,11 @@ export class RallyCar {
       boostEnergy: this.boostEnergy,
       boostActive: this.boostActive,
       airTime: this.airTime,
+      roadAssistStrength: 0,
+      edgePressure: 0,
+      turnAheadStrength: 0,
+      autoThrottle: this.lastThrottle,
+      autoDrift: this.drifting,
     };
   }
 
