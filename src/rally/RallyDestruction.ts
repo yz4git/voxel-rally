@@ -1,4 +1,4 @@
-export type RallyDestructionKind = "tree" | "rock" | "barrier";
+export type RallyDestructionKind = "tree" | "rock" | "barrier" | "fence" | "wall";
 
 export interface RallyDestructionProfile {
   fragmentCount: number;
@@ -14,6 +14,8 @@ const PROFILES: Record<RallyDestructionKind, RallyDestructionProfile> = {
   tree: { fragmentCount: 14, dustCount: 10, fragmentStrength: 0.95, boostReward: 0.16, color: 0xb47a42 },
   rock: { fragmentCount: 18, dustCount: 12, fragmentStrength: 1.08, boostReward: 0.2, color: 0x9c9da2 },
   barrier: { fragmentCount: 20, dustCount: 9, fragmentStrength: 1.2, boostReward: 0.18, color: 0x8de5d2 },
+  fence: { fragmentCount: 16, dustCount: 10, fragmentStrength: 1.02, boostReward: 0.15, color: 0xc48a4b },
+  wall: { fragmentCount: 26, dustCount: 16, fragmentStrength: 1.28, boostReward: 0.23, color: 0xb77cff },
 };
 
 export function rallyDestructionProfile(kind: RallyDestructionKind): RallyDestructionProfile {
