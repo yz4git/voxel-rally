@@ -154,10 +154,13 @@ test("touch steering reversal does not change the keyboard/absolute steering pre
 test("steering assist protects the road edge without taking the line away", () => {
   const center = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 0, roadHalfWidth: 4.5, heading: 0, trackHeading: 0, speed: 18, forwardVelocity: 18, mode: "normal" });
   const edge = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 4.1, roadHalfWidth: 4.5, heading: 0, trackHeading: 0, speed: 18, forwardVelocity: 18, mode: "normal" });
+  const off = evaluateRallySteeringAssist({ playerSteer: 0, lateralDistance: 4.1, roadHalfWidth: 4.5, heading: 0, trackHeading: 0, speed: 18, forwardVelocity: 18, mode: "off" });
   assert.ok(Math.abs(center.assistSteer) < 0.001);
   assert.ok(edge.assistSteer < 0);
   assert.ok(edge.assistStrength > 0);
   assert.ok(edge.finalSteer > -1 && edge.finalSteer < 1);
+  assert.equal(off.assistStrength, 0);
+  assert.equal(off.finalSteer, 0);
 });
 
 test("steering assist predicts an outward heading and yields to inward steering", () => {
@@ -534,7 +537,12 @@ test("Track 01-03 generate visible roadside safety blocks with shared active col
     for (const block of blocks) {
       const collider = track.staticColliders.find((candidate) => candidate.id === block.id);
       assert.ok(collider?.active && collider.solid, `${track.id}/${block.id} needs an active collider`);
-      assert.ok(Math.abs(track.queryAt(block.x, block.z).lateralDistance) > track.queryAt(block.x, block.z).roadHalfWidth);
+      const query = track.queryAt(block.x, block.z);
+      assert.ok(Math.abs(query.lateralDistance) > query.roadHalfWidth);
+      for (const shortcut of track.shortcutZones) {
+        assert.ok(Math.hypot(block.x - shortcut.entryX, block.z - shortcut.entryZ) > 5);
+        assert.ok(Math.hypot(block.x - shortcut.exitX, block.z - shortcut.exitZ) > 5);
+      }
     }
     track.setGraphicsQuality("low");
     assert.equal(mesh.count, blocks.length, "quality filtering must not hide solid safety blocks");
@@ -588,6 +596,26 @@ test("BOOST safety-block contact keeps momentum and reports BOOST SMASH", () => 
   assert.equal(car.rewardMessage, "BOOST SMASH");
   assert.ok(car.boostActive);
   assert.ok(car.speed > 11, `BOOST smash should not receive the normal penalty, got ${car.speed}`);
+  car.dispose();
+  track.dispose();
+});
+
+test("AI sees safety blocks through the shared collider query", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const block = track.obstacles.find((obstacle) => obstacle.kind === "safety-block");
+  assert.ok(block);
+  const heading = block.rotationY;
+  const forwardX = Math.sin(heading);
+  const forwardZ = Math.cos(heading);
+  car.position.set(block.x - forwardX * 8, track.groundHeight(block.x, block.z) + 0.62, block.z - forwardZ * 8);
+  car.heading = heading;
+  const ahead = track.staticColliderAhead(car.position.x, car.position.z, heading, 12, 1.8);
+  assert.equal(ahead?.id, block.id);
+  assert.equal(ahead?.destructible, true);
+  const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES.normal);
+  const input = driver.update(1 / 60);
+  assert.ok(input.boost || input.brake > 0 || Math.abs(input.steer) > 0.01);
   car.dispose();
   track.dispose();
 });
