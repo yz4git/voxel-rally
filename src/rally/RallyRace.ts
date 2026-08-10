@@ -6,6 +6,8 @@ import { RallyTrack } from "./RallyTrack";
 import { RallyFixedStepClock } from "./RallySimulation";
 import type { RallyGhostDeltaState, RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
 
+export type RallyInputProvider = RallyInputState | ((fixedDelta: number) => RallyInputState);
+
 const COUNTDOWN_SECONDS = RALLY_CONFIG.race.countdownSeconds;
 
 export class RallyRace {
@@ -94,8 +96,15 @@ export class RallyRace {
     this.message = "STARTを押して出走";
   }
 
-  update(input: RallyInputState, deltaSeconds: number): void {
-    this.simulationClock.advance(deltaSeconds, (delta) => this.simulateStep(input, delta));
+  update(input: RallyInputProvider, deltaSeconds: number): void {
+    this.simulationClock.advance(deltaSeconds, (delta) => {
+      this.simulateStep(typeof input === "function" ? input(delta) : input, delta);
+    });
+  }
+
+  /** Run one already-fixed step when several race participants share a clock. */
+  updateFixed(input: RallyInputState, fixedDelta: number): void {
+    this.simulateStep(input, fixedDelta);
   }
 
   get simulationInterpolation(): number {
