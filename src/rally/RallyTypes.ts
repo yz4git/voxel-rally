@@ -84,6 +84,7 @@ export interface RallyStats {
   telemetry: RallyTelemetry;
   mode: RallyMode;
   position: number;
+  positionChange: number;
   racers: number;
   bestSplits: number[];
   message: string;
