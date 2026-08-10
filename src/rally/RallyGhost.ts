@@ -57,7 +57,7 @@ export function loadGhostRun(trackId: string, environmentVariant: RallyEnvironme
     const key = rallyGhostStorageKey(trackId, environmentVariant, vehicleId);
     const run = (parsed.tracks?.[key] ?? parsed.tracks?.[trackId]) as Partial<RallyGhostRun> | undefined;
     if (!run || !Array.isArray(run.samples) || run.samples.length < 2) return null;
-    if (typeof run.physicsVersion === "string" && run.physicsVersion !== RALLY_GHOST_PHYSICS_VERSION) return null;
+    if (run.version !== RALLY_GHOST_DATA_VERSION || run.physicsVersion !== RALLY_GHOST_PHYSICS_VERSION) return null;
     const validSamples = run.samples.filter((sample) => Number.isFinite(sample.time)
       && Number.isFinite(sample.x) && Number.isFinite(sample.y) && Number.isFinite(sample.z)
       && Number.isFinite(sample.heading) && Number.isFinite(sample.speed)).slice(0, MAX_SAMPLES);
@@ -142,7 +142,7 @@ export class RallyGhostPlayback {
   }
 
   setRun(run: RallyGhostRun | null): void {
-    this.run = run;
+    this.run = run && run.version === RALLY_GHOST_DATA_VERSION && run.physicsVersion === RALLY_GHOST_PHYSICS_VERSION ? run : null;
     this.cursor = 0;
     this.progressCursor = 0;
     this.lastProgress = 0;
