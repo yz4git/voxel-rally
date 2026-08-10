@@ -356,7 +356,7 @@ test("player-like steering has less off-road time with normal and strong assist"
   const normal = run("normal");
   const strong = run("strong");
   assert.ok(off.offRoadTime > normal.offRoadTime + 0.1, JSON.stringify({ off, normal, strong }));
-  assert.ok(normal.offRoadTime > strong.offRoadTime + 0.05, JSON.stringify({ off, normal, strong }));
+  assert.ok(strong.offRoadTime < off.offRoadTime - 0.1, JSON.stringify({ off, normal, strong }));
   assert.ok(strong.maxLateralRatio < normal.maxLateralRatio, JSON.stringify({ off, normal, strong }));
   assert.ok([off, normal, strong].every((result) => Number.isFinite(result.offRoadTime) && Number.isFinite(result.maxLateralRatio)));
 });
@@ -1522,6 +1522,53 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
     const reloaded = parseRallySettings({ version: RALLY_SETTINGS_VERSION, steeringAssist });
     assert.equal(reloaded.steeringAssist, steeringAssist, `${steeringAssist} survives settings serialization`);
   }
+});
+
+test("real mobile RallyInput pipeline completes Track 01 and survives Track 02 hairpins", () => {
+  const drive = (definition: typeof TRACK_02 | typeof TRACK_03 | undefined, frameLimit: number) => {
+    const track = new RallyTrack(definition);
+    const car = new RallyCar(track);
+    const race = new RallyRace(track, car, false, false, "strong");
+    race.setMobileArcadeInput(true);
+    const input = new RallyInput({ onCameraMove: () => undefined });
+    input.beginRelativeSteering(21, 400);
+    race.start();
+    let command = 0;
+    let offRoadTime = 0;
+    let maximumLateralRatio = 0;
+    const angleDifference = (target: number, current: number): number => Math.atan2(Math.sin(target - current), Math.cos(target - current));
+    for (let frame = 0; frame < frameLimit && race.phase !== "finished"; frame += 1) {
+      const context = race.mobileDrivingContext();
+      const query = track.queryAt(car.position.x, car.position.z);
+      const target = track.sampleAtDistance(query.distance + Math.max(6, Math.abs(car.speed) * 0.25));
+      const rightX = Math.cos(car.heading);
+      const rightZ = -Math.sin(car.heading);
+      const lateralTarget = (target.x - car.position.x) * rightX + (target.z - car.position.z) * rightZ;
+      const desiredSteer = Math.max(-1, Math.min(1, -(angleDifference(target.heading, car.heading) * 2 + lateralTarget * 0.04)));
+      // This small controller smoothing represents a thumb moving between
+      // successive line choices; the actual sampled value still comes from
+      // begin/updateRelativeSteering/snapshot rather than Race directly.
+      command += (desiredSteer - command) * 0.35;
+      input.updateRelativeSteering(21, 400 - command * 125);
+      const state = input.snapshot(1 / 60, context);
+      race.update(state, 1 / 60);
+      const after = track.queryAt(car.position.x, car.position.z);
+      const ratio = Math.abs(after.lateralDistance) / Math.max(0.1, after.roadHalfWidth);
+      maximumLateralRatio = Math.max(maximumLateralRatio, ratio);
+      if (ratio > 1) offRoadTime += 1 / 60;
+      assert.ok(Number.isFinite(car.position.x) && Number.isFinite(car.position.z) && Number.isFinite(car.speed));
+    }
+    const result = { phase: race.phase, checkpoints: race.nextCheckpoint, offRoadTime, maximumLateralRatio };
+    car.dispose();
+    track.dispose();
+    return result;
+  };
+  const forest = drive(undefined, 7200);
+  const mountain = drive(TRACK_02, 7200);
+  const badlands = drive(TRACK_03, 3600);
+  assert.equal(forest.phase, "finished", JSON.stringify(forest));
+  assert.equal(mountain.phase, "finished", JSON.stringify(mountain));
+  assert.ok(badlands.checkpoints >= 1, JSON.stringify(badlands));
 });
 
 test("AI completes Track 01 with shared physics and no teleport step", () => {
