@@ -582,6 +582,29 @@ test("AI driver produces bounded inputs from shared track and car state", () => 
   track.dispose();
 });
 
+test("AI driver queries scenery through the shared static collider API", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const scenery = track.scenery.find((item) => item.solid);
+  assert.ok(scenery);
+  const heading = Math.atan2(scenery.x - car.position.x, scenery.z - car.position.z);
+  car.position.set(
+    scenery.x - Math.sin(heading) * 8,
+    track.groundHeight(scenery.x, scenery.z) + 0.62,
+    scenery.z - Math.cos(heading) * 8,
+  );
+  car.heading = heading;
+  car.forwardVelocity = 12;
+  car.speed = 12;
+  const ahead = track.staticColliderAhead(car.position.x, car.position.z, heading, 12, 1.8);
+  assert.equal(ahead?.id, scenery.id);
+  const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES.normal);
+  const input = driver.update(1 / 60);
+  assert.ok(input.brake > 0 || Math.abs(input.steer) > 0.01);
+  car.dispose();
+  track.dispose();
+});
+
 test("AI difficulty changes racecraft parameters without changing shared physics", () => {
   assert.ok(RALLY_AI_PROFILES.easy.reactionTime > RALLY_AI_PROFILES.normal.reactionTime);
   assert.ok(RALLY_AI_PROFILES.normal.reactionTime > RALLY_AI_PROFILES.hard.reactionTime);
