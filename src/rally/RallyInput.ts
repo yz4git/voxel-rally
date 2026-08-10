@@ -20,6 +20,7 @@ const CONTROL_CODES = new Set([
 
 const STEERING_DEAD_ZONE = 0.08;
 const STEERING_RESPONSE = 12;
+const DEFAULT_INPUT_DELTA = 1 / 60;
 
 function clamp(value: number, minimum = -1, maximum = 1): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -83,7 +84,7 @@ export class RallyInput {
     this.surface = null;
   }
 
-  snapshot(): RallyInputState {
+  snapshot(deltaSeconds = DEFAULT_INPUT_DELTA): RallyInputState {
     const keyboardSteer = (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0)
       - (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0);
     const keyboardThrottle = this.keys.has("KeyW") || this.keys.has("ArrowUp");
@@ -94,7 +95,13 @@ export class RallyInput {
     // shares the same steering semantics.
     const directedSteer = this.steeringDirection === "inverted" ? invertSteering(rawSteer) : rawSteer;
     const targetSteer = applyDeadZone(clamp(directedSteer * this.steeringSensitivity));
-    this.smoothedSteer = approach(this.smoothedSteer, targetSteer, STEERING_RESPONSE / 60);
+    // The input is sampled by the renderer, so a fixed per-call increment
+    // would make steering feel different at 30, 60 and 120 Hz. Use the
+    // elapsed sample time instead; the exponential form is frame-rate
+    // independent and still gives a gentle center return when released.
+    const delta = Math.max(0, Math.min(0.25, Number.isFinite(deltaSeconds) ? deltaSeconds : DEFAULT_INPUT_DELTA));
+    const response = 1 - Math.exp(-STEERING_RESPONSE * delta);
+    this.smoothedSteer = approach(this.smoothedSteer, targetSteer, response);
     return {
       steer: this.smoothedSteer,
       throttle: this.manualThrottle || keyboardThrottle ? 1 : 0,
@@ -177,4 +184,5 @@ export class RallyInput {
 export const RALLY_INPUT_CONSTANTS = {
   steeringDeadZone: STEERING_DEAD_ZONE,
   steeringResponse: STEERING_RESPONSE,
+  defaultDelta: DEFAULT_INPUT_DELTA,
 };
