@@ -16,6 +16,7 @@ import type { RallyEnvironmentVariant } from "./RallySurface";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
+import { rallyThemeCss } from "./RallyVisualTheme";
 
 export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly canvas: HTMLCanvasElement;
@@ -144,14 +145,15 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     const width = this.canvas.clientWidth || this.canvas.width;
     const height = this.canvas.clientHeight || this.canvas.height;
     const context = this.context;
+    const visualTheme = this.track.visualTheme;
     const sky = context.createLinearGradient(0, 0, 0, height * 0.64);
-    const skyTop = this.track.environmentVariant === "wet" ? "#6f879a" : this.track.environmentVariant === "sunset" ? "#d98a67" : "#8bd4e1";
-    const skyBottom = this.track.environmentVariant === "wet" ? "#a8b6bb" : this.track.environmentVariant === "sunset" ? "#f0ba7a" : "#e6d39d";
+    const skyTop = rallyThemeCss(visualTheme.sky);
+    const skyBottom = rallyThemeCss(visualTheme.terrainAlt);
     sky.addColorStop(0, skyTop);
     sky.addColorStop(1, skyBottom);
     context.fillStyle = sky;
     context.fillRect(0, 0, width, height);
-    context.fillStyle = this.track.environmentVariant === "wet" ? "#304b52" : this.track.environmentVariant === "sunset" ? "#5b4738" : "#354e39";
+    context.fillStyle = rallyThemeCss(visualTheme.terrain);
     context.fillRect(0, height * 0.48, width, height * 0.52);
 
     const cameraDirectionX = this.chaseCamera.target.x - this.chaseCamera.position.x;
@@ -176,7 +178,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     };
 
     const currentQuery = this.track.queryAt(this.car.position.x, this.car.position.z);
-    const roadColor = this.track.environmentVariant === "wet" ? ["#405664", "#3b505d"] : this.track.environmentVariant === "sunset" ? ["#725d5a", "#675452"] : ["#556978", "#4b5f6d"];
+    const roadColor = [rallyThemeCss(visualTheme.road), rallyThemeCss(visualTheme.roadEdge)];
     for (let segment = this.drawDistanceSegments; segment >= -8; segment -= 1) {
       const distance = currentQuery.distance + segment * 2.4;
       const sample = this.track.sampleAtDistance(distance);
@@ -212,9 +214,9 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       context.save();
       context.translate(projected.x, projected.y);
       context.rotate(-item.rotationY);
-      context.fillStyle = item.kind === "building"
-        ? this.track.environmentVariant === "sunset" ? "#9e6e55" : "#6b726d"
-        : item.kind === "rock" ? "#68737a" : "#397054";
+      context.fillStyle = rallyThemeCss(item.kind === "building"
+        ? visualTheme.building
+        : item.kind === "rock" ? visualTheme.rock : visualTheme.foliage);
       if (item.kind === "tree") {
         context.beginPath();
         context.moveTo(0, -objectHeight / 2);
@@ -239,7 +241,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     for (const post of this.track.gatePosts) {
       const projected = project(post.x, this.track.groundHeight(post.x, post.z) + 1.9, post.z);
       if (projected.depth < 2 || projected.depth > visualDepth) continue;
-      context.fillStyle = post.id.includes("goal") ? "#ff806d" : post.id.includes("checkpoint") ? "#f4c86a" : "#61e6c1";
+      context.fillStyle = rallyThemeCss(post.id.includes("goal") ? visualTheme.goal : post.id.includes("checkpoint") ? visualTheme.checkpoint : visualTheme.start);
       const postScale = 430 / Math.max(6, projected.depth);
       context.fillRect(projected.x - Math.max(2, postScale * 0.33), projected.y - postScale * 1.9, Math.max(4, postScale * 0.66), postScale * 3.8);
     }
@@ -247,7 +249,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       const gate = this.track.sampleAtDistance(this.track.length * progress);
       const projected = project(gate.x, gate.y + 4.25, gate.z);
       if (projected.depth < 2 || projected.depth > visualDepth) continue;
-      context.fillStyle = gateIndex === 0 ? "#c9fff4" : gateIndex === this.track.checkpoints.length + 1 ? "#ffd2cb" : "#fff0bd";
+      context.fillStyle = rallyThemeCss(gateIndex === 0 ? visualTheme.start : gateIndex === this.track.checkpoints.length + 1 ? visualTheme.goal : visualTheme.checkpoint);
       context.font = "700 10px system-ui, sans-serif";
       context.fillText(gateIndex === 0 ? "START" : gateIndex === this.track.checkpoints.length + 1 ? "GOAL" : `CHECKPOINT ${gateIndex}`, projected.x - 34, projected.y);
     }
@@ -256,13 +258,13 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       if (!obstacle.active) continue;
       const projected = project(obstacle.x, this.track.groundHeight(obstacle.x, obstacle.z) + obstacle.radius, obstacle.z);
       if (projected.depth < 2 || projected.depth > 180) continue;
-      context.fillStyle = obstacle.destructible ? "#e7a16d" : "#71817c";
+      context.fillStyle = rallyThemeCss(obstacle.destructible ? visualTheme.warning : visualTheme.rock);
       context.fillRect(projected.x - 6, projected.y - 12, 12, 12);
     }
     for (const shortcut of this.track.shortcutZones) {
       const projected = project(shortcut.entryX, this.track.groundHeight(shortcut.entryX, shortcut.entryZ) + 0.4, shortcut.entryZ);
       if (projected.depth >= 2 && projected.depth <= 180) {
-        context.fillStyle = "rgba(245, 185, 102, .9)";
+        context.fillStyle = rallyThemeCss(visualTheme.shortcut);
         context.fillRect(projected.x - 9, projected.y - 3, 18, 6);
       }
     }
