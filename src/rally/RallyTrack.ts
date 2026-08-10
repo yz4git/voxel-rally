@@ -1023,9 +1023,10 @@ export class RallyTrack {
         const sample = this.sampleAtDistance(this.length * progress);
         const sideX = -sample.tangentZ;
         const sideZ = sample.tangentX;
-        const offset = sample.roadWidth * 0.5
-          + sample.roadWidth * RALLY_CONFIG.track.shoulderWidthRatio
-          + Math.max(1.4, zone.offset);
+        // `zone.offset` is measured from the physical road edge, rather than
+        // from the center or from an invisible terrain shoulder. This keeps
+        // the visible rescue row close enough to catch an ordinary mistake.
+        const offset = sample.roadWidth * 0.5 + Math.max(1, Math.min(2.5, zone.offset));
         for (const side of sides) {
           const x = sample.x + sideX * offset * side;
           const z = sample.z + sideZ * offset * side;
@@ -1074,6 +1075,9 @@ export class RallyTrack {
       if (Math.min(delta, 1 - delta) < 0.065) return false;
     }
     for (const edge of this.routeGraph?.edges ?? []) {
+      // The normal route is already protected by the road-edge clearance. Only
+      // alternate route corridors must remain open for a roadside safety row.
+      if (edge.kind === "normal") continue;
       const corridor = edge.corridorRadius + footprint + 2;
       if (distanceSquaredToSegment(x, z, edge.entryX, edge.entryZ, edge.exitX, edge.exitZ) < corridor ** 2) return false;
     }
