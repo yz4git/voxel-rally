@@ -34,6 +34,10 @@ export interface RallyObstacle {
   kind: RallyObstacleKind;
   destructible: boolean;
   active: boolean;
+  shape: "circle" | "box";
+  halfWidth: number;
+  halfDepth: number;
+  rotationY: number;
 }
 
 export interface RallyObstacleCollision extends RallyObstacle {
@@ -58,6 +62,29 @@ export interface RallySceneryInstance {
   collisionRadius: number;
   footprint: number;
   height: number;
+}
+
+export type RallyStaticColliderSource = "obstacle" | "scenery" | "gate-post";
+
+export interface RallyStaticCollider {
+  id: string;
+  source: RallyStaticColliderSource;
+  x: number;
+  z: number;
+  shape: "circle" | "box";
+  radius: number;
+  halfWidth: number;
+  halfDepth: number;
+  rotationY: number;
+  solid: boolean;
+  destructible: boolean;
+  active: boolean;
+}
+
+export interface RallyStaticCollision extends RallyStaticCollider {
+  normalX: number;
+  normalZ: number;
+  penetration: number;
 }
 
 export interface RallyShortcutZone {
@@ -153,6 +180,8 @@ export class RallyTrack {
   readonly checkpoints: readonly number[];
   readonly obstacles: RallyObstacle[];
   readonly scenery: RallySceneryInstance[];
+  readonly staticColliders: RallyStaticCollider[] = [];
+  readonly gatePosts: RallyStaticCollider[] = [];
   readonly shortcutZones: readonly RallyShortcutZone[];
   readonly routeGraph: RallyRouteGraph | null;
   readonly environmentVariant: RallyEnvironmentVariant;
@@ -170,11 +199,19 @@ export class RallyTrack {
     this.segments = definition.segments ?? DEFAULT_SEGMENTS;
     this.width = definition.roadWidth;
     this.checkpoints = [...definition.checkpoints];
-    this.obstacles = (definition.obstacles ?? []).map((obstacle) => ({
-      ...obstacle,
-      destructible: obstacle.destructible ?? false,
-      active: true,
-    }));
+    this.obstacles = (definition.obstacles ?? []).map((obstacle) => {
+      const isBarrier = obstacle.kind === "barrier";
+      const visualScale = obstacle.radius / 1.7;
+      return {
+        ...obstacle,
+        destructible: obstacle.destructible ?? false,
+        active: true,
+        shape: isBarrier ? "box" : "circle",
+        halfWidth: isBarrier ? 1.4 * visualScale : obstacle.radius,
+        halfDepth: isBarrier ? 0.325 * visualScale : obstacle.radius,
+        rotationY: obstacle.rotationY ?? 0,
+      };
+    });
     this.shortcutZones = [...(definition.shortcutZones ?? [])];
     this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
     this.environmentVariant = definition.environmentVariant ?? "dry";
@@ -183,6 +220,7 @@ export class RallyTrack {
     this.segmentLengths = sampleData.segmentLengths;
     this.length = sampleData.totalLength;
     this.scenery = this.createSceneryPlacements();
+    this.createStaticColliders();
     this.buildVisuals();
   }
 
@@ -274,20 +312,45 @@ export class RallyTrack {
   }
 
   obstacleCollision(x: number, z: number, vehicleRadius: number): RallyObstacleCollision | null {
-    for (const obstacle of this.obstacles) {
-      if (!obstacle.active) continue;
-      const dx = x - obstacle.x;
-      const dz = z - obstacle.z;
-      const distance = Math.hypot(dx, dz);
-      const minimumDistance = obstacle.radius + vehicleRadius;
-      if (distance >= minimumDistance) continue;
-      const normalLength = distance || 1;
-      return {
-        ...obstacle,
-        normalX: dx / normalLength,
-        normalZ: dz / normalLength,
-        penetration: minimumDistance - distance,
-      };
+    const collision = this.staticCollision(x, z, vehicleRadius);
+    if (!collision || collision.source !== "obstacle") return null;
+    const obstacle = this.obstacles.find((candidate) => candidate.id === collision.id);
+    return obstacle ? { ...obstacle, normalX: collision.normalX, normalZ: collision.normalZ, penetration: collision.penetration } : null;
+  }
+
+  staticCollision(x: number, z: number, vehicleRadius: number): RallyStaticCollision | null {
+    for (const collider of this.staticColliders) {
+      if (!collider.active || !collider.solid) continue;
+      const collision = collider.shape === "circle"
+        ? this.circleCollision(collider, x, z, vehicleRadius)
+        : this.boxCollision(collider, x, z, vehicleRadius);
+      if (collision) return collision;
+    }
+    return null;
+  }
+
+  staticColliderAhead(
+    x: number,
+    z: number,
+    heading: number,
+    maxDistance: number,
+    lateralPadding: number,
+  ): RallyStaticCollider | null {
+    const forwardX = Math.sin(heading);
+    const forwardZ = Math.cos(heading);
+    const rightX = Math.cos(heading);
+    const rightZ = -Math.sin(heading);
+    for (const collider of this.staticColliders) {
+      if (!collider.active || !collider.solid) continue;
+      const dx = collider.x - x;
+      const dz = collider.z - z;
+      const forwardDistance = dx * forwardX + dz * forwardZ;
+      if (forwardDistance < -1 || forwardDistance > maxDistance) continue;
+      const lateralDistance = Math.abs(dx * rightX + dz * rightZ);
+      const radius = collider.shape === "circle"
+        ? collider.radius
+        : Math.hypot(collider.halfWidth, collider.halfDepth);
+      if (lateralDistance <= radius + lateralPadding) return collider;
     }
     return null;
   }
@@ -296,6 +359,8 @@ export class RallyTrack {
     const obstacle = this.obstacles.find((candidate) => candidate.id === id);
     if (!obstacle || !obstacle.active || !obstacle.destructible) return false;
     obstacle.active = false;
+    const collider = this.staticColliders.find((candidate) => candidate.id === id && candidate.source === "obstacle");
+    if (collider) collider.active = false;
     this.obstacleMeshes.get(id)?.removeFromParent();
     return true;
   }
@@ -303,6 +368,8 @@ export class RallyTrack {
   resetObstacles(): void {
     for (const obstacle of this.obstacles) {
       obstacle.active = true;
+      const collider = this.staticColliders.find((candidate) => candidate.id === obstacle.id && candidate.source === "obstacle");
+      if (collider) collider.active = true;
       const mesh = this.obstacleMeshes.get(obstacle.id);
       if (mesh && mesh.parent !== this.group) this.group.add(mesh);
     }
@@ -585,7 +652,12 @@ export class RallyTrack {
       const scaleY = kind === "building" ? 1.35 + (attempt % 3) * 0.24 : 0.7 + (attempt % 3) * 0.22;
       const footprint = Math.max(scaleX, scaleZ) * 1.8;
       const query = this.queryAt(x, z);
-      if (!this.isSceneryPositionClear(x, z, footprint, query.roadHalfWidth + footprint + RALLY_CONFIG.track.scenerySafetyMargin)) continue;
+      if (!this.isSceneryPositionClear(
+        x,
+        z,
+        footprint,
+        query.gravelHalfWidth + footprint + RALLY_CONFIG.track.scenerySafetyMargin * 2,
+      )) continue;
       const height = 3.6 * scaleY;
       placements.push({
         id: `${this.id}-scenery-${placements.length + 1}`,
@@ -610,9 +682,11 @@ export class RallyTrack {
     const query = this.queryAt(x, z);
     if (Math.abs(query.lateralDistance) <= roadClearance) return false;
     const gateDistances = [0, ...this.checkpoints, 1].map((progress) => this.sampleAtDistance(this.length * progress));
-    for (const gate of gateDistances) {
+    for (const [gateIndex, gate] of gateDistances.entries()) {
       const gateClearance = gate.roadWidth * 0.5 + footprint + RALLY_CONFIG.track.scenerySafetyMargin;
       if ((x - gate.x) ** 2 + (z - gate.z) ** 2 < gateClearance ** 2) return false;
+      if ((gateIndex === 0 || gateIndex === gateDistances.length - 1)
+        && (x - gate.x) ** 2 + (z - gate.z) ** 2 < (RALLY_CONFIG.track.protectedGateClearance + footprint) ** 2) return false;
     }
     for (const shortcut of this.shortcutZones) {
       const shortcutClearance = footprint + RALLY_CONFIG.track.scenerySafetyMargin + 5;
@@ -648,6 +722,7 @@ export class RallyTrack {
         obstacle.z,
       );
       mesh.scale.setScalar(obstacle.radius / 1.7);
+      mesh.rotation.y = obstacle.rotationY;
       mesh.userData.obstacleId = obstacle.id;
       this.obstacleMeshes.set(obstacle.id, mesh);
       this.group.add(mesh);
@@ -669,7 +744,121 @@ export class RallyTrack {
     const top = new THREE.Mesh(topGeometry, material);
     top.position.y = 3.65;
     group.add(left, right, top);
+    const gateOffset = sample.roadWidth / 2 + 0.35;
+    const sideX = -sample.tangentZ;
+    const sideZ = sample.tangentX;
+    const postHalfSize = 0.325;
+    for (const side of [-1, 1]) {
+      const post: RallyStaticCollider = {
+        id: `${label.toLowerCase().replaceAll(" ", "-")}-post-${side < 0 ? "left" : "right"}`,
+        source: "gate-post",
+        x: sample.x + sideX * gateOffset * side,
+        z: sample.z + sideZ * gateOffset * side,
+        shape: "box",
+        radius: postHalfSize,
+        halfWidth: postHalfSize,
+        halfDepth: postHalfSize,
+        rotationY: sample.heading,
+        solid: true,
+        destructible: false,
+        active: true,
+      };
+      this.gatePosts.push(post);
+      this.staticColliders.push(post);
+    }
     return group;
+  }
+
+  private createStaticColliders(): void {
+    for (const obstacle of this.obstacles) {
+      this.staticColliders.push({
+        id: obstacle.id,
+        source: "obstacle",
+        x: obstacle.x,
+        z: obstacle.z,
+        shape: obstacle.shape,
+        radius: obstacle.radius,
+        halfWidth: obstacle.halfWidth,
+        halfDepth: obstacle.halfDepth,
+        rotationY: obstacle.rotationY,
+        solid: true,
+        destructible: obstacle.destructible,
+        active: obstacle.active,
+      });
+    }
+    for (const item of this.scenery) {
+      if (!item.solid) continue;
+      this.staticColliders.push({
+        id: item.id,
+        source: "scenery",
+        x: item.x,
+        z: item.z,
+        shape: "circle",
+        radius: item.collisionRadius,
+        halfWidth: item.collisionRadius,
+        halfDepth: item.collisionRadius,
+        rotationY: item.rotationY,
+        solid: true,
+        destructible: false,
+        active: true,
+      });
+    }
+  }
+
+  private circleCollision(collider: RallyStaticCollider, x: number, z: number, vehicleRadius: number): RallyStaticCollision | null {
+    const dx = x - collider.x;
+    const dz = z - collider.z;
+    const distance = Math.hypot(dx, dz);
+    const minimumDistance = collider.radius + vehicleRadius;
+    if (distance >= minimumDistance) return null;
+    const normalLength = distance || 1;
+    return {
+      ...collider,
+      normalX: dx / normalLength,
+      normalZ: dz / normalLength,
+      penetration: minimumDistance - distance,
+    };
+  }
+
+  private boxCollision(collider: RallyStaticCollider, x: number, z: number, vehicleRadius: number): RallyStaticCollision | null {
+    const cosine = Math.cos(collider.rotationY);
+    const sine = Math.sin(collider.rotationY);
+    const offsetX = x - collider.x;
+    const offsetZ = z - collider.z;
+    const localX = offsetX * cosine + offsetZ * sine;
+    const localZ = -offsetX * sine + offsetZ * cosine;
+    const closestX = Math.max(-collider.halfWidth, Math.min(collider.halfWidth, localX));
+    const closestZ = Math.max(-collider.halfDepth, Math.min(collider.halfDepth, localZ));
+    const deltaX = localX - closestX;
+    const deltaZ = localZ - closestZ;
+    const distance = Math.hypot(deltaX, deltaZ);
+    if (distance > vehicleRadius) return null;
+    let localNormalX: number;
+    let localNormalZ: number;
+    let penetration: number;
+    if (distance > 0) {
+      localNormalX = deltaX / distance;
+      localNormalZ = deltaZ / distance;
+      penetration = vehicleRadius - distance;
+    } else {
+      const distanceToXFace = collider.halfWidth - Math.abs(localX);
+      const distanceToZFace = collider.halfDepth - Math.abs(localZ);
+      if (distanceToXFace < distanceToZFace) {
+        localNormalX = localX < 0 ? -1 : 1;
+        localNormalZ = 0;
+        penetration = vehicleRadius + distanceToXFace;
+      } else {
+        localNormalX = 0;
+        localNormalZ = localZ < 0 ? -1 : 1;
+        penetration = vehicleRadius + distanceToZFace;
+      }
+    }
+    return {
+      ...collider,
+      normalX: localNormalX * cosine - localNormalZ * sine,
+      normalZ: localNormalX * sine + localNormalZ * cosine,
+      penetration,
+    };
   }
 }
 
