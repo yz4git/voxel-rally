@@ -9,6 +9,7 @@ export interface RallyDemoHandle {
   setSteering(value: number | null): void;
   setThrottle(active: boolean): void;
   setBrake(active: boolean): void;
+  setBoost(active: boolean): void;
   setGhostEnabled(enabled: boolean): void;
   setRaceMode(mode: RallyMode): void;
   pause(): void;
