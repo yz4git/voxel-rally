@@ -5,6 +5,33 @@ import { RallyCar } from "../src/rally/RallyCar";
 import { RallyTrack, RALLY_TRACK_CONSTANTS } from "../src/rally/RallyTrack";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
+import { getRallyVisualTheme, rallyThemeColors, rallyThemeCss } from "../src/rally/RallyVisualTheme";
+
+test("rally visual themes provide distinct track identities and environment variants", () => {
+  const themes = rallyThemeColors();
+  assert.equal(themes.length, 3);
+  assert.equal(new Set(themes.map((theme) => theme.id)).size, 3);
+  for (const theme of themes) {
+    for (const value of Object.values(theme).filter((value): value is number => typeof value === "number")) {
+      assert.ok(Number.isInteger(value) && value >= 0 && value <= 0xffffff);
+      assert.match(rallyThemeCss(value), /^#[0-9a-f]{6}$/);
+    }
+  }
+
+  assert.equal(getRallyVisualTheme("track-01").id, "forest");
+  assert.equal(getRallyVisualTheme("track-02").id, "mountain");
+  assert.equal(getRallyVisualTheme("track-03").id, "badlands");
+  assert.notEqual(getRallyVisualTheme("track-01", "dry").road, getRallyVisualTheme("track-01", "wet").road);
+  assert.notEqual(getRallyVisualTheme("track-01", "dry").sky, getRallyVisualTheme("track-01", "sunset").sky);
+});
+
+test("tracks expose the canonical visual theme used by both renderers", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    assert.equal(track.visualTheme.id, track.id === "track-02" ? "mountain" : track.id === "track-03" ? "badlands" : "forest");
+    track.dispose();
+  }
+});
 
 test("track geometry is closed and its terrain front faces point upward", () => {
   const track = new RallyTrack();
