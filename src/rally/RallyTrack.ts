@@ -6,6 +6,7 @@ import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
 import type { RallyGraphicsQuality } from "./RallySettings";
+import { getRallyVisualTheme } from "./RallyVisualTheme";
 
 export interface TrackSample {
   x: number;
@@ -185,6 +186,7 @@ export class RallyTrack {
   readonly shortcutZones: readonly RallyShortcutZone[];
   readonly routeGraph: RallyRouteGraph | null;
   readonly environmentVariant: RallyEnvironmentVariant;
+  readonly visualTheme: ReturnType<typeof getRallyVisualTheme>;
   private readonly samples: TrackSample[];
   /** Cumulative XZ arc length of each closed-loop sample segment. */
   readonly segmentLengths: readonly number[];
@@ -215,6 +217,7 @@ export class RallyTrack {
     this.shortcutZones = [...(definition.shortcutZones ?? [])];
     this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
     this.environmentVariant = definition.environmentVariant ?? "dry";
+    this.visualTheme = getRallyVisualTheme(this.id, this.environmentVariant);
     const sampleData = this.createSamples();
     this.samples = sampleData.samples;
     this.segmentLengths = sampleData.segmentLengths;
@@ -529,12 +532,12 @@ export class RallyTrack {
     this.group.add(this.sceneryMesh);
     this.buildObstacleVisuals();
     this.samples.forEach((sample, index) => {
-      if (index === 0) this.group.add(this.createGate(sample, 0x61e6c1, "START"));
+      if (index === 0) this.group.add(this.createGate(sample, this.visualTheme.start, "START"));
     });
     this.checkpoints.forEach((fraction, index) => {
-      this.group.add(this.createGate(this.sampleAtDistance(this.length * fraction), 0xf4c86a, `CHECKPOINT ${index + 1}`));
+      this.group.add(this.createGate(this.sampleAtDistance(this.length * fraction), this.visualTheme.checkpoint, `CHECKPOINT ${index + 1}`));
     });
-    this.group.add(this.createGate(this.sampleCheckpoint(this.checkpoints.length), 0xff806d, "GOAL"));
+    this.group.add(this.createGate(this.sampleCheckpoint(this.checkpoints.length), this.visualTheme.goal, "GOAL"));
   }
 
   private buildTerrainMesh(): THREE.Mesh {
@@ -552,8 +555,8 @@ export class RallyTrack {
         const x = TERRAIN_MIN_X + column * TERRAIN_STEP;
         const y = this.groundHeight(x, z) - RALLY_CONFIG.track.terrainVisualEpsilon;
         const shade = 0.19 + ((row + column) % 3) * 0.025;
-        const tint = this.environmentVariant === "sunset" ? [1.12, 0.88, 0.72] : this.environmentVariant === "wet" ? [0.78, 0.88, 1.02] : [1, 1, 1];
-        color.setRGB((0.16 + shade * 0.35) * tint[0], (0.27 + shade * 0.55) * tint[1], (0.22 + shade * 0.35) * tint[2]);
+        color.set(this.visualTheme.terrain);
+        color.multiplyScalar(0.72 + shade);
         vertices[row][column] = appendVertex(positions, colors, x, y, z, color);
       }
     }
@@ -575,8 +578,8 @@ export class RallyTrack {
     const positions: number[] = [];
     const colors: number[] = [];
     const indices: number[] = [];
-    const roadColor = new THREE.Color(this.environmentVariant === "wet" ? 0x293d4d : this.environmentVariant === "sunset" ? 0x5b4c4d : 0x46596a);
-    const edgeColor = new THREE.Color(this.environmentVariant === "wet" ? 0x617985 : this.environmentVariant === "sunset" ? 0xa1796d : 0x8b9a9d);
+    const roadColor = new THREE.Color(this.visualTheme.road);
+    const edgeColor = new THREE.Color(this.visualTheme.roadEdge);
     const leftIndices: number[] = [];
     const rightIndices: number[] = [];
     const centerLeftIndices: number[] = [];
@@ -613,9 +616,10 @@ export class RallyTrack {
 
   private buildVoxelScenery(): THREE.InstancedMesh {
     const geometry = new THREE.BoxGeometry(3.6, 3.6, 3.6);
-    const material = new THREE.MeshLambertMaterial({ color: this.environmentVariant === "sunset" ? 0x9a7654 : this.environmentVariant === "wet" ? 0x4f6d68 : 0x6c8f58, flatShading: true });
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, this.scenery.length));
     const transform = new THREE.Object3D();
+    const color = new THREE.Color();
     let placed = 0;
     for (const item of this.scenery) {
       transform.position.set(item.x, item.y, item.z);
@@ -623,10 +627,14 @@ export class RallyTrack {
       transform.rotation.y = item.rotationY;
       transform.updateMatrix();
       mesh.setMatrixAt(placed, transform.matrix);
+      color.set(item.kind === "building" ? this.visualTheme.building : item.kind === "rock" ? this.visualTheme.rock : this.visualTheme.foliage);
+      color.multiplyScalar(0.86 + (placed % 3) * 0.07);
+      mesh.setColorAt(placed, color);
       placed += 1;
     }
     mesh.count = placed;
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     return mesh;
   }
 
@@ -710,9 +718,9 @@ export class RallyTrack {
       barrier: new THREE.BoxGeometry(2.8, 1.2, 0.65),
     };
     const materialByKind: Record<RallyObstacleKind, THREE.Material> = {
-      tree: new THREE.MeshLambertMaterial({ color: 0x2e6f4e, flatShading: true }),
-      rock: new THREE.MeshLambertMaterial({ color: 0x68737a, flatShading: true }),
-      barrier: new THREE.MeshLambertMaterial({ color: 0xe07c4d, flatShading: true }),
+      tree: new THREE.MeshLambertMaterial({ color: this.visualTheme.foliage, flatShading: true }),
+      rock: new THREE.MeshLambertMaterial({ color: this.visualTheme.rock, flatShading: true }),
+      barrier: new THREE.MeshLambertMaterial({ color: this.visualTheme.warning, flatShading: true }),
     };
     for (const obstacle of this.obstacles) {
       const mesh = new THREE.Mesh(geometryByKind[obstacle.kind], materialByKind[obstacle.kind]);
