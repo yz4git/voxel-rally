@@ -14,6 +14,7 @@ import { createRallySessionRuntime } from "./RallyRuntime";
 import { RallyTrack } from "./RallyTrack";
 import type { RallySettings } from "./RallySettings";
 import type { RallyMode, RallyStats } from "./RallyTypes";
+import type { RallyEnvironmentVariant } from "./RallySurface";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
@@ -44,6 +45,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     private readonly mount: HTMLElement,
     onStats: (stats: RallyStats) => void,
     trackId = "track-01",
+    environmentVariant?: RallyEnvironmentVariant,
   ) {
     this.onStats = onStats;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -55,14 +57,15 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.mount.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x8ed4e2);
-    this.scene.fog = new THREE.Fog(0x8ed4e2, 70, 190);
+    const skyColor = environmentVariant === "wet" ? 0x6f879a : environmentVariant === "sunset" ? 0xc17d66 : 0x8ed4e2;
+    this.scene.background = new THREE.Color(skyColor);
+    this.scene.fog = new THREE.Fog(skyColor, 70, environmentVariant === "wet" ? 170 : 190);
     this.scene.add(new THREE.HemisphereLight(0xd8fbff, 0x33402a, 2.0));
     const sun = new THREE.DirectionalLight(0xfff1c4, 2.6);
     sun.position.set(-40, 80, 30);
     this.scene.add(sun);
 
-    const session = createRallySessionRuntime(trackId);
+    const session = createRallySessionRuntime(trackId, "compact", environmentVariant);
     this.track = session.track;
     this.car = session.car;
     this.race = session.race;
@@ -134,6 +137,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.chaseCamera.setShakeEnabled(settings.cameraShake);
     this.audio.setSoundEnabled(settings.soundEnabled);
     this.audio.setMusicEnabled(settings.musicEnabled);
+    this.effects.setQuality(settings.graphicsQuality);
+    this.track.setGraphicsQuality(settings.graphicsQuality);
     const pixelRatio = settings.graphicsQuality === "low" ? 0.9 : settings.graphicsQuality === "high" ? 2 : 1.5;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio));
     this.resize();
