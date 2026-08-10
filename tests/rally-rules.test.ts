@@ -17,7 +17,7 @@ import { rallyModeShowsAI, rallyPositionChange, RallyRaceMode } from "../src/ral
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
 import { createRallyTrack, getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
-import { TRACK_01_DEFINITION } from "../src/rally/TrackDefinition";
+import { TRACK_01_DEFINITION, type RallyTrackDefinition } from "../src/rally/TrackDefinition";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
 import { RALLY_VEHICLES } from "../src/rally/VehicleDefinition";
@@ -29,7 +29,7 @@ import { evaluateRallyDrift } from "../src/rally/RallyDrift";
 import { rallyDestructionBoostReward } from "../src/rally/RallyDestruction";
 import { evaluateRallyLanding, rallyLandingBoostReward } from "../src/rally/RallyLanding";
 import { evaluateRallySteeringAssist, RALLY_STEERING_ASSIST_CONSTANTS } from "../src/rally/RallySteeringAssist";
-import { evaluateRallyRoadAssist, roadEdgePressure } from "../src/rally/RallyRoadAssist";
+import { evaluateRallyRoadAssist, roadEdgePressure, safeLaneHalfWidth, worldCrossTrackVelocity } from "../src/rally/RallyRoadAssist";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -340,6 +340,141 @@ test("smart mobile throttle stays open on straights and plans speed before a hai
   assert.ok(cornerResult.virtualBrake > 0);
   assert.ok(boostResult.autoThrottleScale >= 0.9);
   assert.equal(boostResult.virtualBrake, 0);
+});
+
+test("strong road follow turns a neutral car while lane targets remain distinct", () => {
+  const straight = { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 20, recommendedSpeed: 28 };
+  const base = {
+    playerSteer: 0,
+    throttle: 1,
+    lateralDistance: 0,
+    roadHalfWidth: 5,
+    vehicleHalfWidth: 1,
+    heading: 0,
+    trackHeading: 0,
+    speed: 20,
+    forwardVelocity: 20,
+    lateralVelocity: 0,
+    upcomingTurn: straight,
+    mobileArcade: true,
+    mode: "strong" as const,
+  };
+  const neutral = evaluateRallyRoadAssist({ ...base, targetLane: 0 });
+  const left = evaluateRallyRoadAssist({
+    ...base,
+    targetLane: -0.7,
+    upcomingTurn: { ...straight, strength: 0.7, direction: 1, headingDelta: 0.42, targetHeading: 0.42 },
+  });
+  const center = evaluateRallyRoadAssist({ ...base, targetLane: 0 });
+  const right = evaluateRallyRoadAssist({ ...base, targetLane: 0.7 });
+  assert.equal(neutral.roadFollowSteer, 0);
+  assert.ok(left.roadFollowSteer > 0, "a positive future road bend gets feed-forward steering");
+  assert.ok(left.desiredLateralDistance < center.desiredLateralDistance);
+  assert.ok(center.desiredLateralDistance < right.desiredLateralDistance);
+  assert.ok(left.laneSteer < 0);
+  assert.equal(center.laneSteer, 0);
+  assert.ok(right.laneSteer > 0);
+  const safeHalfWidth = safeLaneHalfWidth(base.roadHalfWidth, base.vehicleHalfWidth);
+  assert.ok(Math.abs(left.desiredLateralDistance) <= safeHalfWidth);
+  assert.ok(Math.abs(right.desiredLateralDistance) <= safeHalfWidth);
+});
+
+test("world-space cross-track stability detects angled outward motion and preserves inward motion", () => {
+  const tangentX = 0.6;
+  const tangentZ = 0.8;
+  const normalX = tangentZ;
+  const normalZ = -tangentX;
+  const alongX = tangentX * 18;
+  const alongZ = tangentZ * 18;
+  const outwardX = alongX + normalX * 3;
+  const outwardZ = alongZ + normalZ * 3;
+  const inwardX = alongX - normalX * 3;
+  const inwardZ = alongZ - normalZ * 3;
+  assert.ok(Math.abs(worldCrossTrackVelocity(outwardX, outwardZ, tangentX, tangentZ) - 3) < 0.0001);
+  assert.ok(Math.abs(worldCrossTrackVelocity(inwardX, inwardZ, tangentX, tangentZ) + 3) < 0.0001);
+
+  // Reconstruct the same world velocity from a car that is pointing 30° away
+  // from the road. This catches the old car-local-lateral sign mistake.
+  const carHeading = Math.PI / 6;
+  const carForwardX = Math.sin(carHeading);
+  const carForwardZ = Math.cos(carHeading);
+  const carRightX = Math.cos(carHeading);
+  const carRightZ = -Math.sin(carHeading);
+  const localForward = outwardX * carForwardX + outwardZ * carForwardZ;
+  const localLateral = outwardX * carRightX + outwardZ * carRightZ;
+  const reconstructedX = carForwardX * localForward + carRightX * localLateral;
+  const reconstructedZ = carForwardZ * localForward + carRightZ * localLateral;
+  assert.ok(Math.abs(worldCrossTrackVelocity(reconstructedX, reconstructedZ, tangentX, tangentZ) - 3) < 0.0001);
+
+  const turn = { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 20, recommendedSpeed: 28 };
+  const common = {
+    playerSteer: 0,
+    throttle: 1,
+    lateralDistance: 4.1,
+    predictedLateralDistance: 4.2,
+    roadHalfWidth: 5,
+    vehicleHalfWidth: 1,
+    heading: 0,
+    trackHeading: 0,
+    speed: 20,
+    forwardVelocity: 18,
+    lateralVelocity: 0,
+    upcomingTurn: turn,
+    mobileArcade: true,
+    mode: "strong" as const,
+  };
+  const outward = evaluateRallyRoadAssist({ ...common, crossTrackVelocity: 3 });
+  const inward = evaluateRallyRoadAssist({ ...common, crossTrackVelocity: -3 });
+  assert.ok(outward.lateralVelocityScale < 1);
+  assert.equal(inward.lateralVelocityScale, 1);
+});
+
+test("braking-distance planning starts before the corner and leaves a straight open", () => {
+  const base = {
+    playerSteer: 0,
+    throttle: 1,
+    lateralDistance: 0,
+    roadHalfWidth: 5,
+    vehicleHalfWidth: 1,
+    heading: 0,
+    trackHeading: 0,
+    speed: 27,
+    forwardVelocity: 27,
+    lateralVelocity: 0,
+    mobileArcade: true,
+    mode: "strong" as const,
+  };
+  const straight = evaluateRallyRoadAssist({
+    ...base,
+    upcomingTurn: { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 40, recommendedSpeed: 28, brakingDistance: 0 },
+  });
+  const hairpinTurn = {
+    strength: 0.95,
+    direction: 1,
+    headingDelta: 0.9,
+    distanceAhead: 38,
+    recommendedSpeed: 15,
+    brakingDistance: 31,
+    requiredDeceleration: 12,
+    targetHeading: 0.9,
+  };
+  const hairpin = evaluateRallyRoadAssist({
+    ...base,
+    upcomingTurn: hairpinTurn,
+  });
+  const belowTarget = evaluateRallyRoadAssist({
+    ...base,
+    speed: 15,
+    forwardVelocity: 15,
+    upcomingTurn: { ...hairpinTurn, brakingDistance: 0 },
+  });
+  assert.equal(straight.autoThrottleScale, 1);
+  assert.equal(straight.virtualBrake, 0);
+  assert.ok(hairpin.brakingDistance > 0);
+  assert.ok(hairpin.autoThrottleScale < 1);
+  assert.ok(hairpin.virtualBrake > 0);
+  assert.equal(belowTarget.autoThrottleScale, 1);
+  assert.equal(belowTarget.virtualBrake, 0);
 });
 
 test("contextual auto drift requires a matching upcoming corner and ignores recovery input", () => {
@@ -1560,6 +1695,165 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
   }
 });
 
+interface HumanLikeMobileLap {
+  phase: string;
+  lapTime: number;
+  offRoadTime: number;
+  maximumLateralRatio: number;
+  recoveryCount: number;
+  respawnCount: number;
+  safetyBlockHits: number;
+  averageSpeed: number;
+  autoDriftCount: number;
+}
+
+/**
+ * A deliberately imperfect touch player for the mobile acceptance tests.
+ * It only samples the current query and the shared upcoming-turn summary at
+ * 15 Hz, then adds reaction delay, small thumb noise, and a late edge
+ * correction. It never calculates an ideal steering angle from a future point.
+ */
+function runHumanLikeMobileLap(definition: RallyTrackDefinition | undefined): HumanLikeMobileLap {
+  const track = new RallyTrack(definition);
+  const car = new RallyCar(track);
+  const race = new RallyRace(track, car, false, false, "strong");
+  race.setMobileArcadeInput(true);
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.beginRelativeSteering(37, 400);
+  race.start();
+  const initialSafetyBlocks = track.obstacles.filter((obstacle) => obstacle.kind === "safety-block" && obstacle.active).length;
+  const updateEveryFrames = 4; // 15 Hz input updates at a 60 Hz simulation.
+  const delayedCommands = [0, 0, 0]; // 0.20 seconds of reaction delay.
+  let delayedCommand = 0;
+  let offRoadTime = 0;
+  let maximumLateralRatio = 0;
+  let recoveryCount = 0;
+  let wasOffRoad = false;
+  let speedTotal = 0;
+  let simulatedFrames = 0;
+  for (let frame = 0; frame < 18000 && race.phase !== "finished"; frame += 1) {
+    const context = race.mobileDrivingContext();
+    const query = track.queryAt(car.position.x, car.position.z);
+    if (frame % updateEveryFrames === 0) {
+      const turn = track.upcomingTurnAt(query, Math.abs(car.speed), car.boostActive);
+      let requestedSteer = turn.direction * Math.min(0.18, 0.02 + turn.strength * 0.08);
+      const lateralRatio = Math.abs(query.lateralDistance) / Math.max(0.1, query.roadHalfWidth);
+      if (lateralRatio > 0.8) {
+        // Human correction is intentionally late and bounded; Road Follow is
+        // responsible for the main curve, not this test controller.
+        requestedSteer = -Math.sign(query.lateralDistance) * Math.min(0.35, (lateralRatio - 0.8) * 1.8);
+      }
+      requestedSteer += Math.sin(frame * 0.71) * 0.015;
+      requestedSteer = Math.max(-0.5, Math.min(0.5, requestedSteer));
+      delayedCommands.push(requestedSteer);
+      delayedCommand = delayedCommands.shift() ?? 0;
+    }
+    // Relative touch steering is the real input path: a negative displacement
+    // produces a positive game steer after the mobile-only direction mapping.
+    input.updateRelativeSteering(37, 400 - delayedCommand * 125);
+    race.update(input.snapshot(1 / 60, context), 1 / 60);
+    const after = track.queryAt(car.position.x, car.position.z);
+    const lateralRatio = Math.abs(after.lateralDistance) / Math.max(0.1, after.roadHalfWidth);
+    const offRoad = lateralRatio > 1;
+    maximumLateralRatio = Math.max(maximumLateralRatio, lateralRatio);
+    if (offRoad) offRoadTime += 1 / 60;
+    if (offRoad && !wasOffRoad) recoveryCount += 1;
+    wasOffRoad = offRoad;
+    speedTotal += Math.abs(car.speed);
+    simulatedFrames += 1;
+    assert.ok(Number.isFinite(car.position.x) && Number.isFinite(car.position.y) && Number.isFinite(car.position.z));
+    assert.ok(Number.isFinite(car.speed) && Number.isFinite(car.heading));
+  }
+  const result: HumanLikeMobileLap = {
+    phase: race.phase,
+    lapTime: race.lapTime,
+    offRoadTime,
+    maximumLateralRatio,
+    recoveryCount,
+    respawnCount: car.respawnCount,
+    safetyBlockHits: initialSafetyBlocks - track.obstacles.filter((obstacle) => obstacle.kind === "safety-block" && obstacle.active).length,
+    averageSpeed: speedTotal / Math.max(1, simulatedFrames),
+    autoDriftCount: car.driftCount,
+  };
+  car.dispose();
+  track.dispose();
+  return result;
+}
+
+test("Strong road follow keeps a neutral Track 01 mobile car on the road", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const race = new RallyRace(track, car, false, false, "strong");
+  race.setMobileArcadeInput(true);
+  race.start();
+  let roadFollowSeen = false;
+  let offRoadTime = 0;
+  for (let frame = 0; frame < 1200; frame += 1) {
+    race.update({ throttle: 1, brake: 0, steer: 0, boost: false }, 1 / 60);
+    roadFollowSeen ||= Math.abs(race.telemetry().roadFollowSteer) > 0.05;
+    const query = track.queryAt(car.position.x, car.position.z);
+    if (Math.abs(query.lateralDistance) > query.roadHalfWidth) offRoadTime += 1 / 60;
+  }
+  assert.equal(roadFollowSeen, true);
+  assert.ok(offRoadTime < 0.5, `neutral road follow left the course for ${offRoadTime.toFixed(2)}s`);
+  car.dispose();
+  track.dispose();
+});
+
+test("Human-like Strong mobile input completes all three tracks without relying on perfect steering", () => {
+  const forest = runHumanLikeMobileLap(undefined);
+  const mountain = runHumanLikeMobileLap(TRACK_02);
+  const badlandsSafe = runHumanLikeMobileLap(TRACK_03);
+  assert.equal(forest.phase, "finished", JSON.stringify(forest));
+  assert.equal(mountain.phase, "finished", JSON.stringify(mountain));
+  assert.equal(badlandsSafe.phase, "finished", JSON.stringify(badlandsSafe));
+  assert.ok(forest.offRoadTime < 1, JSON.stringify(forest));
+  assert.ok(mountain.offRoadTime < 2.5, JSON.stringify(mountain));
+  assert.ok(badlandsSafe.offRoadTime < 2.5, JSON.stringify(badlandsSafe));
+  assert.ok(forest.respawnCount <= 1, JSON.stringify(forest));
+  assert.ok(mountain.respawnCount <= 1, JSON.stringify(mountain));
+  assert.ok(badlandsSafe.respawnCount <= 1, JSON.stringify(badlandsSafe));
+  assert.ok(forest.averageSpeed > 10, JSON.stringify(forest));
+  assert.ok(mountain.averageSpeed > 10, JSON.stringify(mountain));
+  assert.ok(badlandsSafe.averageSpeed > 10, JSON.stringify(badlandsSafe));
+});
+
+test("road-follow simulation is deterministic at 30, 60, and 120 fps render cadence", () => {
+  const simulate = (renderDelta: number) => {
+    const track = new RallyTrack();
+    const car = new RallyCar(track);
+    const race = new RallyRace(track, car, false, false, "strong");
+    race.setMobileArcadeInput(true);
+    race.start();
+    for (let frame = 0; frame < Math.round(5 / renderDelta); frame += 1) {
+      race.update({ throttle: 1, brake: 0, steer: 0, boost: false }, renderDelta);
+    }
+    const telemetry = race.telemetry();
+    const result = {
+      x: car.position.x,
+      y: car.position.y,
+      z: car.position.z,
+      heading: car.heading,
+      speed: car.speed,
+      targetLane: telemetry.targetLane,
+      crossTrackVelocity: telemetry.crossTrackVelocity,
+      offRoad: Math.abs(track.queryAt(car.position.x, car.position.z).lateralDistance) > track.queryAt(car.position.x, car.position.z).roadHalfWidth,
+    };
+    car.dispose();
+    track.dispose();
+    return result;
+  };
+  const at30 = simulate(1 / 30);
+  const at60 = simulate(1 / 60);
+  const at120 = simulate(1 / 120);
+  for (const key of ["x", "y", "z", "heading", "speed", "targetLane", "crossTrackVelocity"] as const) {
+    assert.ok(Math.abs(at30[key] - at60[key]) < 0.0001, `${key} differs at 30fps`);
+    assert.ok(Math.abs(at120[key] - at60[key]) < 0.0001, `${key} differs at 120fps`);
+  }
+  assert.equal(at30.offRoad, at60.offRoad);
+  assert.equal(at120.offRoad, at60.offRoad);
+});
+
 test("real mobile RallyInput pipeline completes Track 01 and survives Track 02 hairpins", () => {
   const drive = (definition: typeof TRACK_02 | typeof TRACK_03 | undefined, frameLimit: number) => {
     const track = new RallyTrack(definition);
@@ -1604,7 +1898,8 @@ test("real mobile RallyInput pipeline completes Track 01 and survives Track 02 h
   const badlands = drive(TRACK_03, 3600);
   assert.equal(forest.phase, "finished", JSON.stringify(forest));
   assert.equal(mountain.phase, "finished", JSON.stringify(mountain));
-  assert.ok(badlands.checkpoints >= 1, JSON.stringify(badlands));
+  assert.equal(badlands.phase, "finished", JSON.stringify(badlands));
+  assert.equal(badlands.checkpoints, 3, JSON.stringify(badlands));
 });
 
 test("AI completes Track 01 with shared physics and no teleport step", () => {
