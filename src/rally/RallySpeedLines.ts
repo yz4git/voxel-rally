@@ -1,0 +1,71 @@
+import * as THREE from "three";
+import type { RallyGraphicsQuality } from "./RallySettings";
+
+const MAX_SPEED_LINES = 12;
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+/** A tiny camera-space line pool used to sell speed without post-processing. */
+export class RallySpeedLines {
+  readonly group = new THREE.Group();
+  private readonly positions = new Float32Array(MAX_SPEED_LINES * 2 * 3);
+  private readonly geometry = new THREE.BufferGeometry();
+  private readonly material = new THREE.LineBasicMaterial({
+    color: 0xe6fbff,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+  });
+  private readonly lines: THREE.LineSegments;
+  private enabled = true;
+  private intensity = 1;
+
+  constructor() {
+    this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    this.lines = new THREE.LineSegments(this.geometry, this.material);
+    this.lines.frustumCulled = false;
+    this.lines.renderOrder = 1000;
+    this.group.add(this.lines);
+    this.group.frustumCulled = false;
+  }
+
+  setQuality(quality: RallyGraphicsQuality): void {
+    this.enabled = quality !== "low";
+    this.intensity = quality === "high" ? 1 : 0.72;
+    if (!this.enabled) this.material.opacity = 0;
+  }
+
+  update(speed: number): void {
+    const speedFactor = clamp(Math.abs(speed) / 28, 0, 1);
+    if (!this.enabled || speedFactor < 0.42) {
+      this.material.opacity = 0;
+      return;
+    }
+    this.material.opacity = (speedFactor - 0.36) * 0.22 * this.intensity;
+    for (let index = 0; index < MAX_SPEED_LINES; index += 1) {
+      const side = index % 2 === 0 ? -1 : 1;
+      const band = Math.floor(index / 2);
+      const y = -1.05 + (band % 3) * 0.72;
+      const outer = 1.55 + (band % 2) * 0.32;
+      const startX = side * outer;
+      const endX = side * (outer - (0.12 + speedFactor * 0.52));
+      const start = index * 6;
+      this.positions[start] = startX;
+      this.positions[start + 1] = y;
+      this.positions[start + 2] = -2.2 - (band % 2) * 0.2;
+      this.positions[start + 3] = endX;
+      this.positions[start + 4] = y + (band % 2 === 0 ? 0.02 : -0.02);
+      this.positions[start + 5] = this.positions[start + 2] - 0.05;
+    }
+    (this.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}
+
