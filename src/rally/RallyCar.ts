@@ -75,6 +75,12 @@ export class RallyCar {
   private visualCompression = 0;
   private visualRecoil = 0;
   private driftDuration = 0;
+  private driftForwardDistance = 0;
+  private driftCourseProgressDistance = 0;
+  private driftSamePlaceTime = 0;
+  private driftControlStability = 1;
+  private lastDriftSteer = 0;
+  private lastTrackProgress = 0;
   private driftEventTimer = 0;
   private rewardTimer = 0;
   private landingTimer = 0;
@@ -132,12 +138,18 @@ export class RallyCar {
     this.visualCompression = 0;
     this.visualRecoil = 0;
     this.driftDuration = 0;
+    this.driftForwardDistance = 0;
+    this.driftCourseProgressDistance = 0;
+    this.driftSamePlaceTime = 0;
+    this.driftControlStability = 1;
+    this.lastDriftSteer = 0;
     this.driftEventTimer = 0;
     this.rewardTimer = 0;
     this.landingTimer = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
+    this.lastTrackProgress = 0;
     this.lastSafeTransform.x = this.position.x;
     this.lastSafeTransform.y = this.position.y;
     this.lastSafeTransform.z = this.position.z;
@@ -175,6 +187,13 @@ export class RallyCar {
       && this.grounded;
     if (driftRequested) {
       this.drifting = true;
+      if (!wasDrifting) {
+        this.driftForwardDistance = 0;
+        this.driftCourseProgressDistance = 0;
+        this.driftSamePlaceTime = 0;
+        this.driftControlStability = 1;
+        this.lastDriftSteer = steer;
+      }
     } else if (brake < 0.05 || Math.abs(steer) < 0.05 || Math.abs(this.forwardVelocity) < 3) {
       this.drifting = false;
     }
@@ -242,6 +261,22 @@ export class RallyCar {
     const query = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = query.segmentIndex;
     this.surface = query.surface;
+    const courseProgressDelta = this.forwardProgressDelta(this.lastTrackProgress, query.progress);
+    this.lastTrackProgress = query.progress;
+    if (this.drifting) {
+      this.driftForwardDistance += Math.max(0, this.forwardVelocity) * delta;
+      const progressDistance = courseProgressDelta * this.track.length;
+      this.driftCourseProgressDistance += progressDistance;
+      this.driftSamePlaceTime = progressDistance < 0.05
+        ? this.driftSamePlaceTime + delta
+        : Math.max(0, this.driftSamePlaceTime - delta * 2);
+      this.driftControlStability = approach(
+        this.driftControlStability,
+        1 - Math.min(1, Math.abs(steer - this.lastDriftSteer) / 0.65),
+        Math.min(1, delta * 8),
+      );
+      this.lastDriftSteer = steer;
+    }
     let suspension = this.sampleSuspension(query.segmentIndex);
     const targetGroundY = suspension.averageGround + CAR_HEIGHT;
     const heightError = targetGroundY - this.position.y;
@@ -361,6 +396,10 @@ export class RallyCar {
       duration: this.driftDuration + delta,
       surface: this.surface,
       grounded: this.grounded,
+      courseProgressDistance: this.driftCourseProgressDistance,
+      forwardDistance: this.driftForwardDistance,
+      controlStability: this.driftControlStability,
+      samePlaceTime: this.driftSamePlaceTime,
     });
     if (this.drifting && driftEvaluation.eligible) {
       this.driftDuration += delta;
@@ -373,6 +412,10 @@ export class RallyCar {
         this.driftEventTimer = 1.2;
       }
       this.driftDuration = 0;
+      this.driftForwardDistance = 0;
+      this.driftCourseProgressDistance = 0;
+      this.driftSamePlaceTime = 0;
+      this.driftControlStability = 1;
       this.driftGrade = this.driftEventTimer > 0 ? this.driftGrade : "NONE";
     }
     this.driftEventTimer = Math.max(0, this.driftEventTimer - delta);
@@ -551,6 +594,10 @@ export class RallyCar {
     this.landingGrade = "NONE";
     this.landingTimer = 0;
     this.driftDuration = 0;
+    this.driftForwardDistance = 0;
+    this.driftCourseProgressDistance = 0;
+    this.driftSamePlaceTime = 0;
+    this.driftControlStability = 1;
     this.driftEventTimer = 0;
     this.driftGrade = "NONE";
     this.boostEnergy = 0;
@@ -575,6 +622,13 @@ export class RallyCar {
       && this.position.z <= RALLY_CONFIG.vehicle.recoveryMaxZ
       && this.position.y >= RALLY_CONFIG.vehicle.recoveryMinY
       && this.position.y <= RALLY_CONFIG.vehicle.recoveryMaxY;
+  }
+
+  private forwardProgressDelta(previous: number, current: number): number {
+    const delta = current - previous;
+    if (delta >= 0) return Math.min(delta, 0.25);
+    if (delta < -0.5) return current + 1 - previous;
+    return 0;
   }
 
   private buildVisual(): void {
