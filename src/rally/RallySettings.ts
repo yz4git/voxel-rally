@@ -95,6 +95,7 @@ export function resetRallySaveData(): void {
     "voxel-rally.ghost.v2",
     "voxel-rally.ghost.v3",
     "voxel-rally.championship.v1",
+    "voxel-rally.championship-run.v1",
   ]) {
     try {
       target.removeItem(key);
