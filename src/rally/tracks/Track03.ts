@@ -77,6 +77,10 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-wall-02", x: 34, z: 65, radius: 2.3, kind: "wall", destructible: true },
     { id: "badlands-wall-03", x: 15, z: 132, radius: 2.6, kind: "wall", destructible: true },
   ],
+  safetyBlockZones: [
+    { id: "badlands-outer-blocks", startProgress: 0.51, endProgress: 0.55, side: "left", offset: 14, spacing: 3.8, blockType: "voxel-safety" },
+    { id: "badlands-ruin-blocks", startProgress: 0.59, endProgress: 0.65, side: "left", offset: 14, spacing: 3.8, blockType: "voxel-safety" },
+  ],
   routeGraph: {
     startNodeId: "start",
     finishNodeId: "finish",
