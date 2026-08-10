@@ -57,6 +57,9 @@ export const TRACK_01: RallyTrackDefinition = {
     { id: "tree-02", x: 6, z: 148, radius: 1.8, kind: "tree" },
     { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "wall", destructible: true },
   ],
+  safetyBlockZones: [
+    { id: "forest-safety-corner", startProgress: 0.32, endProgress: 0.39, side: "right", offset: 2.1, spacing: 3.1, blockType: "voxel-safety" },
+  ],
   scenery: { count: 72, radiusX: 38, radiusZ: 82 },
   medalTimes: { gold: 30, silver: 36, bronze: 45 },
 };
