@@ -33,14 +33,14 @@ const INITIAL_STATS: RallyStats = {
   ghostDelta: null,
   ghostState: "near",
   environmentVariant: "dry",
-  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, airTime: 0 },
+  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0 },
   mode: "time-attack",
   position: 1,
   racers: 1,
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostActive: false, grounded: true },
   vehicleId: "compact",
   renderer: "webgl",
 };
@@ -74,6 +74,7 @@ export default function Home() {
   const steerPointerRef = useRef<number | null>(null);
   const gasPointersRef = useRef(new Set<number>());
   const brakePointersRef = useRef(new Set<number>());
+  const boostPointersRef = useRef(new Set<number>());
   const demoRef = useRef<RallyDemoHandle | null>(null);
   const championshipRef = useRef<RallyChampionship | null>(null);
   const finishRecordedRef = useRef(false);
@@ -202,23 +203,25 @@ export default function Home() {
     updateSteer(event);
   };
 
-  const pressPedal = (kind: "gas" | "brake", event: ReactPointerEvent<HTMLButtonElement>) => {
+  const pressPedal = (kind: "gas" | "brake" | "boost", event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    const pointers = kind === "gas" ? gasPointersRef.current : brakePointersRef.current;
+    const pointers = kind === "gas" ? gasPointersRef.current : kind === "brake" ? brakePointersRef.current : boostPointersRef.current;
     if (pointers.size === 0) {
       if (kind === "gas") demoRef.current?.setThrottle(true);
-      else demoRef.current?.setBrake(true);
+      else if (kind === "brake") demoRef.current?.setBrake(true);
+      else demoRef.current?.setBoost(true);
     }
     pointers.add(event.pointerId);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const releasePedal = (kind: "gas" | "brake", event: ReactPointerEvent<HTMLButtonElement>) => {
-    const pointers = kind === "gas" ? gasPointersRef.current : brakePointersRef.current;
+  const releasePedal = (kind: "gas" | "brake" | "boost", event: ReactPointerEvent<HTMLButtonElement>) => {
+    const pointers = kind === "gas" ? gasPointersRef.current : kind === "brake" ? brakePointersRef.current : boostPointersRef.current;
     pointers.delete(event.pointerId);
     if (pointers.size === 0) {
       if (kind === "gas") demoRef.current?.setThrottle(false);
-      else demoRef.current?.setBrake(false);
+      else if (kind === "brake") demoRef.current?.setBrake(false);
+      else demoRef.current?.setBoost(false);
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -280,6 +283,10 @@ export default function Home() {
           <div className="hud-card hud-speed">
             <span>SPEED</span>
             <strong>{stats.speedKph}<small> KM/H</small></strong>
+          </div>
+          <div className="hud-card hud-boost">
+            <span>BOOST</span>
+            <strong>{Math.round(stats.vehicle.boostEnergy * 100)}<small>%</small></strong>
           </div>
           {(stats.vehicle.drifting || stats.vehicle.driftGrade !== "NONE") && <div className="hud-card hud-drift">
             <span>DRIFT</span>
@@ -357,6 +364,14 @@ export default function Home() {
             onPointerCancel={(event) => releasePedal("gas", event)}
           >
             GAS
+          </button>
+          <button
+            className={`pedal-button boost-button${stats.vehicle.boostActive ? " active" : ""}`}
+            onPointerDown={(event) => pressPedal("boost", event)}
+            onPointerUp={(event) => releasePedal("boost", event)}
+            onPointerCancel={(event) => releasePedal("boost", event)}
+          >
+            BOOST
           </button>
         </div>
 
