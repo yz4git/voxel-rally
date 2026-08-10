@@ -158,8 +158,10 @@ export class RallyAIDriver {
       this.profile.obstacleLookAhead,
       RALLY_CONFIG.vehicle.bodyWidth,
     );
-    if (obstacle) {
-      targetSpeed *= obstacle.destructible ? this.personality.destructibleSpeedRatio : 0.35;
+    const isSafetyBlock = obstacle?.source === "obstacle"
+      && this.track.obstacles.some((candidate) => candidate.id === obstacle.id && candidate.kind === "safety-block");
+    if (obstacle && !isSafetyBlock) {
+      targetSpeed *= isSafetyBlock ? 0.92 : obstacle.destructible ? this.personality.destructibleSpeedRatio : 0.35;
       if (obstacle.destructible) {
         // A destructible shortcut must be approached with enough momentum to
         // break it. Slowing below the shared break threshold leaves an AI
@@ -168,7 +170,11 @@ export class RallyAIDriver {
         targetSpeed = Math.max(targetSpeed, breakSpeed + 0.8);
       }
       const obstacleSide = (obstacle.x - this.car.position.x) * rightX + (obstacle.z - this.car.position.z) * rightZ;
-      steer += obstacleSide >= 0 ? -0.9 : 0.9;
+      // Safety rows are a forgiving roadside boundary, not a racing target.
+      // Avoid them decisively while keeping the shared RallyCar collision as
+      // the final fallback if a line still clips a block.
+      const avoidanceStrength = 0.9;
+      steer += obstacleSide >= 0 ? -avoidanceStrength : avoidanceStrength;
     }
 
     for (const other of this.traffic) {
