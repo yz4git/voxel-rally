@@ -261,6 +261,7 @@ export class RallyRace {
       telemetry: this.telemetry(),
       mode: "time-attack",
       position: 1,
+      positionChange: 0,
       racers: 1,
       bestSplits: this.bestSplits,
       message: this.message,
