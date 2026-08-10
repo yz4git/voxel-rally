@@ -5,7 +5,7 @@ import type { RallyDemoHandle } from "../src/rally/RallyDemo";
 import { RallyCanvasPreview } from "../src/rally/RallyCanvasPreview";
 import { RallyWebGLDemo } from "../src/rally/RallyWebGLDemo";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
-import { RallyChampionship, loadRallyChampionship } from "../src/rally/RallyChampionship";
+import { RallyChampionship, loadRallyChampionship, loadRallyChampionshipRun, RALLY_CHAMPIONSHIP_TRACK_ORDER } from "../src/rally/RallyChampionship";
 import { listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
 import { DEFAULT_RALLY_SETTINGS, loadRallySettings, resetRallySaveData, saveRallySettings, type RallySettings } from "../src/rally/RallySettings";
 import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
@@ -54,6 +54,10 @@ function formatGhostDelta(delta: number | null): string {
   return `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
 }
 
+function championshipTrackForRound(round: number): string {
+  return RALLY_CHAMPIONSHIP_TRACK_ORDER[round] ?? RALLY_CHAMPIONSHIP_TRACK_ORDER[0];
+}
+
 export default function Home() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const steerZoneRef = useRef<HTMLDivElement>(null);
@@ -66,10 +70,17 @@ export default function Home() {
   const [stats, setStats] = useState(INITIAL_STATS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<RallySettings>(() => loadRallySettings());
-  const [raceMode, setRaceMode] = useState<RallyMode>("time-attack");
+  const [championshipRun, setChampionshipRun] = useState(() => loadRallyChampionshipRun());
+  const [raceMode, setRaceMode] = useState<RallyMode>(() => {
+    const run = loadRallyChampionshipRun();
+    return run.results.length > 0 && !run.finished ? "championship" : "time-attack";
+  });
   const [difficulty, setDifficulty] = useState<AIDriverProfile["id"]>("normal");
   const [vehicleClass, setVehicleClass] = useState<RallyVehicleId>(() => loadRallySettings().selectedVehicle);
-  const [trackId, setTrackId] = useState("track-01");
+  const [trackId, setTrackId] = useState(() => {
+    const run = loadRallyChampionshipRun();
+    return run.results.length > 0 && !run.finished ? championshipTrackForRound(run.currentRound) : "track-01";
+  });
   const [progression, setProgression] = useState(() => loadRallyChampionship());
   const [previewError, setPreviewError] = useState<string | null>(null);
 
@@ -145,10 +156,13 @@ export default function Home() {
   }, [vehicleClass]);
 
   useEffect(() => {
-    if (stats.phase !== "racing") finishRecordedRef.current = false;
+    if (stats.phase === "ready") finishRecordedRef.current = false;
     if (raceMode !== "championship" || stats.phase !== "finished" || finishRecordedRef.current) return;
-    const result = championshipRef.current?.record({ trackId: stats.trackId, position: stats.position, medal: stats.medal ?? null });
-    if (result) setProgression(result);
+    const result = championshipRef.current?.recordRound({ trackId: stats.trackId, position: stats.position, medal: stats.medal ?? null });
+    if (result) {
+      setProgression(result.save);
+      setChampionshipRun(result.run);
+    }
     finishRecordedRef.current = true;
   }, [raceMode, stats.phase, stats.trackId, stats.position, stats.medal]);
 
@@ -200,8 +214,45 @@ export default function Home() {
     }
   };
 
-  const startRace = () => demoRef.current?.startRace();
+  const beginChampionship = () => {
+    const run = championshipRef.current?.startRun();
+    if (!run) return;
+    finishRecordedRef.current = false;
+    setChampionshipRun(run);
+    setTrackId(championshipTrackForRound(run.currentRound));
+  };
+
+  const selectRaceMode = (mode: RallyMode) => {
+    if (mode === "championship") {
+      const run = championshipRef.current?.run;
+      if (!run || run.finished || run.results.length === 0) beginChampionship();
+      else {
+        setChampionshipRun(run);
+        setTrackId(championshipTrackForRound(run.currentRound));
+      }
+    }
+    setRaceMode(mode);
+  };
+
+  const startRace = () => {
+    if (raceMode === "championship" && (championshipRun.finished || championshipRun.currentRound >= RALLY_CHAMPIONSHIP_TRACK_ORDER.length)) {
+      beginChampionship();
+      return;
+    }
+    if (raceMode === "championship" && championshipRun.results.length === 0) beginChampionship();
+    demoRef.current?.startRace();
+  };
+
   const resetRace = () => demoRef.current?.resetRace();
+
+  const advanceChampionship = () => {
+    if (championshipRun.finished) {
+      beginChampionship();
+      return;
+    }
+    finishRecordedRef.current = false;
+    setTrackId(championshipTrackForRound(championshipRun.currentRound));
+  };
   const chooseVehicle = (id: RallyVehicleId) => {
     if (!progression.unlockedVehicles.includes(id)) return;
     setVehicleClass(id);
@@ -296,12 +347,12 @@ export default function Home() {
             <strong>{stats.phase === "finished" ? "GOAL!" : "READY?"}</strong>
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
             {stats.phase === "ready" && <>
-              <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => setRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => setRaceMode("race")}>RACE</button><button className={raceMode === "championship" ? "selected" : ""} onClick={() => setRaceMode("championship")}>CHAMPIONSHIP</button></div>
+              <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => selectRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => selectRaceMode("race")}>RACE</button><button className={raceMode === "championship" ? "selected" : ""} onClick={() => selectRaceMode("championship")}>CHAMPIONSHIP</button></div>
               <div className="track-select" aria-label="Select rally track">
                 <span>TRACK</span>
                 {listRallyTrackDefinitions().map((definition) => {
                   const unlocked = progression.unlockedTracks.includes(definition.id);
-                  return <button key={definition.id} disabled={!unlocked} className={trackId === definition.id ? "selected" : ""} onClick={() => setTrackId(definition.id)}>{definition.id.replace("track-", "T")} {unlocked ? "" : "🔒"}</button>;
+                  return <button key={definition.id} disabled={!unlocked || raceMode === "championship"} className={trackId === definition.id ? "selected" : ""} onClick={() => setTrackId(definition.id)}>{definition.id.replace("track-", "T")} {unlocked ? "" : "🔒"}</button>;
                 })}
               </div>
               <div className="vehicle-select" aria-label="Select rally vehicle">
@@ -311,11 +362,15 @@ export default function Home() {
                 ))}
               </div>
               {raceMode !== "time-attack" && <div className="vehicle-select" aria-label="Select AI difficulty"><span>AI</span>{(["easy", "normal", "hard"] as const).map((level) => <button key={level} className={difficulty === level ? "selected" : ""} onClick={() => setDifficulty(level)}>{level.toUpperCase()}</button>)}</div>}
-              {raceMode === "championship" && <small>CHAMPIONSHIP POINTS {progression.points}</small>}
+              {raceMode === "championship" && <small>ROUND {Math.min(championshipRun.currentRound + 1, RALLY_CHAMPIONSHIP_TRACK_ORDER.length)} / {RALLY_CHAMPIONSHIP_TRACK_ORDER.length} · RUN POINTS {championshipRun.points}</small>}
             </>}
-            {stats.phase === "finished" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
-            <button className="start-button" onClick={stats.phase === "finished" ? resetRace : startRace}>
-              {stats.phase === "finished" ? "RESTART" : "START"}
+            {stats.phase === "finished" && raceMode === "championship" && <div className="championship-results" aria-label="Championship results">
+              {championshipRun.results.map((result) => <span key={`${result.round}-${result.trackId}`}>R{result.round + 1} {result.trackId.replace("track-", "T")} · {result.position}TH · {result.points}P</span>)}
+              {championshipRun.finished && <strong className="race-medal">FINAL RANK {championshipRun.finalRank ?? "—"} · {championshipRun.points} POINTS</strong>}
+            </div>}
+            {stats.phase === "finished" && raceMode !== "championship" && stats.medal && <strong className="race-medal">{stats.medal}</strong>}
+            <button className="start-button" onClick={stats.phase === "finished" ? (raceMode === "championship" ? advanceChampionship : resetRace) : startRace}>
+              {stats.phase === "finished" ? (raceMode === "championship" ? (championshipRun.finished ? "RESTART CHAMPIONSHIP" : "NEXT RACE") : "RESTART") : "START"}
             </button>
             {stats.bestLap !== null && <small>BEST {formatTime(stats.bestLap)}</small>}
           </div>
@@ -352,7 +407,7 @@ export default function Home() {
               <label className="settings-range">TOUCH STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
               <div className="settings-choice"><span>STEERING DIRECTION</span><button className={settings.steeringDirection === "inverted" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "inverted" })}>SCREEN LEFT = LEFT</button><button className={settings.steeringDirection === "normal" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "normal" })}>NORMAL</button></div>
               <div className="settings-choice"><span>GRAPHICS</span>{(["low", "normal", "high"] as const).map((quality) => <button key={quality} className={settings.graphicsQuality === quality ? "selected" : ""} onClick={() => updateSettings({ graphicsQuality: quality })}>{quality.toUpperCase()}</button>)}</div>
-              <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
+              <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setChampionshipRun(championshipRef.current?.run ?? loadRallyChampionshipRun()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
             </div>
             <button className="settings-done" onClick={() => setSettingsOpen(false)}>BACK TO RACE</button>
           </div>
