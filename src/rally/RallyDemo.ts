@@ -1,6 +1,7 @@
 import type { RallyStats } from "./RallyTypes";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { RallySettings } from "./RallySettings";
+import type { AIDriverProfile } from "./ai/AIDriverProfile";
 
 export interface RallyDemoHandle {
   startRace(): void;
@@ -13,6 +14,7 @@ export interface RallyDemoHandle {
   resume(): void;
   setVehicleClass(id: RallyVehicleId): void;
   setSettings(settings: RallySettings): void;
+  setDifficulty(difficulty: AIDriverProfile["id"]): void;
   getStats(): RallyStats;
   dispose(): void;
 }
