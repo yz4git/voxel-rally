@@ -1,4 +1,4 @@
-import type { RallyStats } from "./RallyTypes";
+import type { RallyMode, RallyStats } from "./RallyTypes";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { RallySettings } from "./RallySettings";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
@@ -10,6 +10,7 @@ export interface RallyDemoHandle {
   setThrottle(active: boolean): void;
   setBrake(active: boolean): void;
   setGhostEnabled(enabled: boolean): void;
+  setRaceMode(mode: RallyMode): void;
   pause(): void;
   resume(): void;
   setVehicleClass(id: RallyVehicleId): void;
