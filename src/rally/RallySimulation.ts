@@ -22,9 +22,13 @@ export class RallyFixedStepClock {
     const delta = Math.min(0.25, Math.max(0, Number.isFinite(deltaSeconds) ? deltaSeconds : 0));
     this.accumulator += delta;
     let steps = 0;
-    while (this.accumulator >= this.step && steps < this.maxSteps) {
+    // Render deltas such as 1/30 are not exactly representable in binary.
+    // A tiny epsilon prevents a cadence from losing an occasional fixed step
+    // when the accumulator lands one ulp below the step threshold.
+    while (this.accumulator + 1e-9 >= this.step && steps < this.maxSteps) {
       simulate(this.step);
       this.accumulator -= this.step;
+      if (this.accumulator < 0 && this.accumulator > -1e-9) this.accumulator = 0;
       steps += 1;
     }
     // Drop excess catch-up time after a stalled tab/frame. This avoids a
