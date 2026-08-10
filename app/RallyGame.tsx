@@ -27,6 +27,7 @@ const INITIAL_STATS: RallyStats = {
   wrongWay: false,
   missedCheckpoint: false,
   sector: 0,
+  lastSplit: null,
   medal: null,
   bestDelta: null,
   ghostDelta: null,
@@ -53,6 +54,14 @@ function formatTime(seconds: number): string {
 function formatGhostDelta(delta: number | null): string {
   if (delta === null) return "—";
   return `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
+}
+
+function rallyMessageEventClass(message: string): string {
+  if (message === "GO!") return "event-go";
+  if (message.startsWith("CHECKPOINT")) return "event-checkpoint";
+  if (message.startsWith("GOAL!")) return "event-finish";
+  if (/^[123]$/.test(message)) return "event-countdown";
+  return "";
 }
 
 function championshipTrackForRound(round: number): string {
@@ -280,6 +289,10 @@ export default function Home() {
             <span>CHECKPOINT</span>
             <strong>{stats.checkpoint}<small> / {stats.totalCheckpoints}</small></strong>
           </div>
+          {stats.lastSplit !== null && <div className="hud-card hud-split">
+            <span>LAST SPLIT</span>
+            <strong>{formatTime(stats.lastSplit)}</strong>
+          </div>}
           <div className="hud-card hud-progress">
             <span>PROGRESS</span>
             <strong>{Math.round(stats.progress * 100)}<small>%</small></strong>
@@ -296,7 +309,7 @@ export default function Home() {
           <small>STEER {stats.telemetry.steer.toFixed(2)} · AIR {stats.telemetry.airTime.toFixed(2)} · DAMAGE {stats.vehicle.bodyDamage.toFixed(2)}</small>
         </div>}
 
-        <div className={`rally-message phase-${stats.phase}`}>
+        <div className={`rally-message phase-${stats.phase} ${rallyMessageEventClass(stats.message)}`}>
           <span>{stats.message}</span>
           {stats.phase === "countdown" && <strong>{stats.message}</strong>}
         </div>
