@@ -351,11 +351,13 @@ test("race requires checkpoints before accepting the goal line", () => {
   for (let index = 0; index < track.checkpoints.length; index += 1) {
     crossGate(index);
     assert.equal(race.nextCheckpoint, index + 1);
+    assert.ok(race.lastSplit !== null && race.lastSplit >= 0);
   }
   for (let frame = 0; frame < 300; frame += 1) race.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
   crossGate(track.checkpoints.length);
   assert.equal(race.phase, "finished");
   assert.ok(race.bestLap !== null);
+  assert.ok(race.lastSplit !== null && race.lastSplit >= 0);
   car.dispose();
   track.dispose();
 });
