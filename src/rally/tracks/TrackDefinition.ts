@@ -42,6 +42,15 @@ export interface TrackSceneryRules {
   radiusZ: number;
 }
 
+export type TrackGameplayBeatKind = "straight" | "s-curve" | "brake-corner" | "forest" | "jump" | "destructible-shortcut" | "finish-sprint";
+
+export interface TrackGameplayBeat {
+  id: string;
+  progress: number;
+  kind: TrackGameplayBeatKind;
+  label: string;
+}
+
 export interface RallyTrackDefinition {
   id: string;
   name: string;
@@ -54,6 +63,7 @@ export interface RallyTrackDefinition {
   shortcutZones?: readonly TrackShortcutDefinition[];
   obstacles?: readonly TrackObstacleDefinition[];
   scenery?: TrackSceneryRules;
+  gameplayBeats?: readonly TrackGameplayBeat[];
   environmentVariant?: RallyEnvironmentVariant;
   routeGraph?: RallyRouteGraphDefinition;
   medalTimes: Readonly<{ bronze: number; silver: number; gold: number }>;
