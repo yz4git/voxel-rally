@@ -5,6 +5,7 @@ import type { RallyTrackDefinition, TrackControlPoint } from "./tracks/TrackDefi
 import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
+import type { RallyGraphicsQuality } from "./RallySettings";
 
 export interface TrackSample {
   x: number;
@@ -117,6 +118,8 @@ export class RallyTrack {
   private readonly samples: TrackSample[];
   private lastNearestSegment = 0;
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
+  private sceneryMesh: THREE.InstancedMesh | null = null;
+  private sceneryCount = 0;
 
   constructor(definition: RallyTrackDefinition = TRACK_01) {
     this.definition = definition;
@@ -251,6 +254,12 @@ export class RallyTrack {
     }
   }
 
+  setGraphicsQuality(quality: RallyGraphicsQuality): void {
+    if (!this.sceneryMesh) return;
+    const multiplier = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
+    this.sceneryMesh.count = Math.max(12, Math.floor(this.sceneryCount * multiplier));
+  }
+
   private searchNearest(x: number, z: number, hintSegment?: number, radius?: number): TrackNearestPoint {
     let best = this.samples[0];
     let bestDistanceSquared = Number.POSITIVE_INFINITY;
@@ -374,7 +383,9 @@ export class RallyTrack {
   private buildVisuals(): void {
     this.group.add(this.buildTerrainMesh());
     this.group.add(this.buildRoadMesh());
-    this.group.add(this.buildVoxelScenery());
+    this.sceneryMesh = this.buildVoxelScenery();
+    this.sceneryCount = this.sceneryMesh.count;
+    this.group.add(this.sceneryMesh);
     this.buildObstacleVisuals();
     this.samples.forEach((sample, index) => {
       if (index === 0) this.group.add(this.createGate(sample, 0x61e6c1, "START"));
