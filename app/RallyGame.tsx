@@ -41,7 +41,7 @@ const INITIAL_STATS: RallyStats = {
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostActive: false, destructionCount: 0, lastDestructionKind: null, rewardMessage: "NONE", landingGrade: "NONE", landingCount: 0, grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostActive: false, boostCount: 0, destructionCount: 0, lastDestructionKind: null, rewardMessage: "NONE", landingGrade: "NONE", landingCount: 0, grounded: true },
   vehicleId: "compact",
   renderer: "webgl",
 };
@@ -68,6 +68,24 @@ function rallyMessageEventClass(message: string): string {
 function championshipTrackForRound(round: number): string {
   return RALLY_CHAMPIONSHIP_TRACK_ORDER[round] ?? RALLY_CHAMPIONSHIP_TRACK_ORDER[0];
 }
+
+const TRACK_CARD_COPY: Record<string, { title: string; description: string; accent: string }> = {
+  "track-01": { title: "FOREST CIRCUIT", description: "Jump · Drift · Smash shortcut", accent: "forest" },
+  "track-02": { title: "MOUNTAIN PASS", description: "Hairpins · Climb · Descent", accent: "mountain" },
+  "track-03": { title: "VOXEL BADLANDS", description: "Routes · Ruins · Destruction", accent: "badlands" },
+};
+
+const VEHICLE_CARD_COPY: Record<RallyVehicleId, { title: string; description: string; accent: string }> = {
+  compact: { title: "RALLY COMPACT", description: "Handling · Balanced", accent: "compact" },
+  muscle: { title: "RALLY MUSCLE", description: "Speed · Smash power", accent: "muscle" },
+  buggy: { title: "RALLY BUGGY", description: "Off-road · Jump control", accent: "buggy" },
+};
+
+const ENVIRONMENT_CARD_COPY: Record<"dry" | "wet" | "sunset", { title: string; description: string }> = {
+  dry: { title: "DRY", description: "Clear grip" },
+  wet: { title: "WET", description: "Loose surface" },
+  sunset: { title: "SUNSET", description: "Warm light" },
+};
 
 export default function Home() {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -397,23 +415,42 @@ export default function Home() {
             <p>{stats.phase === "finished" ? `LAP ${formatTime(stats.lapTime)}` : "起伏のある1周コースを走り抜けろ"}</p>
             {stats.phase === "ready" && <>
               <div className="mode-select"><button className={raceMode === "time-attack" ? "selected" : ""} onClick={() => selectRaceMode("time-attack")}>TIME ATTACK</button><button className={raceMode === "race" ? "selected" : ""} onClick={() => selectRaceMode("race")}>RACE</button><button className={raceMode === "championship" ? "selected" : ""} onClick={() => selectRaceMode("championship")}>CHAMPIONSHIP</button></div>
-              <div className="track-select" aria-label="Select rally track">
-                <span>TRACK</span>
+              <div className="selection-group" aria-label="Select rally track">
+                <span className="selection-label">TRACK</span>
+                <div className="selection-cards track-cards">
                 {listRallyTrackDefinitions().map((definition) => {
                   const unlocked = progression.unlockedTracks.includes(definition.id);
-                  return <button key={definition.id} disabled={!unlocked || raceMode === "championship"} className={trackId === definition.id ? "selected" : ""} onClick={() => setTrackId(definition.id)}>{definition.id.replace("track-", "T")} {unlocked ? "" : "🔒"}</button>;
+                  const card = TRACK_CARD_COPY[definition.id];
+                  return <button key={definition.id} disabled={!unlocked || raceMode === "championship"} className={`selection-card track-card ${card?.accent ?? "forest"}${trackId === definition.id ? " selected" : ""}`} onClick={() => setTrackId(definition.id)}><b>{definition.id.replace("track-", "T")} · {card?.title ?? definition.name}</b><small>{card?.description ?? "Arcade rally circuit"}</small>{!unlocked && <em>LOCKED</em>}</button>;
                 })}
+                </div>
               </div>
-              <div className="vehicle-select" aria-label="Select rally vehicle">
-                <span>CAR</span>
+              <div className="selection-group" aria-label="Select rally vehicle">
+                <span className="selection-label">CAR</span>
+                <div className="selection-cards vehicle-cards">
                 {(["compact", "muscle", "buggy"] as RallyVehicleId[]).map((id) => (
-                  <button key={id} disabled={!progression.unlockedVehicles.includes(id)} className={`${vehicleClass === id ? "selected" : ""}${progression.unlockedVehicles.includes(id) ? "" : " locked"}`} onClick={() => chooseVehicle(id)}>{id.toUpperCase()}{progression.unlockedVehicles.includes(id) ? "" : " 🔒"}</button>
+                  <button key={id} disabled={!progression.unlockedVehicles.includes(id)} className={`selection-card vehicle-card ${VEHICLE_CARD_COPY[id].accent}${vehicleClass === id ? " selected" : ""}`} onClick={() => chooseVehicle(id)}><b>{VEHICLE_CARD_COPY[id].title}</b><small>{VEHICLE_CARD_COPY[id].description}</small>{!progression.unlockedVehicles.includes(id) && <em>LOCKED</em>}</button>
                 ))}
+                </div>
               </div>
               {raceMode !== "time-attack" && <div className="vehicle-select" aria-label="Select AI difficulty"><span>AI</span>{(["easy", "normal", "hard"] as const).map((level) => <button key={level} className={difficulty === level ? "selected" : ""} onClick={() => setDifficulty(level)}>{level.toUpperCase()}</button>)}</div>}
-              <div className="vehicle-select" aria-label="Select environment"><span>ENV</span>{(["dry", "wet", "sunset"] as const).map((variant) => <button key={variant} className={environmentVariant === variant ? "selected" : ""} onClick={() => setEnvironmentVariant(variant)}>{variant.toUpperCase()}</button>)}</div>
+              <div className="selection-group" aria-label="Select environment">
+                <span className="selection-label">ENV</span>
+                <div className="selection-cards environment-cards">
+                  {(["dry", "wet", "sunset"] as const).map((variant) => <button key={variant} className={`selection-card environment-card ${variant}${environmentVariant === variant ? " selected" : ""}`} onClick={() => setEnvironmentVariant(variant)}><b>{ENVIRONMENT_CARD_COPY[variant].title}</b><small>{ENVIRONMENT_CARD_COPY[variant].description}</small></button>)}
+                </div>
+              </div>
               {raceMode === "championship" && <small>ROUND {Math.min(championshipRun.currentRound + 1, RALLY_CHAMPIONSHIP_TRACK_ORDER.length)} / {RALLY_CHAMPIONSHIP_TRACK_ORDER.length} · RUN POINTS {championshipRun.points}</small>}
             </>}
+            {stats.phase === "finished" && <div className="result-summary" aria-label="Race result">
+              <div><span>POSITION</span><b>{stats.mode === "time-attack" ? "TIME ATTACK" : `${stats.position} / ${stats.racers}`}</b></div>
+              <div><span>TIME</span><b>{formatTime(stats.lapTime)}</b></div>
+              <div><span>BEST</span><b>{formatTime(stats.bestLap ?? stats.lapTime)}</b></div>
+              <div><span>DRIFT</span><b>{stats.vehicle.driftCount}</b></div>
+              <div><span>LANDING</span><b>{stats.vehicle.landingCount}</b></div>
+              <div><span>SMASH</span><b>{stats.vehicle.destructionCount}</b></div>
+              <div><span>BOOST</span><b>{stats.vehicle.boostCount}</b></div>
+            </div>}
             {stats.phase === "finished" && raceMode === "championship" && <div className="championship-results" aria-label="Championship results">
               {championshipRun.results.map((result) => <span key={`${result.round}-${result.trackId}`}>R{result.round + 1} {result.trackId.replace("track-", "T")} · {result.position}TH · {result.points}P</span>)}
               {championshipRun.finished && <strong className="race-medal">FINAL RANK {championshipRun.finalRank ?? "—"} · {championshipRun.points} POINTS</strong>}
@@ -427,7 +464,7 @@ export default function Home() {
         )}
         {!settings.onboardingSeen && stats.phase === "ready" && <div className="tutorial-card">
           <strong>QUICK START</strong>
-          <span><b>GAS</b> accelerate · <b>STEER</b> turn · <b>BRAKE</b> to drift · pass every checkpoint</span>
+          <span><b>GAS</b> accelerate · <b>STEER</b> turn · <b>BRAKE</b> drift · <b>BOOST</b> attack · pass every checkpoint</span>
           <button onClick={() => updateSettings({ onboardingSeen: true })}>GOT IT</button>
         </div>}
 
