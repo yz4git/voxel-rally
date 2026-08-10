@@ -23,6 +23,7 @@ export class RallyAIDriver {
   private elapsed = 0;
   private stuckTime = 0;
   private lastProgress = 0;
+  private raceState: { readonly nextCheckpoint: number } | null = null;
 
   constructor(
     readonly car: RallyCar,
@@ -52,12 +53,44 @@ export class RallyAIDriver {
     this.lastInput = { throttle: 0, brake: 0, steer: 0 };
   }
 
+  /** Bind the driver to the shared race state so a missed gate can be recovered. */
+  bindRaceState(state: { readonly nextCheckpoint: number } | null): void {
+    this.raceState = state;
+  }
+
   update(deltaSeconds: number): RallyInputState {
     const delta = Math.max(0, Math.min(0.1, deltaSeconds));
     this.elapsed += delta;
     const query = this.track.queryAt(this.car.position.x, this.car.position.z, this.segmentHint);
     this.segmentHint = query.segmentIndex;
-    const target = sampleRacingTarget(this.track, query.distance, this.profile.lookAhead);
+    let target = sampleRacingTarget(this.track, query.distance, this.profile.lookAhead);
+    let checkpointApproach = false;
+    const checkpointIndex = this.raceState?.nextCheckpoint;
+    if (checkpointIndex !== undefined) {
+      const gate = this.track.sampleCheckpoint(checkpointIndex);
+      const distanceFromGate = (query.distance - gate.distance + this.track.length) % this.track.length;
+      const distanceToGate = (gate.distance - query.distance + this.track.length) % this.track.length;
+      // If the car has passed the required gate without crossing it, take a
+      // full forward approach on the shared road instead of attempting a
+      // reverse/U-turn. This keeps checkpoint order strict while allowing AI
+      // recovery after a wide corner or a traffic bump.
+      const missedGate = distanceFromGate > 2 && distanceFromGate < this.track.length * 0.5;
+      if (distanceToGate < 48 || missedGate) {
+        checkpointApproach = true;
+        // Aim at a short pre-gate approach point until the car is close
+        // enough to cross the gate. Targeting the gate center too early makes
+        // a high-speed car turn across the gate instead of entering it.
+        const targetDistance = missedGate || distanceToGate > 4 ? gate.distance - 8 : gate.distance;
+        const gateTarget = this.track.sampleAtDistance(targetDistance);
+        target = {
+          x: gateTarget.x,
+          z: gateTarget.z,
+          heading: gateTarget.heading,
+          progress: gateTarget.distance / this.track.length,
+          curvature: 0,
+        };
+      }
+    }
     const forwardX = Math.sin(this.car.heading);
     const forwardZ = Math.cos(this.car.heading);
     const rightX = Math.cos(this.car.heading);
@@ -81,8 +114,22 @@ export class RallyAIDriver {
       targetZ = shortcut.exitZ;
       targetHeading = Math.atan2(shortcut.exitX - shortcut.entryX, shortcut.exitZ - shortcut.entryZ);
     }
+    const roadHalfWidth = query.roadHalfWidth;
+    const outsideRoad = Math.abs(query.lateralDistance) > roadHalfWidth * 0.82;
+    const severeOffRoad = Math.abs(query.lateralDistance) > roadHalfWidth * 1.12;
+    // A fast line is only useful while it remains a line the car can drive.
+    // When the AI has drifted beyond the usable road corridor, steer toward
+    // the shared nearest-road sample before trying to resume the racing line.
+    // Shortcut targets are allowed to remain off-road so personality and route
+    // selection still have a visible effect.
+    if (outsideRoad && !shortcut) {
+      targetX = query.x;
+      targetZ = query.z;
+      targetHeading = query.heading;
+    }
     const targetLateral = (targetX - this.car.position.x) * rightX + (targetZ - this.car.position.z) * rightZ;
-    const headingError = angleDifference(targetHeading, this.car.heading);
+    const directTargetHeading = Math.atan2(targetX - this.car.position.x, targetZ - this.car.position.z);
+    const headingError = angleDifference(checkpointApproach ? directTargetHeading : targetHeading, this.car.heading);
     let steer = clamp(
       headingError * this.profile.steerGain * this.profile.racingLineAccuracy
         + targetLateral * this.profile.lateralGain,
@@ -91,6 +138,12 @@ export class RallyAIDriver {
     let targetSpeed = this.profile.targetSpeed
       * this.personality.targetSpeedRatio
       * (1 - Math.min(0.7, target.curvature * 2.2));
+    // The racing target can be ahead of a tight corner. Use the current
+    // heading error as an additional anticipation signal so the shared car
+    // physics brakes before the vehicle runs wide.
+    targetSpeed *= Math.max(0.5, 1 - Math.abs(headingError) * 0.45);
+    if (outsideRoad && !shortcut) targetSpeed *= severeOffRoad ? 0.48 : 0.72;
+    if (checkpointApproach) targetSpeed = Math.min(targetSpeed, 8.5);
     if (query.surface === "grass") targetSpeed *= 0.72;
     else if (query.surface === "gravel") targetSpeed *= 0.86;
 
@@ -122,11 +175,20 @@ export class RallyAIDriver {
     }
 
     const progressDelta = Math.abs(query.progress - this.lastProgress);
-    this.stuckTime = this.car.speed < 1.5 && progressDelta < 0.01 ? this.stuckTime + delta : 0;
+    this.stuckTime = Math.abs(this.car.speed) < 1.5 && progressDelta < 0.01 ? this.stuckTime + delta : 0;
     this.lastProgress = query.progress;
     if (this.stuckTime > 1.2) {
       steer = clamp(angleDifference(query.heading, this.car.heading) * 2.5);
       targetSpeed = this.profile.targetSpeed * this.personality.targetSpeedRatio * 0.8;
+    }
+    const needsRecovery = Math.abs(query.lateralDistance) > query.roadHalfWidth * 2
+      || Math.abs(this.car.position.y - (query.groundHeight + RALLY_CONFIG.vehicle.height)) > 2;
+    if (this.stuckTime > 2.4 && needsRecovery) {
+      // Use the shared last-safe recovery instead of giving the AI a special
+      // movement rule. Race progress/checkpoints remain intact after recovery.
+      this.car.respawn();
+      this.stuckTime = 0;
+      this.lastProgress = query.progress;
     }
 
     const mistakeWave = Math.max(0, Math.sin(this.elapsed * 1.4) * 0.5 + 0.5)
