@@ -5,6 +5,7 @@ export type RallyGhostDeltaState = "ahead" | "behind" | "near";
 export type RallyMode = "time-attack" | "race" | "championship";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { RallyDriftGrade } from "./RallyDrift";
+import type { RallyDestructionKind } from "./RallyDestruction";
 
 export interface RallyInputState {
   throttle: number;
@@ -33,6 +34,8 @@ export interface RallyVehicleSnapshot {
   driftCount: number;
   boostEnergy: number;
   boostActive: boolean;
+  destructionCount: number;
+  lastDestructionKind: RallyDestructionKind | null;
   grounded: boolean;
 }
 
