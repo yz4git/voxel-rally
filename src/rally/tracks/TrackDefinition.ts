@@ -24,6 +24,7 @@ export interface TrackObstacleDefinition {
   radius: number;
   kind: RallyObstacleKind;
   destructible?: boolean;
+  rotationY?: number;
 }
 
 export interface TrackShortcutDefinition {
