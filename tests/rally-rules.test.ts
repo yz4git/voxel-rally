@@ -24,6 +24,7 @@ import { parseRallyChampionshipRun, parseRallyChampionshipSave, pointsForChampio
 import { damageEffects } from "../src/rally/RallyDamage";
 import { getRallySurfaceProfile, listRallySurfaces } from "../src/rally/RallySurface";
 import { DEFAULT_RALLY_SETTINGS, parseRallySettings, RALLY_SETTINGS_VERSION } from "../src/rally/RallySettings";
+import { evaluateRallyDrift } from "../src/rally/RallyDrift";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -267,6 +268,8 @@ test("brake and steering create a recoverable arcade drift", () => {
   assert.equal(car.drifting, true);
   assert.ok(Math.abs(car.slipAngle) > 0.05);
   assert.ok(car.speed > speedBeforeDrift * 0.45);
+  assert.ok(car.driftScore > 0);
+  assert.ok(car.boostEnergy > 0);
   const slidingSpeed = Math.abs(car.lateralVelocity);
   for (let frame = 0; frame < 45; frame += 1) {
     car.update({ throttle: 0, brake: 1, steer: -0.8 }, 1 / 60, true);
@@ -274,6 +277,19 @@ test("brake and steering create a recoverable arcade drift", () => {
   assert.ok(Math.abs(car.lateralVelocity) < slidingSpeed);
   car.dispose();
   track.dispose();
+});
+
+test("controlled drift produces graded feedback and bounded reward energy", () => {
+  const base = { speed: 18, slipAngle: 0.28, steer: 0.62, surface: "road" as const, grounded: true };
+  const drift = evaluateRallyDrift({ ...base, duration: 0.18 });
+  const good = evaluateRallyDrift({ ...base, duration: 0.42 });
+  const great = evaluateRallyDrift({ ...base, duration: 0.7, slipAngle: 0.48 });
+  assert.equal(drift.grade, "DRIFT");
+  assert.equal(good.grade, "GOOD DRIFT");
+  assert.equal(great.grade, "GREAT DRIFT");
+  assert.ok(great.energyPerSecond > drift.energyPerSecond);
+  assert.equal(evaluateRallyDrift({ ...base, speed: 3, duration: 1 }).eligible, false);
+  assert.equal(evaluateRallyDrift({ ...base, grounded: false, duration: 1 }).eligible, false);
 });
 
 test("obstacle collision reduces speed and reports impact", () => {
