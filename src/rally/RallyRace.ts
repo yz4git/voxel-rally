@@ -42,7 +42,7 @@ export class RallyRace {
   ) {
     this.car.setDamageEnabled(damageEnabled);
     const progress = loadTrackProgress(this.track.id);
-    this.ghostPlayback = new RallyGhostPlayback(this.track.id);
+    this.ghostPlayback = new RallyGhostPlayback(this.track.id, this.track.environmentVariant, this.car.definition.id);
     this.bestLap = progress.bestLap;
     this.bestSplits = progress.bestSplits;
   }
@@ -121,6 +121,10 @@ export class RallyRace {
 
   setGhostRun(run: RallyGhostRun | null): void {
     this.ghostPlayback.setRun(run);
+  }
+
+  setGhostContext(): void {
+    this.ghostPlayback.setContext(this.track.id, this.track.environmentVariant, this.car.definition.id);
   }
 
   ghostComparison(): RallyGhostComparison {
