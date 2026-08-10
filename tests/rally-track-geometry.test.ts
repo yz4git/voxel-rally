@@ -166,6 +166,21 @@ test("Forest Circuit gameplay beats teach the intended first-lap rhythm", () => 
   track.dispose();
 });
 
+test("Mountain Pass gameplay beats emphasize braking, drift hairpins, and descent risk", () => {
+  const track = new RallyTrack(TRACK_02);
+  assert.deepEqual(track.gameplayBeats.map((beat) => beat.kind), [
+    "straight", "destructible-shortcut", "hairpin", "hairpin", "jump", "rock-tunnel", "descent", "finish-sprint",
+  ]);
+  assert.ok(track.gameplayBeats.filter((beat) => beat.kind === "hairpin").length >= 2);
+  assert.ok(track.guidance.some((marker) => marker.kind === "jump" && marker.label === "CREST JUMP"));
+  assert.equal(track.environmentVariant, "sunset");
+  const dirt = track.queryAt(track.sampleAtDistance(track.length * 0.32).x, track.sampleAtDistance(track.length * 0.32).z);
+  const rock = track.queryAt(track.sampleAtDistance(track.length * 0.73).x, track.sampleAtDistance(track.length * 0.73).z);
+  assert.equal(dirt.surface, "dirt");
+  assert.equal(rock.surface, "rock");
+  track.dispose();
+});
+
 test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
