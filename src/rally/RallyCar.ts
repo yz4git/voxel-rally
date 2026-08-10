@@ -7,6 +7,7 @@ import { getRallySurfaceProfile } from "./RallySurface";
 import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
 import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
 import { rallyDestructionBoostReward, type RallyDestructionKind, type RallySmashReward } from "./RallyDestruction";
+import { evaluateRallyLanding, rallyLandingBoostReward, type RallyLandingGrade } from "./RallyLanding";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -51,6 +52,8 @@ export class RallyCar {
   destructionCount = 0;
   lastDestructionKind: RallyDestructionKind | null = null;
   rewardMessage: RallySmashReward = "NONE";
+  landingGrade: RallyLandingGrade = "NONE";
+  landingCount = 0;
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
@@ -73,6 +76,7 @@ export class RallyCar {
   private driftDuration = 0;
   private driftEventTimer = 0;
   private rewardTimer = 0;
+  private landingTimer = 0;
   private nearestSegmentHint = 0;
   private lastSteer = 0;
   private lastThrottle = 0;
@@ -107,6 +111,8 @@ export class RallyCar {
     this.destructionCount = 0;
     this.lastDestructionKind = null;
     this.rewardMessage = "NONE";
+    this.landingGrade = "NONE";
+    this.landingCount = 0;
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
@@ -126,6 +132,7 @@ export class RallyCar {
     this.driftDuration = 0;
     this.driftEventTimer = 0;
     this.rewardTimer = 0;
+    this.landingTimer = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -249,6 +256,19 @@ export class RallyCar {
         this.verticalVelocity = 0;
         this.grounded = true;
         suspension = this.sampleSuspension(query.segmentIndex);
+        const landingPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength);
+        this.landingGrade = evaluateRallyLanding({
+          impact: this.landingImpact,
+          lateralSpeed: this.lateralVelocity,
+          pitch: landingPitch,
+          roll: this.visualRoll,
+          airTime: this.airTime,
+        });
+        if (this.landingGrade !== "NONE") {
+          this.landingCount += 1;
+          this.boostEnergy = Math.min(1, this.boostEnergy + rallyLandingBoostReward(this.landingGrade));
+          this.landingTimer = 1.15;
+        }
       }
     } else {
       this.airTime = 0;
@@ -310,6 +330,8 @@ export class RallyCar {
     this.shortcutBreakImpact = Math.max(0, this.shortcutBreakImpact - delta * 5);
     this.rewardTimer = Math.max(0, this.rewardTimer - delta);
     if (this.rewardTimer <= 0) this.rewardMessage = "NONE";
+    this.landingTimer = Math.max(0, this.landingTimer - delta);
+    if (this.landingTimer <= 0) this.landingGrade = "NONE";
 
     const acceleration = delta > 0 ? (this.forwardVelocity - previousForwardVelocity) / delta : 0;
     const accelerationPitch = Math.max(-0.1, Math.min(0.1, -acceleration * 0.006));
@@ -403,6 +425,8 @@ export class RallyCar {
       destructionCount: this.destructionCount,
       lastDestructionKind: this.lastDestructionKind,
       rewardMessage: this.rewardMessage,
+      landingGrade: this.landingGrade,
+      landingCount: this.landingCount,
       grounded: this.grounded,
     };
   }
@@ -519,6 +543,8 @@ export class RallyCar {
     this.shortcutBreakImpact = 0;
     this.rewardMessage = "NONE";
     this.rewardTimer = 0;
+    this.landingGrade = "NONE";
+    this.landingTimer = 0;
     this.driftDuration = 0;
     this.driftEventTimer = 0;
     this.driftGrade = "NONE";
