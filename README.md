@@ -8,10 +8,11 @@ Voxel Rally is a lightweight smartphone arcade rally game built around a three-d
 - Three tracks: Forest Circuit, Mountain Pass and Voxel Badlands.
 - Time Attack with medals, sector splits, persistent best laps and a personal-best ghost.
 - Race Mode with three CPU drivers using the same RallyCar physics as the player.
-- Championship progression with 1st/2nd/3rd/4th points, track unlocks and vehicle unlocks.
+- Three-round Championship: Track 01 → Track 02 → Track 03, persistent round results, total points, final rank and unlocks.
 - Three vehicle classes: Rally Compact, Rally Muscle and Rally Buggy.
 - Multiple route types, off-road surfaces, destructible shortcut walls and lightweight obstacle collision.
-- Dry, wet and sunset environment variants without expensive real-time reflections or shadows.
+- Dry, wet and sunset environment variants; wet runs have separate best-lap and Ghost records.
+- Easy, Normal and Hard AI profiles change racecraft and mistakes while using the same player physics.
 
 ## Controls
 
@@ -34,7 +35,7 @@ The normal route is safe but longer. Grass, dirt, gravel, mud and rock trade spe
 
 ## Modes and progression
 
-TIME ATTACK disables vehicle damage and saves best lap, split and ghost data per track. RACE runs the player against three AI drivers. CHAMPIONSHIP stores a versioned local save, unlocks Track 02 after Track 01, Track 03 after Track 02, and unlocks stronger vehicle classes after Gold results.
+TIME ATTACK disables vehicle damage and saves best lap, split and Ghost data per track and environment. RACE runs the player against three AI drivers. CHAMPIONSHIP runs three consecutive rounds and stores a versioned local run after every result. The final panel shows round results, total points and final rank. Track 02 unlocks after Track 01, Track 03 after Track 02, and stronger vehicle classes unlock after Gold results. If the page reloads between rounds, the active run resumes at its saved track.
 
 All saved data is optional. Invalid or outdated localStorage values are ignored safely. RESET SAVE DATA in Settings clears progression, best laps, ghosts and settings.
 
@@ -55,7 +56,7 @@ npm run lint
 npm run build:pages
 ```
 
-`npm run test:worldgen` is a dedicated track-geometry test, not a legacy Voxel Break alias. The codebase keeps reusable voxel/terrain foundations where they support rally gameplay, while game rules remain outside the renderer.
+`npm run test:rules` covers vehicle, race, AI, Ghost, save and fallback rules. `npm run test:track` covers closed-track geometry and WebGL winding. `npm run test:pages` builds the static Pages artifact and verifies the rendered HTML; it fails when the artifact is missing. `npm run verify` runs the complete build, test, lint and Sites artifact validation flow. The codebase keeps reusable voxel/terrain foundations where they support rally gameplay, while game rules remain outside the renderer.
 
 ## Technical boundaries
 
