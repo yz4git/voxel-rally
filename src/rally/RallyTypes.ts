@@ -66,6 +66,14 @@ export interface RallyTelemetry {
   turnAheadStrength: number;
   autoThrottle: number;
   autoDrift: boolean;
+  targetLane: number;
+  desiredLateralDistance: number;
+  crossTrackVelocity: number;
+  roadFollowSteer: number;
+  laneSteer: number;
+  headingAssist: number;
+  brakingDistance: number;
+  targetCornerSpeed: number;
 }
 
 export interface RallyStats {
