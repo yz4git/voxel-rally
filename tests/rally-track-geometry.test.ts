@@ -93,6 +93,22 @@ test("visual road width and terrain vertices use the physical track surface", ()
   track.dispose();
 });
 
+test("road presentation exposes shared shoulders, surface overlay, and guide markings", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const road = track.group.children[1] as THREE.Mesh;
+    assert.equal(road.name, "");
+    for (const name of ["rally-road-boundaries", "rally-road-surface", "rally-road-markings"]) {
+      assert.ok(track.group.getObjectByName(name), `${track.id} is missing ${name}`);
+    }
+    const boundaries = track.group.getObjectByName("rally-road-boundaries") as THREE.Mesh;
+    const surface = track.group.getObjectByName("rally-road-surface") as THREE.Mesh;
+    assert.ok((boundaries.geometry.getAttribute("position")?.count ?? 0) >= track.segments * 8);
+    assert.ok((surface.geometry.getAttribute("position")?.count ?? 0) >= track.segments * 2);
+    track.dispose();
+  }
+});
+
 test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
