@@ -885,3 +885,31 @@ test("AI completes Track 01 with shared physics and no teleport step", () => {
   car.dispose();
   track.dispose();
 });
+
+test("all tracks, vehicle classes, and AI difficulties remain finite during fixed-step audit", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    for (const vehicle of ["compact", "muscle", "buggy"] as const) {
+      for (const difficulty of ["easy", "normal", "hard"] as const) {
+        const track = new RallyTrack(definition);
+        const car = new RallyCar(track, RALLY_VEHICLES[vehicle]);
+        const race = new RallyRace(track, car, false, true);
+        const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES[difficulty]);
+        race.start();
+        let previousX = car.position.x;
+        let previousZ = car.position.z;
+        let largestStep = 0;
+        for (let frame = 0; frame < 900; frame += 1) {
+          race.update(driver.update(1 / 60), 1 / 60);
+          largestStep = Math.max(largestStep, Math.hypot(car.position.x - previousX, car.position.z - previousZ));
+          previousX = car.position.x;
+          previousZ = car.position.z;
+          assert.ok(Number.isFinite(car.position.x) && Number.isFinite(car.position.y) && Number.isFinite(car.position.z));
+          assert.ok(Number.isFinite(car.speed) && Number.isFinite(car.heading));
+        }
+        assert.ok(largestStep < 1.2, `${track.id}/${vehicle}/${difficulty} moved without a teleport step`);
+        car.dispose();
+        track.dispose();
+      }
+    }
+  }
+});
