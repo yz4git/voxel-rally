@@ -149,6 +149,23 @@ test("track guidance is deterministic and highlights corners, jumps, and shortcu
   }
 });
 
+test("Forest Circuit gameplay beats teach the intended first-lap rhythm", () => {
+  const track = new RallyTrack();
+  assert.deepEqual(track.gameplayBeats.map((beat) => beat.kind), [
+    "straight", "s-curve", "brake-corner", "forest", "jump", "destructible-shortcut", "finish-sprint",
+  ]);
+  for (let index = 1; index < track.gameplayBeats.length; index += 1) {
+    assert.ok(track.gameplayBeats[index].progress > track.gameplayBeats[index - 1].progress);
+  }
+  const jump = track.gameplayBeats.find((beat) => beat.kind === "jump");
+  const shortcut = track.gameplayBeats.find((beat) => beat.kind === "destructible-shortcut");
+  assert.ok(jump && shortcut && jump.progress < shortcut.progress);
+  assert.ok(track.guidance.some((marker) => marker.kind === "jump" && Math.abs(marker.progress - jump.progress) < 0.12));
+  assert.ok(track.guidance.some((marker) => marker.kind === "shortcut" && Math.abs(marker.progress - shortcut.progress) < 0.12));
+  assert.equal(track.queryAt(track.sampleAtDistance(track.length * 0.5).x, track.sampleAtDistance(track.length * 0.5).z).surface, "dirt");
+  track.dispose();
+});
+
 test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
