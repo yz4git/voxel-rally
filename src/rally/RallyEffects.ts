@@ -88,6 +88,10 @@ export class RallyEffects {
       this.emit(car, car.drifting ? 2 : 1, car.drifting ? 0.7 * strength : 0.45 * strength, kind);
       this.emissionTimer = car.drifting ? 0.045 : 0.12;
     }
+    if (car.boostActive && this.emissionTimer <= 0) {
+      this.emit(car, 5, 0.85, "fragment");
+      this.emissionTimer = 0.07;
+    }
     if (this.skidEmissionTimer <= 0 && car.drifting && Math.abs(car.speed) > 6 && (car.surface === "road" || car.surface === "asphalt" || car.surface === "gravel")) {
       this.emitSkidMark(car);
       this.skidEmissionTimer = 0.055;
