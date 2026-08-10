@@ -33,14 +33,14 @@ const INITIAL_STATS: RallyStats = {
   ghostDelta: null,
   ghostState: "near",
   environmentVariant: "dry",
-  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, airTime: 0 },
+  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, airTime: 0 },
   mode: "time-attack",
   position: 1,
   racers: 1,
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, grounded: true },
   vehicleId: "compact",
   renderer: "webgl",
 };
@@ -281,6 +281,10 @@ export default function Home() {
             <span>SPEED</span>
             <strong>{stats.speedKph}<small> KM/H</small></strong>
           </div>
+          {(stats.vehicle.drifting || stats.vehicle.driftGrade !== "NONE") && <div className="hud-card hud-drift">
+            <span>DRIFT</span>
+            <strong>{stats.vehicle.driftGrade === "NONE" ? "DRIFT" : stats.vehicle.driftGrade}</strong>
+          </div>}
           <div className="hud-card hud-lap">
             <span>LAP TIME</span>
             <strong>{formatTime(stats.lapTime)}</strong>
