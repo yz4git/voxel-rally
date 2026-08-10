@@ -58,7 +58,7 @@ export function saveTrackProgress(progress: RallyTrackProgress): void {
       bestLap: progress.bestLap,
       bestSplits: progress.bestSplits.slice(0, 4),
     };
-    target.setItem(STORAGE_KEY, JSON.stringify({ tracks }));
+    target.setItem(RALLY_PROGRESS_STORAGE_KEY, JSON.stringify({ tracks }));
   } catch {
     // Private browsing and quota restrictions must not block racing.
   }
