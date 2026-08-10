@@ -11,6 +11,7 @@ import { DEFAULT_RALLY_SETTINGS, loadRallySettings, resetRallySaveData, saveRall
 import type { RallyMode, RallyStats } from "../src/rally/RallyTypes";
 import type { RallyVehicleId } from "../src/rally/VehicleDefinition";
 import type { AIDriverProfile } from "../src/rally/ai/AIDriverProfile";
+import type { RallyEnvironmentVariant } from "../src/rally/RallySurface";
 
 const INITIAL_STATS: RallyStats = {
   trackId: "track-01",
@@ -81,6 +82,7 @@ export default function Home() {
     const run = loadRallyChampionshipRun();
     return run.results.length > 0 && !run.finished ? championshipTrackForRound(run.currentRound) : "track-01";
   });
+  const [environmentVariant, setEnvironmentVariant] = useState<RallyEnvironmentVariant>("dry");
   const [progression, setProgression] = useState(() => loadRallyChampionship());
   const [previewError, setPreviewError] = useState<string | null>(null);
 
@@ -113,8 +115,8 @@ export default function Home() {
       demo = createRallyRenderer(
         forceCanvas,
         webglAvailable,
-        () => new RallyWebGLDemo(mount, setStats, trackId),
-        () => new RallyCanvasPreview(mount, setStats, trackId),
+        () => new RallyWebGLDemo(mount, setStats, trackId, environmentVariant),
+        () => new RallyCanvasPreview(mount, setStats, trackId, environmentVariant),
         (error) => {
           console.error("[Voxel Rally] WebGL renderer initialization failed; falling back to Canvas 3D", error);
           mount.replaceChildren();
@@ -131,7 +133,7 @@ export default function Home() {
       demoRef.current?.dispose();
       demoRef.current = null;
     };
-  }, [trackId]);
+  }, [trackId, environmentVariant]);
 
   useEffect(() => {
     if (settingsOpen) demoRef.current?.pause();
@@ -362,6 +364,7 @@ export default function Home() {
                 ))}
               </div>
               {raceMode !== "time-attack" && <div className="vehicle-select" aria-label="Select AI difficulty"><span>AI</span>{(["easy", "normal", "hard"] as const).map((level) => <button key={level} className={difficulty === level ? "selected" : ""} onClick={() => setDifficulty(level)}>{level.toUpperCase()}</button>)}</div>}
+              <div className="vehicle-select" aria-label="Select environment"><span>ENV</span>{(["dry", "wet", "sunset"] as const).map((variant) => <button key={variant} className={environmentVariant === variant ? "selected" : ""} onClick={() => setEnvironmentVariant(variant)}>{variant.toUpperCase()}</button>)}</div>
               {raceMode === "championship" && <small>ROUND {Math.min(championshipRun.currentRound + 1, RALLY_CHAMPIONSHIP_TRACK_ORDER.length)} / {RALLY_CHAMPIONSHIP_TRACK_ORDER.length} · RUN POINTS {championshipRun.points}</small>}
             </>}
             {stats.phase === "finished" && raceMode === "championship" && <div className="championship-results" aria-label="Championship results">
@@ -407,7 +410,7 @@ export default function Home() {
               <label className="settings-range">TOUCH STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
               <div className="settings-choice"><span>STEERING DIRECTION</span><button className={settings.steeringDirection === "inverted" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "inverted" })}>SCREEN LEFT = LEFT</button><button className={settings.steeringDirection === "normal" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "normal" })}>NORMAL</button></div>
               <div className="settings-choice"><span>GRAPHICS</span>{(["low", "normal", "high"] as const).map((quality) => <button key={quality} className={settings.graphicsQuality === quality ? "selected" : ""} onClick={() => updateSettings({ graphicsQuality: quality })}>{quality.toUpperCase()}</button>)}</div>
-              <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setChampionshipRun(championshipRef.current?.run ?? loadRallyChampionshipRun()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
+              <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setChampionshipRun(championshipRef.current?.run ?? loadRallyChampionshipRun()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setEnvironmentVariant("dry"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
             </div>
             <button className="settings-done" onClick={() => setSettingsOpen(false)}>BACK TO RACE</button>
           </div>
