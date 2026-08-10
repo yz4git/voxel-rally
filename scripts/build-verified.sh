@@ -25,4 +25,13 @@ timeout \
   "${SITES_BUILD_TIMEOUT:-3m}" \
   "${vinext}" build
 
+# Vinext's Sites adapter packages this manifest in the normal Sites build,
+# but the standalone verifier must make the same contract explicit. Keeping
+# the copy here also makes local/CI builds deterministic.
+hosting_manifest="${SITES_PROJECT_ROOT}/.openai/hosting.json"
+if [[ -f "${hosting_manifest}" ]]; then
+  mkdir -p "${SITES_PROJECT_ROOT}/dist/.openai"
+  cp "${hosting_manifest}" "${SITES_PROJECT_ROOT}/dist/.openai/hosting.json"
+fi
+
 "${script_dir}/validate-artifact.sh"
