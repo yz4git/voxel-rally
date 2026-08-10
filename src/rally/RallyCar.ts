@@ -40,6 +40,7 @@ export class RallyCar {
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
+  shortcutBreakImpact = 0;
   bodyDamage = 0;
   smokeLevel = 0;
   damageEnabled = true;
@@ -80,6 +81,7 @@ export class RallyCar {
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
+    this.shortcutBreakImpact = 0;
     this.bodyDamage = 0;
     this.smokeLevel = 0;
     this.airTime = 0;
@@ -235,6 +237,7 @@ export class RallyCar {
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
         this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
+        this.shortcutBreakImpact = 1;
       } else {
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, collision.destructible));
         this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
@@ -244,6 +247,7 @@ export class RallyCar {
       }
     }
     this.collisionImpact = Math.max(0, this.collisionImpact - delta * 4);
+    this.shortcutBreakImpact = Math.max(0, this.shortcutBreakImpact - delta * 5);
 
     const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength);
     const targetRoll = -steer * (0.04 + speedFactor * 0.1) - (this.drifting ? this.slipAngle * 0.22 : 0);
@@ -315,6 +319,10 @@ export class RallyCar {
     };
   }
 
+  get environmentVariant(): "dry" | "wet" | "sunset" {
+    return this.track.environmentVariant;
+  }
+
   suspensionState(): RallySuspensionState {
     return this.sampleSuspension(this.nearestSegmentHint);
   }
@@ -364,6 +372,7 @@ export class RallyCar {
     this.grounded = true;
     this.groundedRatio = 1;
     this.collisionImpact = 0;
+    this.shortcutBreakImpact = 0;
     this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
     this.airTime = 0;
     this.surface = "road";
