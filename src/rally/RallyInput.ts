@@ -11,6 +11,12 @@ export interface RallyInputFrameContext {
   phase?: RallyPhase;
   speed?: number;
   grounded?: boolean;
+  upcomingTurnStrength?: number;
+  upcomingTurnDirection?: number;
+  roadEdgePressure?: number;
+  roadRecovery?: boolean;
+  /** Optional post-assist steer for diagnostics; raw touch remains authoritative. */
+  effectiveSteer?: number;
 }
 
 export interface RallyRelativeSteeringState {
@@ -52,6 +58,7 @@ const AUTO_DRIFT_EXIT_STEER = 0.24;
 const AUTO_DRIFT_HOLD_SECONDS = 0.14;
 const AUTO_DRIFT_BRAKE = 0.38;
 const AUTO_DRIFT_THROTTLE = 0.9;
+const AUTO_DRIFT_CORNER_THRESHOLD = 0.18;
 
 function clamp(value: number, minimum = -1, maximum = 1): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -265,6 +272,10 @@ export class RallyInput {
     this.mobileArcade = enabled;
   }
 
+  isMobileArcadeEnabled(): boolean {
+    return this.mobileArcade;
+  }
+
   setDriftAssist(enabled: boolean): void {
     this.driftAssist = enabled;
     if (!enabled) {
@@ -316,6 +327,12 @@ export class RallyInput {
   private updateAutoDrift(delta: number, steerMagnitude: number, context: RallyInputFrameContext): void {
     const speed = Math.abs(finiteOr(context.speed ?? 0, 0));
     const grounded = context.grounded !== false;
+    const upcomingTurnStrength = Math.max(0, Math.min(1, finiteOr(context.upcomingTurnStrength ?? 0, 0)));
+    const upcomingTurnDirection = Math.sign(finiteOr(context.upcomingTurnDirection ?? 0, 0));
+    const steerDirection = Math.sign(this.manualSteer ?? 0);
+    const turnMatchesSteer = upcomingTurnDirection !== 0 && steerDirection === upcomingTurnDirection;
+    const roadRecovery = context.roadRecovery === true
+      || (finiteOr(context.roadEdgePressure ?? 0, 0) > 0.86 && !turnMatchesSteer);
     const eligible = this.mobileArcade
       && this.driftAssist
       && this.manualSteerIsRelative
@@ -323,13 +340,22 @@ export class RallyInput {
       && context.phase === "racing"
       && grounded
       && speed >= RALLY_CONFIG.vehicle.driftMinSpeed
-      && steerMagnitude >= AUTO_DRIFT_STEER_THRESHOLD;
+      && steerMagnitude >= AUTO_DRIFT_STEER_THRESHOLD
+      && upcomingTurnStrength >= AUTO_DRIFT_CORNER_THRESHOLD
+      && turnMatchesSteer
+      && !roadRecovery;
     if (eligible) {
       this.autoDriftHeldSeconds = Math.min(AUTO_DRIFT_HOLD_SECONDS, this.autoDriftHeldSeconds + delta);
       if (this.autoDriftHeldSeconds >= AUTO_DRIFT_HOLD_SECONDS) this.autoDriftState = true;
     } else {
       this.autoDriftHeldSeconds = Math.max(0, this.autoDriftHeldSeconds - delta * 4);
-      if (!grounded || speed < RALLY_CONFIG.vehicle.driftMinSpeed * 0.72 || steerMagnitude <= AUTO_DRIFT_EXIT_STEER || this.steerPointerId === null) {
+      if (!grounded
+        || speed < RALLY_CONFIG.vehicle.driftMinSpeed * 0.72
+        || steerMagnitude <= AUTO_DRIFT_EXIT_STEER
+        || this.steerPointerId === null
+        || upcomingTurnStrength < AUTO_DRIFT_CORNER_THRESHOLD
+        || !turnMatchesSteer
+        || roadRecovery) {
         this.autoDriftState = false;
       }
     }
@@ -391,4 +417,5 @@ export const RALLY_INPUT_CONSTANTS = {
   autoDriftHoldSeconds: AUTO_DRIFT_HOLD_SECONDS,
   autoDriftBrake: AUTO_DRIFT_BRAKE,
   autoDriftThrottle: AUTO_DRIFT_THROTTLE,
+  autoDriftCornerThreshold: AUTO_DRIFT_CORNER_THRESHOLD,
 };
