@@ -269,7 +269,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   };
 
   private updateCamera(delta: number): void {
-    this.chaseCamera.update(this.car, delta);
+    this.chaseCamera.update(this.car, delta, this.race.roadHeadingForCamera());
     this.camera.position.copy(this.chaseCamera.position);
     this.camera.fov = this.chaseCamera.fov;
     this.camera.updateProjectionMatrix();
