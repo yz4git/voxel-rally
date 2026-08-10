@@ -11,7 +11,7 @@ import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
 import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
-import { automaticThrottleForPhase, invertSteering, relativeSteeringConfigForViewport, relativeSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
+import { automaticThrottleForPhase, invertSteering, relativeSteeringConfigForViewport, relativeSteeringValue, relativeTouchSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { rallyModeShowsAI, rallyPositionChange, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
@@ -128,13 +128,26 @@ test("floating relative steering starts neutral at any touch origin", () => {
   assert.ok(relativeSteeringValue(-50) < 0);
   assert.equal(relativeSteeringValue(10000), 1);
   assert.equal(relativeSteeringValue(-10000), -1);
+  assert.equal(relativeTouchSteeringValue(50) < 0, true);
+  assert.equal(relativeTouchSteeringValue(-50) > 0, true);
 
   assert.equal(input.beginRelativeSteering(11, 100), true);
   assert.equal(input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true }).steer, 0);
   assert.equal(input.updateRelativeSteering(11, 300), true);
-  assert.ok(input.snapshot(1, { phase: "racing", speed: 0, grounded: true }).steer > 0);
+  assert.ok(input.snapshot(1, { phase: "racing", speed: 0, grounded: true }).steer < 0, "rightward touch movement maps to the requested reversed direction");
+  input.updateRelativeSteering(11, 0);
+  assert.ok(input.snapshot(1, { phase: "racing", speed: 0, grounded: true }).steer > 0, "leftward touch movement maps to the opposite direction");
   assert.equal(input.endRelativeSteering(11), true);
   assert.equal(input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true }).brake, 0);
+});
+
+test("touch steering reversal does not change the keyboard/absolute steering preference", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.setSteeringDirection("normal");
+  input.setSteering(1);
+  assert.ok(input.snapshot(1).steer > 0);
+  input.setSteeringDirection("inverted");
+  assert.ok(input.snapshot(1).steer < 0);
 });
 
 test("relative steering travel scales with a landscape viewport", () => {
@@ -184,10 +197,10 @@ test("held strong relative steering engages timed auto drift and counter-steer r
   assert.ok(driftInput.brake > 0, "a strong steer held long enough should create virtual brake");
   assert.equal(driftInput.throttle, RALLY_INPUT_CONSTANTS.autoDriftThrottle);
   input.updateRelativeSteering(7, 80);
-  assert.ok(input.relativeSteeringState().steer < 0, "the touch displacement itself should reverse for counter-steer");
+  assert.ok(input.relativeSteeringState().steer > 0, "moving back across the origin should provide the reversed counter-steer");
   let counter = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
   for (let frame = 0; frame < 20; frame += 1) counter = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
-  assert.ok(counter.steer < 0, "moving back across the origin should provide counter-steer");
+  assert.ok(counter.steer > 0, "moving back across the origin should provide counter-steer");
   input.endRelativeSteering(7);
   assert.equal(input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true }).brake, 0);
 });
