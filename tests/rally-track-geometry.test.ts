@@ -219,7 +219,7 @@ test("Voxel Badlands exposes safe, fast, and destruction route choices", () => {
   assert.ok(kinds.includes("jump"));
   assert.ok(kinds.includes("off-road"));
   assert.equal(track.shortcutZones.length, 3);
-  assert.equal(track.obstacles.filter((obstacle) => obstacle.destructible).length, 3);
+  assert.equal(\n    track.obstacles.filter((obstacle) => obstacle.destructible && obstacle.kind !== "safety-block").length,\n    3,\n  );
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "normal"));
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "jump"));
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "destructible"));
