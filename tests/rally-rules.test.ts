@@ -152,6 +152,14 @@ test("car accelerates, steers, and follows the terrain height", () => {
   track.dispose();
 });
 
+test("car visual wheel bottoms meet the physical road height", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track, RALLY_VEHICLES.compact);
+  assert.ok(Math.abs(car.visualWheelBottomGap()) < 0.08);
+  car.dispose();
+  track.dispose();
+});
+
 test("suspension exposes four-point contact state and landing recovery", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
