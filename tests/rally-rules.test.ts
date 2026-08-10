@@ -160,6 +160,26 @@ test("car visual wheel bottoms meet the physical road height", () => {
   track.dispose();
 });
 
+test("vehicle visual motion responds to acceleration, braking, steering, and impacts", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const initial = car.visualMotionState();
+  for (let frame = 0; frame < 90; frame += 1) car.update({ throttle: 1, brake: 0, steer: 0.55 }, 1 / 60, true);
+  const driving = car.visualMotionState();
+  assert.ok(Math.abs(driving.pitch - initial.pitch) > 0.001);
+  assert.ok(Math.abs(driving.roll - initial.roll) > 0.001);
+  for (let frame = 0; frame < 12; frame += 1) car.update({ throttle: 0, brake: 1, steer: 0 }, 1 / 60, true);
+  const braking = car.visualMotionState();
+  assert.ok(braking.compression > initial.compression);
+  car.collisionImpact = 1;
+  car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  assert.ok(car.visualMotionState().recoil > 0);
+  assert.ok(Number.isFinite(car.visualMotionState().pitch));
+  assert.ok(Number.isFinite(car.visualMotionState().roll));
+  car.dispose();
+  track.dispose();
+});
+
 test("suspension exposes four-point contact state and landing recovery", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
