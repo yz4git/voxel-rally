@@ -65,7 +65,7 @@ export function parseRallySettings(value: unknown): RallySettings {
     ghostEnabled: typeof candidate.ghostEnabled === "boolean" ? candidate.ghostEnabled : DEFAULT_RALLY_SETTINGS.ghostEnabled,
     touchSteeringSensitivity: finite(candidate.touchSteeringSensitivity, 1, 0.6, 1.5),
     steeringDirection: candidate.steeringDirection === "normal" || candidate.steeringDirection === "inverted" ? candidate.steeringDirection : DEFAULT_RALLY_SETTINGS.steeringDirection,
-    steeringAssist: candidate.steeringAssist === "off" || candidate.steeringAssist === "strong" ? candidate.steeringAssist : DEFAULT_RALLY_SETTINGS.steeringAssist,
+    steeringAssist: candidate.steeringAssist === "off" || candidate.steeringAssist === "normal" || candidate.steeringAssist === "strong" ? candidate.steeringAssist : DEFAULT_RALLY_SETTINGS.steeringAssist,
     graphicsQuality: candidate.graphicsQuality === "low" || candidate.graphicsQuality === "high" ? candidate.graphicsQuality : DEFAULT_RALLY_SETTINGS.graphicsQuality,
     debugTelemetry: typeof candidate.debugTelemetry === "boolean" ? candidate.debugTelemetry : DEFAULT_RALLY_SETTINGS.debugTelemetry,
     onboardingSeen: typeof candidate.onboardingSeen === "boolean" ? candidate.onboardingSeen : DEFAULT_RALLY_SETTINGS.onboardingSeen,
