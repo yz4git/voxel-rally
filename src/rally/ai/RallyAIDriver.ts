@@ -75,15 +75,13 @@ export class RallyAIDriver {
     if (query.surface === "grass") targetSpeed *= 0.72;
     else if (query.surface === "gravel") targetSpeed *= 0.86;
 
-    const obstacle = this.track.obstacles.find((candidate) => {
-      if (!candidate.active) return false;
-      const dx = candidate.x - this.car.position.x;
-      const dz = candidate.z - this.car.position.z;
-      const forwardDistance = dx * forwardX + dz * forwardZ;
-      const lateralDistance = Math.abs(dx * rightX + dz * rightZ);
-      return forwardDistance > 0 && forwardDistance < this.profile.obstacleLookAhead
-        && lateralDistance < candidate.radius + RALLY_CONFIG.vehicle.bodyWidth;
-    });
+    const obstacle = this.track.staticColliderAhead(
+      this.car.position.x,
+      this.car.position.z,
+      this.car.heading,
+      this.profile.obstacleLookAhead,
+      RALLY_CONFIG.vehicle.bodyWidth,
+    );
     if (obstacle) {
       targetSpeed *= obstacle.destructible ? 0.78 : 0.35;
       const obstacleSide = (obstacle.x - this.car.position.x) * rightX + (obstacle.z - this.car.position.z) * rightZ;
