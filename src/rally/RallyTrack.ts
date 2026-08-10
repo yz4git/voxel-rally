@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import { TRACK_01 } from "./tracks/Track01";
-import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat } from "./tracks/TrackDefinition";
+import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat, TrackSafetyBlockZone } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
@@ -25,7 +25,7 @@ export interface TrackNearestPoint extends TrackSample {
   segmentIndex: number;
 }
 
-export type RallyObstacleKind = "tree" | "rock" | "barrier" | "fence" | "wall";
+export type RallyObstacleKind = "tree" | "rock" | "barrier" | "fence" | "wall" | "safety-block";
 
 export interface RallyObstacle {
   id: string;
@@ -217,6 +217,8 @@ export class RallyTrack {
   /** Cumulative XZ arc length of each closed-loop sample segment. */
   readonly segmentLengths: readonly number[];
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
+  private safetyBlockMesh: THREE.InstancedMesh | null = null;
+  private readonly safetyBlockTransform = new THREE.Object3D();
   private readonly sceneryMeshes: THREE.InstancedMesh[] = [];
   private readonly sceneryCounts: number[] = [];
   private readonly sceneryItemsByMesh: RallySceneryInstance[][] = [];
@@ -229,16 +231,16 @@ export class RallyTrack {
     this.segments = definition.segments ?? DEFAULT_SEGMENTS;
     this.width = definition.roadWidth;
     this.checkpoints = [...definition.checkpoints];
-    this.obstacles = (definition.obstacles ?? []).map((obstacle) => {
-      const isBoxObstacle = obstacle.kind === "barrier" || obstacle.kind === "fence" || obstacle.kind === "wall";
+    const baseObstacles = (definition.obstacles ?? []).map((obstacle) => {
+      const isBoxObstacle = obstacle.kind === "barrier" || obstacle.kind === "fence" || obstacle.kind === "wall" || obstacle.kind === "safety-block";
       const visualScale = obstacle.radius / 1.7;
       return {
         ...obstacle,
         destructible: obstacle.destructible ?? false,
         active: true,
         shape: isBoxObstacle ? "box" : "circle",
-        halfWidth: isBoxObstacle ? (obstacle.kind === "wall" ? 1.8 : 1.4) * visualScale : obstacle.radius,
-        halfDepth: isBoxObstacle ? (obstacle.kind === "wall" ? 0.5 : 0.325) * visualScale : obstacle.radius,
+        halfWidth: isBoxObstacle ? (obstacle.kind === "wall" ? 1.8 : obstacle.kind === "safety-block" ? 1 : 1.4) * visualScale : obstacle.radius,
+        halfDepth: isBoxObstacle ? (obstacle.kind === "wall" ? 0.5 : obstacle.kind === "safety-block" ? 0.72 : 0.325) * visualScale : obstacle.radius,
         rotationY: obstacle.rotationY ?? 0,
       };
     });
@@ -251,6 +253,7 @@ export class RallyTrack {
     this.samples = sampleData.samples;
     this.segmentLengths = sampleData.segmentLengths;
     this.length = sampleData.totalLength;
+    this.obstacles = [...baseObstacles, ...this.createSafetyBlockObstacles(definition.safetyBlockZones ?? [], baseObstacles)];
     this.guidance = this.createGuidanceMarkers();
     this.scenery = this.createSceneryPlacements();
     this.createStaticColliders();
@@ -395,6 +398,7 @@ export class RallyTrack {
     const collider = this.staticColliders.find((candidate) => candidate.id === id && candidate.source === "obstacle");
     if (collider) collider.active = false;
     this.obstacleMeshes.get(id)?.removeFromParent();
+    if (obstacle.kind === "safety-block") this.packSafetyBlockInstances();
     return true;
   }
 
@@ -406,6 +410,7 @@ export class RallyTrack {
       const mesh = this.obstacleMeshes.get(obstacle.id);
       if (mesh && mesh.parent !== this.group) this.group.add(mesh);
     }
+    this.packSafetyBlockInstances();
   }
 
   setGraphicsQuality(quality: RallyGraphicsQuality): void {
@@ -1001,15 +1006,92 @@ export class RallyTrack {
     return true;
   }
 
+  private createSafetyBlockObstacles(
+    zones: readonly TrackSafetyBlockZone[],
+    existing: readonly RallyObstacle[],
+  ): RallyObstacle[] {
+    const blocks: RallyObstacle[] = [];
+    const footprint = 1.18;
+    for (const zone of zones) {
+      const start = Math.max(0, Math.min(1, zone.startProgress));
+      const end = Math.max(start, Math.min(1, zone.endProgress));
+      const spacing = Math.max(2.2, zone.spacing);
+      const progressStep = spacing / Math.max(1, this.length);
+      const sides = zone.side === "both" ? [-1, 1] : [zone.side === "left" ? 1 : -1];
+      let blockIndex = 0;
+      for (let progress = start; progress <= end + progressStep * 0.25; progress += progressStep) {
+        const sample = this.sampleAtDistance(this.length * progress);
+        const sideX = -sample.tangentZ;
+        const sideZ = sample.tangentX;
+        const offset = sample.roadWidth * 0.5
+          + sample.roadWidth * RALLY_CONFIG.track.shoulderWidthRatio
+          + Math.max(1.4, zone.offset);
+        for (const side of sides) {
+          const x = sample.x + sideX * offset * side;
+          const z = sample.z + sideZ * offset * side;
+          if (!this.isSafetyBlockPositionClear(x, z, progress, footprint, existing, blocks)) continue;
+          blocks.push({
+            id: `${this.id}-${zone.id}-${blockIndex + 1}`,
+            x,
+            z,
+            radius: footprint,
+            kind: "safety-block",
+            destructible: true,
+            active: true,
+            shape: "box",
+            halfWidth: footprint,
+            halfDepth: 0.78,
+            rotationY: sample.heading,
+          });
+          blockIndex += 1;
+        }
+      }
+    }
+    return blocks;
+  }
+
+  private isSafetyBlockPositionClear(
+    x: number,
+    z: number,
+    progress: number,
+    footprint: number,
+    existing: readonly RallyObstacle[],
+    generated: readonly RallyObstacle[],
+  ): boolean {
+    const query = this.queryAt(x, z);
+    if (Math.abs(query.lateralDistance) <= query.roadHalfWidth + 0.65) return false;
+    const protectedGates = [0, ...this.checkpoints, 1].map((fraction) => this.sampleAtDistance(this.length * fraction));
+    for (const gate of protectedGates) {
+      if ((x - gate.x) ** 2 + (z - gate.z) ** 2 < (gate.roadWidth * 0.5 + footprint + RALLY_CONFIG.track.protectedGateClearance * 0.08) ** 2) return false;
+    }
+    for (const shortcut of this.shortcutZones) {
+      if ((x - shortcut.entryX) ** 2 + (z - shortcut.entryZ) ** 2 < (footprint + 7) ** 2) return false;
+      if ((x - shortcut.exitX) ** 2 + (z - shortcut.exitZ) ** 2 < (footprint + 7) ** 2) return false;
+    }
+    for (const beat of this.gameplayBeats) {
+      if (beat.kind !== "jump") continue;
+      const delta = Math.abs(beat.progress - progress);
+      if (Math.min(delta, 1 - delta) < 0.065) return false;
+    }
+    for (const edge of this.routeGraph?.edges ?? []) {
+      const corridor = edge.corridorRadius + footprint + 2;
+      if (distanceSquaredToSegment(x, z, edge.entryX, edge.entryZ, edge.exitX, edge.exitZ) < corridor ** 2) return false;
+    }
+    for (const obstacle of [...existing, ...generated]) {
+      if ((x - obstacle.x) ** 2 + (z - obstacle.z) ** 2 < (footprint + obstacle.radius + 1.5) ** 2) return false;
+    }
+    return true;
+  }
+
   private buildObstacleVisuals(): void {
-    const geometryByKind: Record<RallyObstacleKind, THREE.BufferGeometry> = {
+    const geometryByKind: Record<Exclude<RallyObstacleKind, "safety-block">, THREE.BufferGeometry> = {
       tree: new THREE.ConeGeometry(1.5, 4.8, 6),
       rock: new THREE.DodecahedronGeometry(1.7, 0),
       barrier: new THREE.BoxGeometry(2.8, 1.2, 0.65),
       fence: new THREE.BoxGeometry(2.8, 1.3, 0.28),
       wall: new THREE.BoxGeometry(3.6, 2.4, 1),
     };
-    const materialByKind: Record<RallyObstacleKind, THREE.Material> = {
+    const materialByKind: Record<Exclude<RallyObstacleKind, "safety-block">, THREE.Material> = {
       tree: new THREE.MeshLambertMaterial({ color: this.visualTheme.foliage, flatShading: true }),
       rock: new THREE.MeshLambertMaterial({ color: this.visualTheme.rock, flatShading: true }),
       barrier: new THREE.MeshLambertMaterial({ color: this.visualTheme.warning, flatShading: true }),
@@ -1017,6 +1099,7 @@ export class RallyTrack {
       wall: new THREE.MeshLambertMaterial({ color: this.visualTheme.shortcut, emissive: this.visualTheme.shortcut, emissiveIntensity: 0.22, flatShading: true }),
     };
     for (const obstacle of this.obstacles) {
+      if (obstacle.kind === "safety-block") continue;
       const mesh = new THREE.Mesh(geometryByKind[obstacle.kind], materialByKind[obstacle.kind]);
       mesh.position.set(
         obstacle.x,
@@ -1031,6 +1114,35 @@ export class RallyTrack {
       this.obstacleMeshes.set(obstacle.id, mesh);
       this.group.add(mesh);
     }
+    const safetyBlocks = this.obstacles.filter((obstacle) => obstacle.kind === "safety-block");
+    if (safetyBlocks.length > 0) {
+      this.safetyBlockMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(2.2, 1.6, 1.6),
+        new THREE.MeshLambertMaterial({ color: this.visualTheme.shortcut, emissive: this.visualTheme.shortcut, emissiveIntensity: 0.26, flatShading: true }),
+        safetyBlocks.length,
+      );
+      this.safetyBlockMesh.name = "rally-voxel-safety-blocks";
+      this.group.add(this.safetyBlockMesh);
+      this.packSafetyBlockInstances();
+    }
+  }
+
+  private packSafetyBlockInstances(): void {
+    if (!this.safetyBlockMesh) return;
+    const activeBlocks = this.obstacles.filter((obstacle) => obstacle.kind === "safety-block" && obstacle.active);
+    activeBlocks.forEach((obstacle, index) => {
+      this.safetyBlockTransform.position.set(
+        obstacle.x,
+        this.groundHeight(obstacle.x, obstacle.z) + 0.8,
+        obstacle.z,
+      );
+      this.safetyBlockTransform.rotation.set(0, obstacle.rotationY, 0);
+      this.safetyBlockTransform.scale.set(obstacle.radius / 1.1, 1, obstacle.radius / 1.1);
+      this.safetyBlockTransform.updateMatrix();
+      this.safetyBlockMesh?.setMatrixAt(index, this.safetyBlockTransform.matrix);
+    });
+    this.safetyBlockMesh.count = activeBlocks.length;
+    this.safetyBlockMesh.instanceMatrix.needsUpdate = true;
   }
 
   private createGate(sample: TrackSample, color: number, label: string): THREE.Group {
