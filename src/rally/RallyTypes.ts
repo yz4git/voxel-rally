@@ -6,6 +6,7 @@ export type RallyMode = "time-attack" | "race" | "championship";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { RallyDriftGrade } from "./RallyDrift";
 import type { RallyDestructionKind, RallySmashReward } from "./RallyDestruction";
+import type { RallyLandingGrade } from "./RallyLanding";
 
 export interface RallyInputState {
   throttle: number;
@@ -37,6 +38,8 @@ export interface RallyVehicleSnapshot {
   destructionCount: number;
   lastDestructionKind: RallyDestructionKind | null;
   rewardMessage: RallySmashReward;
+  landingGrade: RallyLandingGrade;
+  landingCount: number;
   grounded: boolean;
 }
 
