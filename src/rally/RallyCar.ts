@@ -492,7 +492,7 @@ export class RallyCar {
       isContact(rearLeft.groundHeight),
       isContact(rearRight.groundHeight),
     ] as const;
-    const groundedCount = contacts.filter(Boolean).length;
+    const groundedCount = Number(contacts[0]) + Number(contacts[1]) + Number(contacts[2]) + Number(contacts[3]);
     return {
       averageGround,
       frontGround,
