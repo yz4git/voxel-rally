@@ -34,7 +34,7 @@ const INITIAL_STATS: RallyStats = {
   ghostDelta: null,
   ghostState: "near",
   environmentVariant: "dry",
-  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0 },
+  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0, roadAssistStrength: 0, edgePressure: 0, turnAheadStrength: 0, autoThrottle: 1, autoDrift: false },
   mode: "time-attack",
   position: 1,
   positionChange: 0,
@@ -399,7 +399,9 @@ export default function Home() {
         {settings.debugTelemetry && <div className="debug-panel" aria-label="Vehicle telemetry">
           <span>DEBUG · {stats.telemetry.surface.toUpperCase()}</span>
           <small>FWD {stats.telemetry.forwardSpeed.toFixed(1)} · LAT {stats.telemetry.lateralSpeed.toFixed(1)} · SLIP {stats.telemetry.slipAngle.toFixed(2)}</small>
-          <small>STEER {stats.telemetry.steer.toFixed(2)} · AIR {stats.telemetry.airTime.toFixed(2)} · DAMAGE {stats.vehicle.bodyDamage.toFixed(2)}</small>
+          <small>STEER {stats.telemetry.steer.toFixed(2)} · ASSIST {stats.telemetry.roadAssistStrength.toFixed(2)} · EDGE {stats.telemetry.edgePressure.toFixed(2)}</small>
+          <small>TURN {stats.telemetry.turnAheadStrength.toFixed(2)} · THROTTLE {stats.telemetry.autoThrottle.toFixed(2)} · AUTO DRIFT {stats.telemetry.autoDrift ? "ON" : "OFF"}</small>
+          <small>AIR {stats.telemetry.airTime.toFixed(2)} · DAMAGE {stats.vehicle.bodyDamage.toFixed(2)}</small>
           <small>BUILD {RALLY_BUILD_ID}</small>
         </div>}
 
