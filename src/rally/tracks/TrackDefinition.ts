@@ -47,7 +47,7 @@ export interface TrackSafetyBlockZone {
   startProgress: number;
   endProgress: number;
   side: "left" | "right" | "both";
-  /** Extra distance beyond road/shoulder, in world units. */
+  /** Distance from the physical road edge to the block center, in world units. */
   offset: number;
   spacing: number;
   blockType?: "voxel-safety";
