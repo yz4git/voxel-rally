@@ -36,6 +36,7 @@ const INITIAL_STATS: RallyStats = {
   telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0 },
   mode: "time-attack",
   position: 1,
+  positionChange: 0,
   racers: 1,
   bestSplits: [],
   message: "STARTを押して出走",
@@ -322,8 +323,12 @@ export default function Home() {
             <span>BEST DELTA</span>
             <strong>{formatGhostDelta(stats.ghostDelta)}<small> SEC</small></strong>
           </div>
-          {stats.mode !== "time-attack" && <div className="hud-card hud-position"><span>POSITION</span><strong>{stats.position}<small> / {stats.racers}</small></strong></div>}
+          {stats.mode !== "time-attack" && <div className={`hud-card hud-position${stats.progress >= 0.75 && stats.phase === "racing" ? " final-sprint" : ""}`}><span>POSITION</span><strong>{stats.position}<small> / {stats.racers}</small></strong></div>}
         </div>
+        {stats.mode !== "time-attack" && stats.positionChange !== 0 && <div className={`position-change ${stats.positionChange > 0 ? "gain" : "loss"}`} key={`${stats.position}-${stats.positionChange}`}>
+          {stats.positionChange > 0 ? `+${stats.positionChange} POSITION` : `${Math.abs(stats.positionChange)} POSITION LOST`}
+        </div>}
+        {stats.mode !== "time-attack" && stats.phase === "racing" && stats.progress >= 0.75 && <div className="final-sprint-label">FINAL SPRINT</div>}
         {settings.debugTelemetry && <div className="debug-panel" aria-label="Vehicle telemetry">
           <span>DEBUG · {stats.telemetry.surface.toUpperCase()}</span>
           <small>FWD {stats.telemetry.forwardSpeed.toFixed(1)} · LAT {stats.telemetry.lateralSpeed.toFixed(1)} · SLIP {stats.telemetry.slipAngle.toFixed(2)}</small>
