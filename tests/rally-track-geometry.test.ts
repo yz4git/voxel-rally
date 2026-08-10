@@ -181,6 +181,25 @@ test("Mountain Pass gameplay beats emphasize braking, drift hairpins, and descen
   track.dispose();
 });
 
+test("Voxel Badlands exposes safe, fast, and destruction route choices", () => {
+  const track = new RallyTrack(TRACK_03);
+  const kinds = track.gameplayBeats.map((beat) => beat.kind);
+  assert.ok(kinds.includes("safe-route"));
+  assert.ok(kinds.includes("fast-route"));
+  assert.ok(kinds.includes("destruction-route"));
+  assert.ok(kinds.includes("jump"));
+  assert.ok(kinds.includes("off-road"));
+  assert.equal(track.shortcutZones.length, 3);
+  assert.equal(track.obstacles.filter((obstacle) => obstacle.destructible).length, 3);
+  assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "normal"));
+  assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "jump"));
+  assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "destructible"));
+  for (let index = 1; index < track.gameplayBeats.length; index += 1) {
+    assert.ok(track.gameplayBeats[index].progress > track.gameplayBeats[index - 1].progress);
+  }
+  track.dispose();
+});
+
 test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
