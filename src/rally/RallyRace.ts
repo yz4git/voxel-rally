@@ -4,7 +4,7 @@ import { RallyGhostPlayback, type RallyGhostComparison, type RallyGhostRun } fro
 import { loadTrackProgress, medalForLapTime, saveTrackProgress, type RallyMedal } from "./RallyProgress";
 import { RallyTrack } from "./RallyTrack";
 import { RallyFixedStepClock } from "./RallySimulation";
-import { evaluateRallySteeringAssist, predictedTrackQuery, type RallySteeringAssistMode } from "./RallySteeringAssist";
+import { evaluateRallySteeringAssist, predictedTrackQuery, RALLY_STEERING_ASSIST_CONSTANTS, type RallySteeringAssistMode } from "./RallySteeringAssist";
 import type { RallyGhostDeltaState, RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
 
 export type RallyInputProvider = RallyInputState | ((fixedDelta: number) => RallyInputState);
@@ -36,6 +36,8 @@ export class RallyRace {
   private progressSegmentHint = 0;
   private readonly simulationClock = new RallyFixedStepClock();
   private steeringAssistMode: RallySteeringAssistMode = "off";
+  private appliedAssistSteer = 0;
+  private outwardSteerHoldSeconds = 0;
 
   constructor(
     readonly track: RallyTrack,
@@ -74,6 +76,8 @@ export class RallyRace {
     this.previousX = this.car.position.x;
     this.previousZ = this.car.position.z;
     this.progressSegmentHint = 0;
+    this.appliedAssistSteer = 0;
+    this.outwardSteerHoldSeconds = 0;
     this.simulationClock.reset();
     this.message = "READY";
   }
@@ -99,6 +103,8 @@ export class RallyRace {
     this.previousX = this.car.position.x;
     this.previousZ = this.car.position.z;
     this.progressSegmentHint = 0;
+    this.appliedAssistSteer = 0;
+    this.outwardSteerHoldSeconds = 0;
     this.simulationClock.reset();
     this.message = "STARTを押して出走";
   }
@@ -136,6 +142,7 @@ export class RallyRace {
 
   setSteeringAssistMode(mode: RallySteeringAssistMode): void {
     this.steeringAssistMode = mode;
+    if (mode === "off") this.appliedAssistSteer = 0;
   }
 
   ghostComparison(): RallyGhostComparison {
@@ -163,7 +170,7 @@ export class RallyRace {
     const previousX = this.previousX;
     const previousZ = this.previousZ;
     const previousProgress = this.progress;
-    this.car.update(active ? this.applySteeringAssist(input) : input, delta, active);
+    this.car.update(active ? this.applySteeringAssist(input, delta) : input, delta, active);
     if (!active) return;
 
     this.lapTime += delta;
@@ -225,9 +232,13 @@ export class RallyRace {
     this.rememberVehiclePosition();
   }
 
-  private applySteeringAssist(input: RallyInputState): RallyInputState {
-    if (this.steeringAssistMode === "off") return input;
+  private applySteeringAssist(input: RallyInputState, delta: number): RallyInputState {
+    if (this.steeringAssistMode === "off") {
+      this.appliedAssistSteer = 0;
+      return input;
+    }
     const current = this.track.queryAt(this.car.position.x, this.car.position.z, this.progressSegmentHint);
+    const predictedSpeed = Math.abs(this.car.speed);
     const predicted = predictedTrackQuery(
       current,
       (x, z, hint) => this.track.queryAt(x, z, hint),
@@ -236,9 +247,24 @@ export class RallyRace {
       this.car.velocity.x,
       this.car.velocity.z,
       this.car.boostActive,
+      predictedSpeed,
     );
     const shortcutIntent = this.isShortcutIntent(input.steer, current.progress);
-    const intentionalOffRoad = !predicted.onRoad && Math.abs(input.steer) >= 0.72;
+    const predictedSide = Math.sign(predicted.lateralDistance);
+    const outwardInput = predictedSide !== 0 && predictedSide * input.steer > 0.42 && Math.abs(input.steer) >= 0.72;
+    this.outwardSteerHoldSeconds = outwardInput
+      ? Math.min(1, this.outwardSteerHoldSeconds + delta)
+      : Math.max(0, this.outwardSteerHoldSeconds - delta * 2.5);
+    // A normal mistake must keep receiving protection after the car crosses
+    // the edge. Only a confirmed shortcut/alternate-route intent may soften
+    // the rescue; raw outward steering alone is never treated as permission
+    // to leave the course.
+    const alternateRoute = this.currentRouteId
+      ? this.track.routeGraph?.edgeById(this.currentRouteId)
+      : null;
+    const intentionalOffRoad = !predicted.onRoad
+      && this.outwardSteerHoldSeconds >= 0.18
+      && (shortcutIntent || Boolean(alternateRoute && alternateRoute.kind !== "normal"));
     const colliderAhead = this.track.staticColliderAhead(
       this.car.position.x,
       this.car.position.z,
@@ -266,7 +292,14 @@ export class RallyRace {
       boostSmashIntent,
       mode: this.steeringAssistMode,
     });
-    return output.assistSteer === 0 ? input : { ...input, steer: output.finalSteer };
+    const assistRate = this.steeringAssistMode === "strong"
+      ? RALLY_STEERING_ASSIST_CONSTANTS.strongMaxStrength * 16
+      : RALLY_STEERING_ASSIST_CONSTANTS.normalMaxStrength * 16;
+    const maximumChange = assistRate * Math.max(0, delta);
+    this.appliedAssistSteer += Math.max(-maximumChange, Math.min(maximumChange, output.assistSteer - this.appliedAssistSteer));
+    return output.assistSteer === 0 && output.playerSteerScale === 1
+      ? input
+      : { ...input, steer: Math.max(-1, Math.min(1, input.steer * output.playerSteerScale + this.appliedAssistSteer)) };
   }
 
   private isShortcutIntent(playerSteer: number, progress: number): boolean {
@@ -358,3 +391,4 @@ export class RallyRace {
 export const RALLY_RACE_CONSTANTS = {
   countdownSeconds: COUNTDOWN_SECONDS,
   simulationStep: 1 / 60,
+};
