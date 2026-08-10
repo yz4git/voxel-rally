@@ -59,7 +59,10 @@ export class RallyRaceMode {
       ...ai,
     ];
     const traffic = this.participants.map((participant) => participant.car);
-    this.participants.forEach((participant) => participant.driver?.setTraffic(traffic));
+    this.participants.forEach((participant) => {
+      participant.driver?.setTraffic(traffic);
+      participant.driver?.bindRaceState(participant.race);
+    });
   }
 
   setMode(mode: RallyMode): void {
