@@ -182,6 +182,81 @@ test("shortcut, drift, and boost-smash intent soften steering assist", () => {
   assert.equal(evaluateRallySteeringAssist({ ...base, mode: "off" }).finalSteer, 0);
 });
 
+test("edge assist protects against outward thumb input without removing center line choice", () => {
+  const center = evaluateRallySteeringAssist({
+    playerSteer: 1,
+    lateralDistance: 0,
+    predictedLateralDistance: 0,
+    roadHalfWidth: 4.5,
+    heading: 0,
+    trackHeading: 0,
+    speed: 18,
+    forwardVelocity: 18,
+    mode: "normal",
+  });
+  const edgeInput = {
+    playerSteer: 1,
+    lateralDistance: 4.25,
+    predictedLateralDistance: 4.45,
+    roadHalfWidth: 4.5,
+    heading: 0.28,
+    trackHeading: 0,
+    speed: 18,
+    forwardVelocity: 18,
+  };
+  const off = evaluateRallySteeringAssist({ ...edgeInput, mode: "off" });
+  const normal = evaluateRallySteeringAssist({ ...edgeInput, mode: "normal" });
+  const strong = evaluateRallySteeringAssist({ ...edgeInput, mode: "strong" });
+  const inward = evaluateRallySteeringAssist({ ...edgeInput, playerSteer: -1, mode: "normal" });
+  assert.equal(center.playerSteerScale, 1);
+  assert.equal(center.finalSteer, 1);
+  assert.equal(off.finalSteer, 1);
+  assert.ok(normal.playerSteerScale < 1);
+  assert.ok(strong.playerSteerScale < normal.playerSteerScale);
+  assert.ok(normal.finalSteer < off.finalSteer);
+  assert.ok(strong.finalSteer < normal.finalSteer);
+  assert.equal(inward.playerSteerScale, 1, "inward steering keeps full authority at the edge");
+  assert.ok(inward.finalSteer < -0.9);
+});
+
+test("player-like steering has less off-road time with normal and strong assist", () => {
+  const sequence = [-0.5, 0, 0.5, -0.75, -1, -0.25, 1, 0, -0.75, -0.25, 0.5, 0.25, -0.25, -0.5, 1, 0.25, 0.5, 0, -0.5, -0.75, 0, 0.75, -0.75, -0.75, 0, -1, 0.5, 0.25, 1, -0.75];
+  const run = (mode: "off" | "normal" | "strong") => {
+    const track = new RallyTrack();
+    // Keep this comparison focused on lane protection rather than the separate
+    // safety-block recovery rule.
+    for (const obstacle of track.obstacles.filter((item) => item.kind === "safety-block")) track.destroyObstacle(obstacle.id);
+    const car = new RallyCar(track);
+    const race = new RallyRace(track, car, false, false, mode);
+    race.start();
+    let offRoadTime = 0;
+    let maxLateralRatio = 0;
+    let recoveryCount = 0;
+    let wasOffRoad = false;
+    for (let frame = 0; frame < 900; frame += 1) {
+      race.update({ steer: sequence[Math.floor(frame / 30) % sequence.length], throttle: 1, brake: 0, boost: false }, 1 / 60);
+      const query = track.queryAt(car.position.x, car.position.z);
+      const lateralRatio = Math.abs(query.lateralDistance) / Math.max(0.1, query.roadHalfWidth);
+      maxLateralRatio = Math.max(maxLateralRatio, lateralRatio);
+      const offRoad = lateralRatio > 1;
+      if (offRoad) offRoadTime += 1 / 60;
+      if (offRoad && !wasOffRoad) recoveryCount += 1;
+      wasOffRoad = offRoad;
+    }
+    const result = { offRoadTime, maxLateralRatio, recoveryCount, finish: race.phase === "finished" };
+    car.dispose();
+    track.dispose();
+    return result;
+  };
+  const off = run("off");
+  const normal = run("normal");
+  const strong = run("strong");
+  assert.ok(off.offRoadTime > normal.offRoadTime + 0.1, JSON.stringify({ off, normal, strong }));
+  assert.ok(normal.offRoadTime > strong.offRoadTime + 0.05, JSON.stringify({ off, normal, strong }));
+  assert.ok(strong.maxLateralRatio < normal.maxLateralRatio, JSON.stringify({ off, normal, strong }));
+  assert.ok([off, normal, strong].every((result) => Number.isFinite(result.offRoadTime) && Number.isFinite(result.maxLateralRatio)));
+});
+
 test("relative steering travel scales with a landscape viewport", () => {
   const narrow = relativeSteeringConfigForViewport(390);
   const landscape = relativeSteeringConfigForViewport(844);
@@ -527,10 +602,12 @@ test("high-speed impact breaks a destructible shortcut and reset restores it", (
 });
 
 test("Track 01-03 generate visible roadside safety blocks with shared active colliders", () => {
+  const expectedCounts = new Map([["track-01", [10, 25]], ["track-02", [15, 35]], ["track-03", [20, 50]]] as const);
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
     const blocks = track.obstacles.filter((obstacle) => obstacle.kind === "safety-block");
-    assert.ok(blocks.length > 0, `${track.id} should teach the roadside smash rule`);
+    const [minimum, maximum] = expectedCounts.get(track.id) ?? [1, Number.POSITIVE_INFINITY];
+    assert.ok(blocks.length >= minimum && blocks.length <= maximum, `${track.id} has ${blocks.length} roadside blocks`);
     const mesh = track.group.getObjectByName("rally-voxel-safety-blocks") as THREE.InstancedMesh | undefined;
     assert.ok(mesh);
     assert.equal(mesh.count, blocks.length);
@@ -539,13 +616,17 @@ test("Track 01-03 generate visible roadside safety blocks with shared active col
       assert.ok(collider?.active && collider.solid, `${track.id}/${block.id} needs an active collider`);
       const query = track.queryAt(block.x, block.z);
       assert.ok(Math.abs(query.lateralDistance) > query.roadHalfWidth);
+      const edgeDistance = Math.abs(query.lateralDistance) - query.roadHalfWidth;
+      assert.ok(edgeDistance >= 1 && edgeDistance <= 3, `${track.id}/${block.id} is ${edgeDistance.toFixed(2)}m beyond the road edge`);
       for (const shortcut of track.shortcutZones) {
         assert.ok(Math.hypot(block.x - shortcut.entryX, block.z - shortcut.entryZ) > 5);
         assert.ok(Math.hypot(block.x - shortcut.exitX, block.z - shortcut.exitZ) > 5);
       }
     }
-    track.setGraphicsQuality("low");
-    assert.equal(mesh.count, blocks.length, "quality filtering must not hide solid safety blocks");
+    for (const quality of ["low", "normal", "high"] as const) {
+      track.setGraphicsQuality(quality);
+      assert.equal(mesh.count, blocks.length, `${quality} quality must not hide solid safety blocks`);
+    }
     const first = blocks[0];
     assert.equal(track.destroyObstacle(first.id), true);
     assert.equal(mesh.count, blocks.length - 1);
@@ -1323,7 +1404,7 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
   assert.equal(parsed.cameraSensitivity, 1.6);
   assert.equal(parsed.touchSteeringSensitivity, 0.6);
   assert.equal(parsed.steeringDirection, "normal");
-  assert.equal(parsed.steeringAssist, "normal");
+  assert.equal(parsed.steeringAssist, "strong");
   assert.equal(parsed.graphicsQuality, "low");
   assert.equal(parsed.debugTelemetry, true);
   const migrated = parseRallySettings({ version: 1, soundEnabled: false, musicEnabled: true, selectedVehicle: "buggy", onboardingSeen: true });
