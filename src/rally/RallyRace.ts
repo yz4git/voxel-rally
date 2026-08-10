@@ -21,6 +21,7 @@ export class RallyRace {
   wrongWay = false;
   missedCheckpoint = false;
   sector = 0;
+  lastSplit: number | null = null;
   medal: RallyMedal | null = null;
   bestDelta: number | null = null;
   bestSplits: number[] = [];
@@ -59,6 +60,7 @@ export class RallyRace {
     this.wrongWay = false;
     this.missedCheckpoint = false;
     this.sector = 0;
+    this.lastSplit = null;
     this.medal = null;
     this.bestDelta = null;
     this.currentRouteId = null;
@@ -83,6 +85,7 @@ export class RallyRace {
     this.wrongWay = false;
     this.missedCheckpoint = false;
     this.sector = 0;
+    this.lastSplit = null;
     this.medal = null;
     this.bestDelta = null;
     this.currentRouteId = null;
@@ -180,11 +183,13 @@ export class RallyRace {
         this.nextCheckpoint += 1;
         this.missedCheckpoint = false;
         this.sector = this.nextCheckpoint;
-        this.currentSplits.push(this.lapTime - this.splitStartTime);
+        this.lastSplit = this.lapTime - this.splitStartTime;
+        this.currentSplits.push(this.lastSplit);
         this.splitStartTime = this.lapTime;
         this.message = `CHECKPOINT ${this.nextCheckpoint}/${this.track.checkpoints.length}`;
       } else if (this.lapTime > RALLY_CONFIG.race.minimumLapSeconds) {
-        this.currentSplits.push(this.lapTime - this.splitStartTime);
+        this.lastSplit = this.lapTime - this.splitStartTime;
+        this.currentSplits.push(this.lastSplit);
         this.phase = "finished";
         const previousBest = this.bestLap;
         this.bestDelta = previousBest === null ? null : this.lapTime - previousBest;
@@ -247,6 +252,7 @@ export class RallyRace {
       wrongWay: this.wrongWay,
       missedCheckpoint: this.missedCheckpoint,
       sector: this.sector,
+      lastSplit: this.lastSplit,
       medal: this.medal,
       bestDelta: this.bestDelta,
       ghostDelta: ghost.delta,
