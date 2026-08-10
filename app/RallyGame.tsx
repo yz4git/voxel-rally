@@ -90,10 +90,13 @@ const ENVIRONMENT_CARD_COPY: Record<"dry" | "wet" | "sunset", { title: string; d
 export default function Home() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const steerZoneRef = useRef<HTMLDivElement>(null);
+  const steerGuideRef = useRef<HTMLDivElement>(null);
+  const steerGuideLineRef = useRef<HTMLSpanElement>(null);
+  const steerGuideOriginRef = useRef<HTMLSpanElement>(null);
+  const steerGuideCurrentRef = useRef<HTMLSpanElement>(null);
   const steerPointerRef = useRef<number | null>(null);
-  const gasPointersRef = useRef(new Set<number>());
-  const brakePointersRef = useRef(new Set<number>());
   const boostPointersRef = useRef(new Set<number>());
+  const steerOriginClientRef = useRef({ x: 0, y: 0 });
   const demoRef = useRef<RallyDemoHandle | null>(null);
   const championshipRef = useRef<RallyChampionship | null>(null);
   const finishRecordedRef = useRef(false);
@@ -197,18 +200,49 @@ export default function Home() {
     finishRecordedRef.current = true;
   }, [raceMode, stats.phase, stats.trackId, stats.position, stats.medal]);
 
-  const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const updateSteeringGuide = (clientX: number, clientY: number): void => {
     const zone = steerZoneRef.current;
-    if (!zone || steerPointerRef.current !== event.pointerId) return;
+    const guide = steerGuideRef.current;
+    const line = steerGuideLineRef.current;
+    const origin = steerGuideOriginRef.current;
+    const current = steerGuideCurrentRef.current;
+    if (!zone || !guide || !line || !origin || !current) return;
     const rect = zone.getBoundingClientRect();
-    const normalized = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    demoRef.current?.setSteering(Math.max(-1, Math.min(1, normalized)));
+    const startX = steerOriginClientRef.current.x - rect.left;
+    const startY = steerOriginClientRef.current.y - rect.top;
+    const endX = clientX - rect.left;
+    const endY = clientY - rect.top;
+    const deltaX = endX - startX;
+    const deltaY = endY - startY;
+    const length = Math.hypot(deltaX, deltaY);
+    origin.style.left = `${startX}px`;
+    origin.style.top = `${startY}px`;
+    current.style.left = `${endX}px`;
+    current.style.top = `${endY}px`;
+    line.style.left = `${startX}px`;
+    line.style.top = `${startY}px`;
+    line.style.width = `${length}px`;
+    line.style.transform = `rotate(${Math.atan2(deltaY, deltaX)}rad)`;
+    guide.classList.add("active");
+  };
+
+  const hideSteeringGuide = (): void => {
+    steerGuideRef.current?.classList.remove("active");
+  };
+
+  const updateSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (steerPointerRef.current !== event.pointerId) return;
+    event.preventDefault();
+    demoRef.current?.updateRelativeSteering(event.pointerId, event.clientX);
+    updateSteeringGuide(event.clientX, event.clientY);
   };
 
   const releaseSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (steerPointerRef.current !== event.pointerId) return;
+    event.preventDefault();
     steerPointerRef.current = null;
-    demoRef.current?.setSteering(null);
+    demoRef.current?.endRelativeSteering(event.pointerId);
+    hideSteeringGuide();
     if (steerZoneRef.current?.hasPointerCapture(event.pointerId)) {
       steerZoneRef.current.releasePointerCapture(event.pointerId);
     }
@@ -217,30 +251,32 @@ export default function Home() {
   const startSteer = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (steerPointerRef.current !== null) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (!demoRef.current?.beginRelativeSteering(event.pointerId, event.clientX)) return;
     steerPointerRef.current = event.pointerId;
+    steerOriginClientRef.current = { x: event.clientX, y: event.clientY };
     steerZoneRef.current?.setPointerCapture(event.pointerId);
-    updateSteer(event);
+    updateSteeringGuide(event.clientX, event.clientY);
   };
 
-  const pressPedal = (kind: "gas" | "brake" | "boost", event: ReactPointerEvent<HTMLButtonElement>) => {
+  const pressBoost = (event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    const pointers = kind === "gas" ? gasPointersRef.current : kind === "brake" ? brakePointersRef.current : boostPointersRef.current;
+    if (stats.vehicle.boostEnergy <= 0.02) return;
+    const pointers = boostPointersRef.current;
     if (pointers.size === 0) {
-      if (kind === "gas") demoRef.current?.setThrottle(true);
-      else if (kind === "brake") demoRef.current?.setBrake(true);
-      else demoRef.current?.setBoost(true);
+      demoRef.current?.setBoost(true);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(8);
     }
     pointers.add(event.pointerId);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const releasePedal = (kind: "gas" | "brake" | "boost", event: ReactPointerEvent<HTMLButtonElement>) => {
-    const pointers = kind === "gas" ? gasPointersRef.current : kind === "brake" ? brakePointersRef.current : boostPointersRef.current;
+  const releaseBoost = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const pointers = boostPointersRef.current;
     pointers.delete(event.pointerId);
     if (pointers.size === 0) {
-      if (kind === "gas") demoRef.current?.setThrottle(false);
-      else if (kind === "brake") demoRef.current?.setBrake(false);
-      else demoRef.current?.setBoost(false);
+      demoRef.current?.setBoost(false);
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -374,37 +410,26 @@ export default function Home() {
           aria-valuemax={1}
           aria-valuenow={0}
         >
-          <div className="steer-control" aria-hidden="true">
-            <span className="steer-arrow">‹</span>
-            <span className="steer-center">STEER</span>
-            <span className="steer-arrow">›</span>
+          <div className="steer-control" aria-hidden="true">SLIDE TO STEER</div>
+          <div ref={steerGuideRef} className="steer-guide" aria-hidden="true">
+            <span ref={steerGuideLineRef} className="steer-guide-line" />
+            <span ref={steerGuideOriginRef} className="steer-guide-origin" />
+            <span ref={steerGuideCurrentRef} className="steer-guide-current" />
           </div>
         </div>
 
         <div className="pedal-controls">
+          <span className="auto-drive-badge">AUTO DRIVE</span>
           <button
-            className="pedal-button brake-button"
-            onPointerDown={(event) => pressPedal("brake", event)}
-            onPointerUp={(event) => releasePedal("brake", event)}
-            onPointerCancel={(event) => releasePedal("brake", event)}
+            className={`pedal-button boost-button${stats.vehicle.boostActive ? " active" : ""}${stats.vehicle.boostEnergy <= 0.02 ? " empty" : ""}`}
+            onPointerDown={pressBoost}
+            onPointerUp={releaseBoost}
+            onPointerCancel={releaseBoost}
+            aria-label={`Boost ${Math.round(stats.vehicle.boostEnergy * 100)} percent`}
+            aria-disabled={stats.vehicle.boostEnergy <= 0.02}
           >
-            BRAKE
-          </button>
-          <button
-            className="pedal-button gas-button"
-            onPointerDown={(event) => pressPedal("gas", event)}
-            onPointerUp={(event) => releasePedal("gas", event)}
-            onPointerCancel={(event) => releasePedal("gas", event)}
-          >
-            GAS
-          </button>
-          <button
-            className={`pedal-button boost-button${stats.vehicle.boostActive ? " active" : ""}`}
-            onPointerDown={(event) => pressPedal("boost", event)}
-            onPointerUp={(event) => releasePedal("boost", event)}
-            onPointerCancel={(event) => releasePedal("boost", event)}
-          >
-            BOOST
+            <strong>BOOST</strong>
+            <small>{Math.round(stats.vehicle.boostEnergy * 100)}%</small>
           </button>
         </div>
 
@@ -464,7 +489,7 @@ export default function Home() {
         )}
         {!settings.onboardingSeen && stats.phase === "ready" && <div className="tutorial-card">
           <strong>QUICK START</strong>
-          <span><b>GAS</b> accelerate · <b>STEER</b> turn · <b>BRAKE</b> drift · <b>BOOST</b> attack · pass every checkpoint</span>
+          <span><b>STEER</b> touch anywhere on the left and slide · <b>DRIFT</b> slide farther and hold · <b>BOOST</b> use your right thumb</span>
           <button onClick={() => updateSettings({ onboardingSeen: true })}>GOT IT</button>
         </div>}
 
@@ -480,9 +505,10 @@ export default function Home() {
               <button onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button>
             </div>
             <div className="settings-content">
-              <p><b>GAS</b>で加速、画面左下のエリアを左右へスライドして曲がります。<b>BRAKE</b>は減速と急旋回に使えます。</p>
+              <p>アクセルは自動です。左側の好きな場所へ親指を置き、置いた地点から左右へスライドして曲がります。大きく倒して保持すると自動でドリフトします。</p>
+              <p>右親指の<b>BOOST</b>でエネルギーを使って加速します。ドリフト、ジャンプの着地、破壊でエネルギーを獲得できます。</p>
               <p>コース上の黄色いゲートを3つ通過してから、緑のSTART/GOALゲートへ戻ると1周クリアです。</p>
-              <p className="settings-note">キーボードでは W / ↑ がアクセル、S / ↓ がブレーキ、A・D / ←・→ がステアリング。3D画面のドラッグでカメラを回せます。</p>
+              <p className="settings-note">キーボードでは W / ↑ がアクセル、S / ↓ がブレーキ、A・D / ←・→ がステアリング。3D画面右側のドラッグでカメラを回せます。</p>
               <div className="settings-grid">
                 <label className="settings-toggle"><input type="checkbox" checked={settings.soundEnabled} onChange={(event) => updateSettings({ soundEnabled: event.target.checked })} /> SOUND</label>
                 <label className="settings-toggle"><input type="checkbox" checked={settings.musicEnabled} onChange={(event) => updateSettings({ musicEnabled: event.target.checked })} /> MUSIC</label>
@@ -491,7 +517,7 @@ export default function Home() {
                 <label className="settings-toggle"><input type="checkbox" checked={settings.debugTelemetry} onChange={(event) => updateSettings({ debugTelemetry: event.target.checked })} /> DEBUG TELEMETRY</label>
               </div>
               <label className="settings-range">CAMERA SENSITIVITY <input type="range" min="0.5" max="1.6" step="0.1" value={settings.cameraSensitivity} onChange={(event) => updateSettings({ cameraSensitivity: Number(event.target.value) })} /></label>
-              <label className="settings-range">TOUCH STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
+              <label className="settings-range">RELATIVE STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
               <div className="settings-choice"><span>STEERING DIRECTION</span><button className={settings.steeringDirection === "inverted" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "inverted" })}>SCREEN LEFT = LEFT</button><button className={settings.steeringDirection === "normal" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "normal" })}>NORMAL</button></div>
               <div className="settings-choice"><span>GRAPHICS</span>{(["low", "normal", "high"] as const).map((quality) => <button key={quality} className={settings.graphicsQuality === quality ? "selected" : ""} onClick={() => updateSettings({ graphicsQuality: quality })}>{quality.toUpperCase()}</button>)}</div>
               <button className="reset-save" onClick={() => { resetRallySaveData(); championshipRef.current?.reset(); setProgression(championshipRef.current?.save ?? loadRallyChampionship()); setChampionshipRun(championshipRef.current?.run ?? loadRallyChampionshipRun()); setSettings({ ...DEFAULT_RALLY_SETTINGS }); setVehicleClass("compact"); setTrackId("track-01"); setEnvironmentVariant("dry"); setRaceMode("time-attack"); }}>RESET SAVE DATA</button>
