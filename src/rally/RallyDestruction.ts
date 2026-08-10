@@ -8,6 +8,8 @@ export interface RallyDestructionProfile {
   color: number;
 }
 
+export type RallySmashReward = "NONE" | "SMASH" | "BOOST SMASH";
+
 const PROFILES: Record<RallyDestructionKind, RallyDestructionProfile> = {
   tree: { fragmentCount: 14, dustCount: 10, fragmentStrength: 0.95, boostReward: 0.16, color: 0xb47a42 },
   rock: { fragmentCount: 18, dustCount: 12, fragmentStrength: 1.08, boostReward: 0.2, color: 0x9c9da2 },
@@ -16,4 +18,9 @@ const PROFILES: Record<RallyDestructionKind, RallyDestructionProfile> = {
 
 export function rallyDestructionProfile(kind: RallyDestructionKind): RallyDestructionProfile {
   return PROFILES[kind];
+}
+
+export function rallyDestructionBoostReward(kind: RallyDestructionKind, boosted: boolean): number {
+  const reward = PROFILES[kind].boostReward * (boosted ? 1.45 : 1);
+  return Math.min(0.3, reward);
 }
