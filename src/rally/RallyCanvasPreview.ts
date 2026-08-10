@@ -202,6 +202,56 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       }
     }
 
+    const visualDepth = this.drawDistanceSegments * 3.2;
+    for (const item of this.track.scenery) {
+      const projected = project(item.x, item.y, item.z);
+      if (projected.depth < 2 || projected.depth > visualDepth) continue;
+      const scale = 430 / Math.max(6, projected.depth);
+      const objectWidth = 3.6 * item.scaleX * scale;
+      const objectHeight = item.height * scale;
+      context.save();
+      context.translate(projected.x, projected.y);
+      context.rotate(-item.rotationY);
+      context.fillStyle = item.kind === "building"
+        ? this.track.environmentVariant === "sunset" ? "#9e6e55" : "#6b726d"
+        : item.kind === "rock" ? "#68737a" : "#397054";
+      if (item.kind === "tree") {
+        context.beginPath();
+        context.moveTo(0, -objectHeight / 2);
+        context.lineTo(objectWidth / 2, objectHeight / 2);
+        context.lineTo(-objectWidth / 2, objectHeight / 2);
+        context.closePath();
+        context.fill();
+      } else if (item.kind === "rock") {
+        context.beginPath();
+        context.ellipse(0, objectHeight * 0.18, objectWidth * 0.5, objectHeight * 0.32, 0, 0, Math.PI * 2);
+        context.fill();
+      } else {
+        context.fillRect(-objectWidth / 2, -objectHeight / 2, objectWidth, objectHeight);
+        context.fillStyle = "rgba(218, 230, 205, .55)";
+        const windowSize = Math.max(2, objectWidth * 0.12);
+        context.fillRect(-objectWidth * 0.25, -objectHeight * 0.2, windowSize, windowSize);
+        context.fillRect(objectWidth * 0.12, -objectHeight * 0.2, windowSize, windowSize);
+      }
+      context.restore();
+    }
+
+    for (const post of this.track.gatePosts) {
+      const projected = project(post.x, this.track.groundHeight(post.x, post.z) + 1.9, post.z);
+      if (projected.depth < 2 || projected.depth > visualDepth) continue;
+      context.fillStyle = post.id.includes("goal") ? "#ff806d" : post.id.includes("checkpoint") ? "#f4c86a" : "#61e6c1";
+      const postScale = 430 / Math.max(6, projected.depth);
+      context.fillRect(projected.x - Math.max(2, postScale * 0.33), projected.y - postScale * 1.9, Math.max(4, postScale * 0.66), postScale * 3.8);
+    }
+    for (const [gateIndex, progress] of [0, ...this.track.checkpoints, 1].entries()) {
+      const gate = this.track.sampleAtDistance(this.track.length * progress);
+      const projected = project(gate.x, gate.y + 4.25, gate.z);
+      if (projected.depth < 2 || projected.depth > visualDepth) continue;
+      context.fillStyle = gateIndex === 0 ? "#c9fff4" : gateIndex === this.track.checkpoints.length + 1 ? "#ffd2cb" : "#fff0bd";
+      context.font = "700 10px system-ui, sans-serif";
+      context.fillText(gateIndex === 0 ? "START" : gateIndex === this.track.checkpoints.length + 1 ? "GOAL" : `CHECKPOINT ${gateIndex}`, projected.x - 34, projected.y);
+    }
+
     for (const obstacle of this.track.obstacles) {
       if (!obstacle.active) continue;
       const projected = project(obstacle.x, this.track.groundHeight(obstacle.x, obstacle.z) + obstacle.radius, obstacle.z);
