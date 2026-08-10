@@ -13,6 +13,10 @@ export function rallyModeShowsAI(mode: RallyMode): boolean {
   return mode !== "time-attack";
 }
 
+export function rallyPositionChange(previousPosition: number, currentPosition: number): number {
+  return previousPosition - currentPosition;
+}
+
 interface RaceParticipant {
   id: string;
   car: RallyCar;
@@ -30,6 +34,9 @@ export class RallyRaceMode {
   private mode: RallyMode = "race";
   private difficulty: AIDriverProfile["id"];
   private readonly simulationClock = new RallyFixedStepClock();
+  private previousPlayerPosition = 1;
+  private playerPositionChange = 0;
+  private playerPositionChangeTimer = 0;
 
   constructor(
     readonly track: RallyTrack,
@@ -81,6 +88,9 @@ export class RallyRaceMode {
       participant.position = 1;
       participant.race.start();
     });
+    this.previousPlayerPosition = 1;
+    this.playerPositionChange = 0;
+    this.playerPositionChangeTimer = 0;
     const start = this.track.sampleCheckpoint(this.track.checkpoints.length);
     const sideX = -start.tangentZ;
     const sideZ = start.tangentX;
@@ -104,10 +114,15 @@ export class RallyRaceMode {
       participant.finishTime = null;
       participant.race.reset();
     });
+    this.previousPlayerPosition = 1;
+    this.playerPositionChange = 0;
+    this.playerPositionChangeTimer = 0;
     this.updatePositions();
   }
 
   update(playerInput: RallyInputState, deltaSeconds: number): void {
+    this.playerPositionChangeTimer = Math.max(0, this.playerPositionChangeTimer - Math.max(0, deltaSeconds));
+    if (this.playerPositionChangeTimer <= 0) this.playerPositionChange = 0;
     this.simulationClock.advance(deltaSeconds, (fixedDelta) => {
       // Advance every participant in one shared fixed step. This prevents a
       // 30 Hz render frame from updating the player twice before the AI sees
@@ -135,6 +150,7 @@ export class RallyRaceMode {
       ...player.race.stats(renderer),
       mode: this.mode,
       position: player.position,
+      positionChange: this.playerPositionChange,
       racers: this.participants.length,
     };
   }
@@ -155,6 +171,13 @@ export class RallyRaceMode {
       return b.race.progress - a.race.progress;
     });
     this.orderedParticipants.forEach((participant, index) => { participant.position = index + 1; });
+    const currentPlayerPosition = this.participants[0].position;
+    const positionChange = rallyPositionChange(this.previousPlayerPosition, currentPlayerPosition);
+    if (positionChange !== 0) {
+      this.playerPositionChange = positionChange;
+      this.playerPositionChangeTimer = 1.1;
+    }
+    this.previousPlayerPosition = currentPlayerPosition;
   }
 
   private resolveVehicleCollisions(): void {
