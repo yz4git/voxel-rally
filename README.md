@@ -20,6 +20,7 @@ Voxel Rally is a lightweight smartphone arcade rally game built around a three-d
 
 - Touch anywhere in the lower-left steering area; that touch point is neutral.
 - Slide left/right from the touch point to steer. The travel distance scales to the landscape viewport and has a small dead zone.
+- ROAD ASSIST is selectable as OFF, NORMAL or STRONG. STRONG follows upcoming road curvature and treats the slide as a left/center/right lane target; it also stabilizes outward cross-track slip without forcing the car onto the center line.
 - Acceleration is automatic after GO. Hold a strong steering slide to engage assisted drift, then slide back across the origin for counter-steering.
 - BOOST is the only right-thumb button. It spends earned energy for a short acceleration/top-speed burst.
 - Drag the 3D view to adjust the chase camera.
@@ -33,6 +34,8 @@ Steering and BOOST use separate pointer owners, so both thumbs can be used at th
 2. Pass every yellow CHECKPOINT in order and in the correct direction.
 3. Return through the green GOAL gate to finish one lap.
 4. Use the HUD progress, position, live ghost delta, lap time, drift/landing grades and Boost meter to improve the next run.
+
+On mobile, Strong Road Assist plans braking distance before a fast corner and keeps ordinary road-follow turns separate from intentional Drift. It uses the road-relative world velocity, so a car pointing sideways during a drift is stabilized only when it is actually sliding toward the edge.
 
 The normal route is safe but longer. Grass, dirt, gravel, mud and rock trade speed for risk. Destructible shortcut walls require enough speed; the route graph validates alternate routes so a shortcut cannot skip the required checkpoint sequence.
 
