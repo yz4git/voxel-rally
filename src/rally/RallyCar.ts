@@ -8,7 +8,7 @@ import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition
 import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
 import { rallyDestructionBoostReward, type RallyDestructionKind, type RallySmashReward } from "./RallyDestruction";
 import { evaluateRallyLanding, rallyLandingBoostReward, type RallyLandingGrade } from "./RallyLanding";
-import type { RallyRoadAssistResult } from "./RallyRoadAssist";
+import { worldCrossTrackVelocity, type RallyRoadAssistResult } from "./RallyRoadAssist";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -52,6 +52,7 @@ export class RallyCar {
   boostActive = false;
   boostCount = 0;
   destructionCount = 0;
+  respawnCount = 0;
   lastDestructionKind: RallyDestructionKind | null = null;
   rewardMessage: RallySmashReward = "NONE";
   landingGrade: RallyLandingGrade = "NONE";
@@ -118,6 +119,7 @@ export class RallyCar {
     this.boostActive = false;
     this.boostCount = 0;
     this.destructionCount = 0;
+    this.respawnCount = 0;
     this.lastDestructionKind = null;
     this.rewardMessage = "NONE";
     this.landingGrade = "NONE";
@@ -181,16 +183,7 @@ export class RallyCar {
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
     if (active && roadAssist && this.grounded && roadAssist.lateralVelocityScale < 0.9999) {
-      const roadSide = Math.sign(currentQuery.lateralDistance);
-      // Only damp motion that is carrying the car farther away from the
-      // center line. Counter-steer and intentional inward recovery retain
-      // their full lateral authority.
-      if (roadSide !== 0 && roadSide * this.lateralVelocity > 0) {
-        this.lateralVelocity *= Math.pow(
-          Math.max(0.8, Math.min(1, roadAssist.lateralVelocityScale)),
-          delta * 60,
-        );
-      }
+      this.dampenCrossTrackVelocity(currentQuery, roadAssist.lateralVelocityScale, delta);
     }
     const wasDrifting = this.drifting;
     const driftRequested = active
@@ -264,16 +257,10 @@ export class RallyCar {
       (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * airGrip * delta,
     );
     if (active && roadAssist && roadAssist.lateralVelocityScale < 0.9999 && this.grounded) {
-      const roadSide = Math.sign(currentQuery.lateralDistance);
-      if (roadSide !== 0 && roadSide * this.lateralVelocity > 0) {
-        // Apply the stability pass after steering slip is generated as well as
-        // before it. Otherwise a large outward steering target could recreate
-        // the same lateral velocity in the same fixed step.
-        this.lateralVelocity *= Math.pow(
-          Math.max(0.8, Math.min(1, roadAssist.lateralVelocityScale)),
-          delta * 60,
-        );
-      }
+      // Apply the stability pass after steering slip is generated as well as
+      // before it. Otherwise a large outward steering target could recreate
+      // the same road-relative velocity in the same fixed step.
+      this.dampenCrossTrackVelocity(currentQuery, roadAssist.lateralVelocityScale, delta);
     }
 
     const forwardX = Math.sin(this.heading);
@@ -394,10 +381,7 @@ export class RallyCar {
           const roadQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
           const headingDelta = Math.atan2(Math.sin(roadQuery.heading - this.heading), Math.cos(roadQuery.heading - this.heading));
           this.heading += headingDelta * (boostedSmash ? 0.08 : 0.4);
-          const roadSide = Math.sign(roadQuery.lateralDistance);
-          if (roadSide !== 0 && roadSide * this.lateralVelocity > 0) {
-            this.lateralVelocity *= boostedSmash ? 0.92 : 0.68;
-          }
+          this.dampenCrossTrackVelocity(roadQuery, boostedSmash ? 0.92 : 0.68, 1 / 60);
         }
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
         this.shortcutBreakImpact = 1;
@@ -545,6 +529,14 @@ export class RallyCar {
       turnAheadStrength: 0,
       autoThrottle: this.lastThrottle,
       autoDrift: this.drifting,
+      targetLane: 0,
+      desiredLateralDistance: 0,
+      crossTrackVelocity: 0,
+      roadFollowSteer: 0,
+      laneSteer: 0,
+      headingAssist: 0,
+      brakingDistance: 0,
+      targetCornerSpeed: 0,
     };
   }
 
@@ -566,6 +558,30 @@ export class RallyCar {
   setDamageEnabled(enabled: boolean): void {
     this.damageEnabled = enabled;
     if (!enabled) this.repair();
+  }
+
+  private dampenCrossTrackVelocity(
+    query: { lateralDistance: number; tangentX: number; tangentZ: number },
+    perStepScale: number,
+    deltaSeconds: number,
+  ): void {
+    const side = Math.sign(query.lateralDistance);
+    if (side === 0) return;
+    const forwardX = Math.sin(this.heading);
+    const forwardZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading);
+    const rightZ = -Math.sin(this.heading);
+    const worldX = forwardX * this.forwardVelocity + rightX * this.lateralVelocity;
+    const worldZ = forwardZ * this.forwardVelocity + rightZ * this.lateralVelocity;
+    const crossTrack = worldCrossTrackVelocity(worldX, worldZ, query.tangentX, query.tangentZ);
+    if (side * crossTrack <= 0) return;
+    const scale = Math.pow(Math.max(0.65, Math.min(1, perStepScale)), Math.max(0, deltaSeconds * 60));
+    const alongTrack = worldX * query.tangentX + worldZ * query.tangentZ;
+    const adjustedCrossTrack = crossTrack * scale;
+    const adjustedWorldX = query.tangentX * alongTrack + query.tangentZ * adjustedCrossTrack;
+    const adjustedWorldZ = query.tangentZ * alongTrack - query.tangentX * adjustedCrossTrack;
+    this.forwardVelocity = adjustedWorldX * forwardX + adjustedWorldZ * forwardZ;
+    this.lateralVelocity = adjustedWorldX * rightX + adjustedWorldZ * rightZ;
   }
 
   applyDamage(amount: number): void {
@@ -627,6 +643,7 @@ export class RallyCar {
   }
 
   respawn(): void {
+    this.respawnCount += 1;
     this.position.set(this.lastSafeTransform.x, this.lastSafeTransform.y, this.lastSafeTransform.z);
     this.heading = this.lastSafeTransform.heading;
     this.speed = 0;
