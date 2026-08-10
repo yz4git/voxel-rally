@@ -40,7 +40,7 @@ const INITIAL_STATS: RallyStats = {
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostActive: false, destructionCount: 0, lastDestructionKind: null, rewardMessage: "NONE", grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostActive: false, destructionCount: 0, lastDestructionKind: null, rewardMessage: "NONE", landingGrade: "NONE", landingCount: 0, grounded: true },
   vehicleId: "compact",
   renderer: "webgl",
 };
@@ -294,6 +294,9 @@ export default function Home() {
           </div>}
           {stats.vehicle.rewardMessage !== "NONE" && <div className="rally-reward" key={`${stats.vehicle.destructionCount}-${stats.vehicle.rewardMessage}`}>
             {stats.vehicle.rewardMessage}
+          </div>}
+          {stats.vehicle.landingGrade !== "NONE" && <div className="rally-reward rally-landing" key={`${stats.vehicle.landingCount}-${stats.vehicle.landingGrade}`}>
+            {stats.vehicle.landingGrade}
           </div>}
           {(stats.vehicle.drifting || stats.vehicle.driftGrade !== "NONE") && <div className="hud-card hud-drift">
             <span>DRIFT</span>
