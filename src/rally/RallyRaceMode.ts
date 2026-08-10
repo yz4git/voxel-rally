@@ -1,5 +1,6 @@
 import { RALLY_CONFIG } from "./RallyConfig";
 import { RALLY_AI_PROFILES, type AIDriverProfile } from "./ai/AIDriverProfile";
+import { RALLY_AI_PERSONALITIES, type AIPersonalityId } from "./ai/AIPersonality";
 import { RallyAIDriver } from "./ai/RallyAIDriver";
 import { RallyCar } from "./RallyCar";
 import { RallyRace } from "./RallyRace";
@@ -19,6 +20,7 @@ interface RaceParticipant {
   driver: RallyAIDriver | null;
   finishTime: number | null;
   position: number;
+  personality: AIPersonalityId | null;
 }
 
 export class RallyRaceMode {
@@ -36,15 +38,17 @@ export class RallyRaceMode {
   ) {
     this.difficulty = difficulty;
     const profile = RALLY_AI_PROFILES[difficulty];
+    const personalities: AIPersonalityId[] = ["aggressive", "technical", "safe"];
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
       const car = new RallyCar(track, index === 0 ? RALLY_VEHICLES.compact : index === 1 ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
       const race = new RallyRace(track, car, false, true);
-      const driver = new RallyAIDriver(car, track, profile);
-      return { id, car, race, driver, finishTime: null, position: index + 2 };
+      const personality = personalities[index] ?? "safe";
+      const driver = new RallyAIDriver(car, track, profile, RALLY_AI_PERSONALITIES[personality]);
+      return { id, car, race, driver, finishTime: null, position: index + 2, personality };
     });
     this.aiCars = ai.map((participant) => participant.car);
     this.participants = [
-      { id: "player", car: playerRace.car, race: playerRace, driver: null, finishTime: null, position: 1 },
+      { id: "player", car: playerRace.car, race: playerRace, driver: null, finishTime: null, position: 1, personality: null },
       ...ai,
     ];
     const traffic = this.participants.map((participant) => participant.car);
@@ -64,6 +68,10 @@ export class RallyRaceMode {
 
   getDifficulty(): AIDriverProfile["id"] {
     return this.difficulty;
+  }
+
+  aiPersonalityIds(): readonly AIPersonalityId[] {
+    return this.participants.slice(1).map((participant) => participant.personality as AIPersonalityId);
   }
 
   start(): void {
