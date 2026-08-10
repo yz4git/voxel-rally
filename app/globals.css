@@ -24,6 +24,8 @@ button { font: inherit; cursor: pointer; }
 .hud-card strong { color: #f4ffff; font-size: 16px; line-height: 1; }
 .hud-card small { color: #9de4dc; font-size: 8px; }
 .hud-speed strong { color: #ffe47e; }
+.hud-drift { border-color: rgba(255, 142, 89, .58); }
+.hud-drift strong { color: #ff9c62; font-size: 11px; letter-spacing: .03em; }
 .hud-lap { min-width: 106px; }
 .hud-checkpoint strong { color: #9de6dc; }
 .hud-split strong { color: #ffcf8a; }
