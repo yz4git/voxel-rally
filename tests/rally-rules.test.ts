@@ -5,6 +5,7 @@ import { RallyCar } from "../src/rally/RallyCar";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
+import { RallySpeedLines } from "../src/rally/RallySpeedLines";
 import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
 import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } from "../src/rally/RallyGhost";
@@ -402,6 +403,30 @@ test("chase camera follows speed, drift, and impact state", () => {
   assert.ok(camera.fov > 65);
   assert.ok(camera.position.distanceTo(car.position) > 8);
   assert.ok(camera.target.distanceTo(car.position) > 2);
+  car.dispose();
+  track.dispose();
+});
+
+test("speed sensation stays bounded and activates only at racing speed", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const camera = new RallyChaseCamera();
+  camera.update(car, 1 / 60);
+  car.speed = 28;
+  car.forwardVelocity = 28;
+  camera.update(car, 1 / 60);
+  assert.ok(camera.fov >= 55 && camera.fov <= 72);
+  car.speed = 0;
+  camera.update(car, 1 / 60);
+  assert.ok(camera.fov >= 55 && camera.fov <= 72);
+
+  const lines = new RallySpeedLines();
+  const material = (lines.group.children[0] as THREE.LineSegments).material as THREE.LineBasicMaterial;
+  lines.update(0);
+  assert.equal(material.opacity, 0);
+  lines.update(28);
+  assert.ok(material.opacity > 0);
+  lines.dispose();
   car.dispose();
   track.dispose();
 });
