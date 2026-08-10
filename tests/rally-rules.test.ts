@@ -523,6 +523,75 @@ test("high-speed impact breaks a destructible shortcut and reset restores it", (
   track.dispose();
 });
 
+test("Track 01-03 generate visible roadside safety blocks with shared active colliders", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const blocks = track.obstacles.filter((obstacle) => obstacle.kind === "safety-block");
+    assert.ok(blocks.length > 0, `${track.id} should teach the roadside smash rule`);
+    const mesh = track.group.getObjectByName("rally-voxel-safety-blocks") as THREE.InstancedMesh | undefined;
+    assert.ok(mesh);
+    assert.equal(mesh.count, blocks.length);
+    for (const block of blocks) {
+      const collider = track.staticColliders.find((candidate) => candidate.id === block.id);
+      assert.ok(collider?.active && collider.solid, `${track.id}/${block.id} needs an active collider`);
+      assert.ok(Math.abs(track.queryAt(block.x, block.z).lateralDistance) > track.queryAt(block.x, block.z).roadHalfWidth);
+    }
+    track.setGraphicsQuality("low");
+    assert.equal(mesh.count, blocks.length, "quality filtering must not hide solid safety blocks");
+    const first = blocks[0];
+    assert.equal(track.destroyObstacle(first.id), true);
+    assert.equal(mesh.count, blocks.length - 1);
+    track.resetObstacles();
+    assert.equal(mesh.count, blocks.length);
+    assert.equal(first.active, true);
+    track.dispose();
+  }
+});
+
+test("normal safety-block contact breaks, slows, and nudges the car toward the road", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const block = track.obstacles.find((obstacle) => obstacle.kind === "safety-block");
+  assert.ok(block);
+  const forwardX = Math.sin(block.rotationY);
+  const forwardZ = Math.cos(block.rotationY);
+  car.position.set(block.x - forwardX * 1.8, track.groundHeight(block.x, block.z) + 0.62, block.z - forwardZ * 1.8);
+  const roadHeading = track.queryAt(car.position.x, car.position.z).heading;
+  car.heading = block.rotationY + 0.6;
+  car.forwardVelocity = 12;
+  car.speed = 12;
+  const beforeHeadingError = Math.abs(Math.atan2(Math.sin(roadHeading - car.heading), Math.cos(roadHeading - car.heading)));
+  car.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60, true);
+  const afterHeadingError = Math.abs(Math.atan2(Math.sin(roadHeading - car.heading), Math.cos(roadHeading - car.heading)));
+  assert.equal(block.active, false);
+  assert.equal(car.rewardMessage, "SMASH");
+  assert.ok(car.speed < 12 * 0.86, `normal safety contact should lose speed, got ${car.speed}`);
+  assert.ok(afterHeadingError < beforeHeadingError);
+  car.dispose();
+  track.dispose();
+});
+
+test("BOOST safety-block contact keeps momentum and reports BOOST SMASH", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const block = track.obstacles.find((obstacle) => obstacle.kind === "safety-block");
+  assert.ok(block);
+  const forwardX = Math.sin(block.rotationY);
+  const forwardZ = Math.cos(block.rotationY);
+  car.position.set(block.x - forwardX * 1.8, track.groundHeight(block.x, block.z) + 0.62, block.z - forwardZ * 1.8);
+  car.heading = block.rotationY;
+  car.boostEnergy = 1;
+  car.forwardVelocity = 12;
+  car.speed = 12;
+  car.update({ throttle: 1, brake: 0, steer: 0, boost: true }, 1 / 60, true);
+  assert.equal(block.active, false);
+  assert.equal(car.rewardMessage, "BOOST SMASH");
+  assert.ok(car.boostActive);
+  assert.ok(car.speed > 11, `BOOST smash should not receive the normal penalty, got ${car.speed}`);
+  car.dispose();
+  track.dispose();
+});
+
 test("destruction feedback counts a smash, rewards bounded energy, and restores cleanly", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
