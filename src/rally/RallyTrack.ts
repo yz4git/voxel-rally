@@ -191,8 +191,8 @@ export class RallyTrack {
   /** Cumulative XZ arc length of each closed-loop sample segment. */
   readonly segmentLengths: readonly number[];
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
-  private sceneryMesh: THREE.InstancedMesh | null = null;
-  private sceneryCount = 0;
+  private readonly sceneryMeshes: THREE.InstancedMesh[] = [];
+  private readonly sceneryCounts: number[] = [];
 
   constructor(definition: RallyTrackDefinition = TRACK_01) {
     this.definition = definition;
@@ -379,12 +379,11 @@ export class RallyTrack {
   }
 
   setGraphicsQuality(quality: RallyGraphicsQuality): void {
-    if (!this.sceneryMesh) return;
     const multiplier = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
-    this.sceneryMesh.count = Math.min(
-      this.sceneryCount,
-      Math.max(12, Math.floor(this.sceneryCount * multiplier)),
-    );
+    this.sceneryMeshes.forEach((mesh, index) => {
+      const fullCount = this.sceneryCounts[index] ?? mesh.count;
+      mesh.count = Math.min(fullCount, Math.max(4, Math.floor(fullCount * multiplier)));
+    });
   }
 
   private searchNearest(x: number, z: number, hintSegment?: number, radius?: number): TrackNearestPoint {
@@ -530,9 +529,7 @@ export class RallyTrack {
     this.group.add(this.buildRoadBoundaryMesh());
     this.group.add(this.buildRoadSurfaceMesh());
     this.group.add(this.buildRoadMarkings());
-    this.sceneryMesh = this.buildVoxelScenery();
-    this.sceneryCount = this.sceneryMesh.count;
-    this.group.add(this.sceneryMesh);
+    this.group.add(this.buildVoxelScenery());
     this.buildObstacleVisuals();
     this.samples.forEach((sample, index) => {
       if (index === 0) this.group.add(this.createGate(sample, this.visualTheme.start, "START"));
@@ -723,28 +720,44 @@ export class RallyTrack {
     return this.visualTheme.terrainAlt;
   }
 
-  private buildVoxelScenery(): THREE.InstancedMesh {
-    const geometry = new THREE.BoxGeometry(3.6, 3.6, 3.6);
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, this.scenery.length));
-    const transform = new THREE.Object3D();
-    const color = new THREE.Color();
-    let placed = 0;
-    for (const item of this.scenery) {
-      transform.position.set(item.x, item.y, item.z);
-      transform.scale.set(item.scaleX, item.scaleY, item.scaleZ);
-      transform.rotation.y = item.rotationY;
-      transform.updateMatrix();
-      mesh.setMatrixAt(placed, transform.matrix);
-      color.set(item.kind === "building" ? this.visualTheme.building : item.kind === "rock" ? this.visualTheme.rock : this.visualTheme.foliage);
-      color.multiplyScalar(0.86 + (placed % 3) * 0.07);
-      mesh.setColorAt(placed, color);
-      placed += 1;
+  private buildVoxelScenery(): THREE.Group {
+    const group = new THREE.Group();
+    group.name = "rally-scenery";
+    const geometryByKind: Record<RallySceneryKind, THREE.BufferGeometry> = {
+      building: new THREE.BoxGeometry(3.6, 3.6, 3.6),
+      tree: new THREE.ConeGeometry(1.8, 3.6, 6),
+      rock: new THREE.DodecahedronGeometry(1.8, 0),
+    };
+    const colorByKind: Record<RallySceneryKind, number> = {
+      building: this.visualTheme.building,
+      tree: this.visualTheme.foliage,
+      rock: this.visualTheme.rock,
+    };
+    for (const kind of ["building", "tree", "rock"] as const) {
+      const items = this.scenery.filter((item) => item.kind === kind);
+      const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const mesh = new THREE.InstancedMesh(geometryByKind[kind], material, Math.max(1, items.length));
+      mesh.name = `rally-scenery-${kind}`;
+      const transform = new THREE.Object3D();
+      const color = new THREE.Color(colorByKind[kind]);
+      items.forEach((item, index) => {
+        transform.position.set(item.x, item.y, item.z);
+        transform.scale.set(item.scaleX, item.scaleY, item.scaleZ);
+        transform.rotation.y = item.rotationY;
+        transform.updateMatrix();
+        mesh.setMatrixAt(index, transform.matrix);
+        color.set(colorByKind[kind]);
+        color.multiplyScalar(0.86 + (index % 3) * 0.07);
+        mesh.setColorAt(index, color);
+      });
+      mesh.count = items.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      this.sceneryMeshes.push(mesh);
+      this.sceneryCounts.push(mesh.count);
+      group.add(mesh);
     }
-    mesh.count = placed;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    return mesh;
+    return group;
   }
 
   private createSceneryPlacements(): RallySceneryInstance[] {
