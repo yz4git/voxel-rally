@@ -15,6 +15,7 @@ export interface RallyInputFrameContext {
   upcomingTurnDirection?: number;
   roadEdgePressure?: number;
   roadRecovery?: boolean;
+  targetLane?: number;
   /** Optional post-assist steer for diagnostics; raw touch remains authoritative. */
   effectiveSteer?: number;
 }
@@ -59,6 +60,7 @@ const AUTO_DRIFT_HOLD_SECONDS = 0.14;
 const AUTO_DRIFT_BRAKE = 0.38;
 const AUTO_DRIFT_THROTTLE = 0.9;
 const AUTO_DRIFT_CORNER_THRESHOLD = 0.18;
+const AUTO_DRIFT_LANE_THRESHOLD = 0.55;
 
 function clamp(value: number, minimum = -1, maximum = 1): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -340,6 +342,11 @@ export class RallyInput {
     const upcomingTurnStrength = Math.max(0, Math.min(1, finiteOr(context.upcomingTurnStrength ?? 0, 0)));
     const upcomingTurnDirection = Math.sign(finiteOr(context.upcomingTurnDirection ?? 0, 0));
     const steerDirection = Math.sign(this.manualSteer ?? 0);
+    // A large lane selection is not, by itself, a drift request. The lane
+    // target must be near an edge as well as being held into a real corner;
+    // this keeps recovery gestures and straight-line lane changes stable.
+    const laneIntent = Math.abs(finiteOr(context.targetLane ?? steerMagnitude, steerMagnitude));
+    const laneIntentIsStrong = laneIntent >= AUTO_DRIFT_LANE_THRESHOLD;
     const turnMatchesSteer = upcomingTurnDirection !== 0 && steerDirection === upcomingTurnDirection;
     const roadRecovery = context.roadRecovery === true
       || (finiteOr(context.roadEdgePressure ?? 0, 0) > 0.86 && !turnMatchesSteer);
@@ -351,6 +358,7 @@ export class RallyInput {
       && grounded
       && speed >= RALLY_CONFIG.vehicle.driftMinSpeed
       && steerMagnitude >= AUTO_DRIFT_STEER_THRESHOLD
+      && laneIntentIsStrong
       && upcomingTurnStrength >= AUTO_DRIFT_CORNER_THRESHOLD
       && turnMatchesSteer
       && !roadRecovery;
@@ -428,4 +436,5 @@ export const RALLY_INPUT_CONSTANTS = {
   autoDriftBrake: AUTO_DRIFT_BRAKE,
   autoDriftThrottle: AUTO_DRIFT_THROTTLE,
   autoDriftCornerThreshold: AUTO_DRIFT_CORNER_THRESHOLD,
+  autoDriftLaneThreshold: AUTO_DRIFT_LANE_THRESHOLD,
 };
