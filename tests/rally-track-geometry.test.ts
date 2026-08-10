@@ -70,6 +70,23 @@ test("all rally tracks use true closed-loop arc-length sampling", () => {
   }
 });
 
+test("upcoming turn query reads physical track curvature for mobile planning", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    let strongest = 0;
+    for (let index = 0; index < 192; index += 1) {
+      const query = track.queryAt(track.sampleAtDistance(track.length * index / 192).x, track.sampleAtDistance(track.length * index / 192).z);
+      const turn = track.upcomingTurnAt(query, 22);
+      assert.ok(turn.strength >= 0 && turn.strength <= 1);
+      assert.ok(turn.direction >= -1 && turn.direction <= 1);
+      assert.ok(Number.isFinite(turn.recommendedSpeed) && turn.recommendedSpeed > 0);
+      strongest = Math.max(strongest, turn.strength);
+    }
+    assert.ok(strongest > 0.15, `${track.id} must expose a usable upcoming corner signal`);
+    track.dispose();
+  }
+});
+
 test("visual road width and terrain vertices use the physical track surface", () => {
   const track = new RallyTrack();
   const sample = track.sampleAtDistance(track.length * 0.27);
@@ -219,7 +236,10 @@ test("Voxel Badlands exposes safe, fast, and destruction route choices", () => {
   assert.ok(kinds.includes("jump"));
   assert.ok(kinds.includes("off-road"));
   assert.equal(track.shortcutZones.length, 3);
-  assert.equal(\n    track.obstacles.filter((obstacle) => obstacle.destructible && obstacle.kind !== "safety-block").length,\n    3,\n  );
+  assert.equal(
+    track.obstacles.filter((obstacle) => obstacle.destructible && obstacle.kind !== "safety-block").length,
+    3,
+  );
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "normal"));
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "jump"));
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "destructible"));
