@@ -41,7 +41,7 @@ export class RallyRace {
     damageEnabled = false,
   ) {
     this.car.setDamageEnabled(damageEnabled);
-    const progress = loadTrackProgress(this.track.id);
+    const progress = loadTrackProgress(this.track.id, 4, this.track.environmentVariant);
     this.ghostPlayback = new RallyGhostPlayback(this.track.id, this.track.environmentVariant, this.car.definition.id);
     this.bestLap = progress.bestLap;
     this.bestSplits = progress.bestSplits;
@@ -195,7 +195,7 @@ export class RallyRace {
         }
         this.medal = medalForLapTime(this.lapTime, this.track.definition.medalTimes);
         if (this.persistProgress) {
-          saveTrackProgress({ trackId: this.track.id, bestLap: this.bestLap, bestSplits: this.bestSplits });
+          saveTrackProgress({ trackId: this.track.id, environmentVariant: this.track.environmentVariant, bestLap: this.bestLap, bestSplits: this.bestSplits });
         }
         this.message = "GOAL! 1周クリア";
       }
