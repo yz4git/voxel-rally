@@ -22,6 +22,7 @@ export class RallyChaseCamera {
   private initialized = false;
   private sensitivity = 1;
   private shakeEnabled = true;
+  private previousSpeed = 0;
   private readonly forward = new THREE.Vector3();
   private readonly desiredPosition = new THREE.Vector3();
   private readonly desiredTarget = new THREE.Vector3();
@@ -45,6 +46,9 @@ export class RallyChaseCamera {
     }
 
     const speedFactor = Math.min(1, Math.abs(car.speed) / 28);
+    const speedChange = delta > 0 ? (Math.abs(car.speed) - this.previousSpeed) / delta : 0;
+    this.previousSpeed = Math.abs(car.speed);
+    const accelerationPull = clamp(speedChange * 0.025, -0.65, 0.9);
     const sinHeading = Math.sin(car.heading);
     const cosHeading = Math.cos(car.heading);
     const cosOrbit = Math.cos(this.orbit);
@@ -54,14 +58,14 @@ export class RallyChaseCamera {
       0,
       cosHeading * cosOrbit - sinHeading * sinOrbit,
     );
-    const distance = 9.6 + speedFactor * 4.2 + (car.drifting ? 0.8 : 0);
+    const distance = 9.6 + speedFactor * 4.2 + accelerationPull + (car.drifting ? 0.8 : 0);
     const height = 4.2 + speedFactor * 1.6;
     this.desiredPosition.set(
       car.position.x - this.forward.x * distance,
       car.position.y + height + Math.sin(this.pitch) * 2,
       car.position.z - this.forward.z * distance,
     );
-    const lookAhead = 3.1 + speedFactor * 2.8;
+    const lookAhead = 3.1 + speedFactor * 2.8 + clamp(speedChange * 0.015, -0.35, 0.6);
     this.desiredTarget.set(
       car.position.x + sinHeading * lookAhead + car.velocity.x * (car.drifting ? 0.11 : 0.035),
       car.position.y + 1.1 + Math.sin(this.pitch) * 1.8,
@@ -79,6 +83,6 @@ export class RallyChaseCamera {
       this.position.lerp(this.desiredPosition, blend);
       this.target.lerp(this.desiredTarget, blend);
     }
-    this.fov = 58 + speedFactor * 13;
+    this.fov = clamp(58 + speedFactor * 13 + clamp(speedChange * 0.02, -1.2, 1.8), 55, 72);
   }
 }
