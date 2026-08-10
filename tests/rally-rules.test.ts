@@ -636,6 +636,24 @@ test("race mode starts a player and three AI cars on a non-overlapping grid", ()
   track.dispose();
 });
 
+test("race mode separates overlapping player and AI cars without a physics teleport", () => {
+  const track = new RallyTrack();
+  const player = new RallyCar(track);
+  const mode = new RallyRaceMode(track, new RallyRace(track, player));
+  mode.start();
+  const ai = mode.aiCars[0];
+  player.position.set(ai.position.x, player.position.y, ai.position.z);
+  const before = Math.hypot(player.position.x - ai.position.x, player.position.z - ai.position.z);
+  mode.update({ throttle: 0, brake: 0, steer: 0 }, 1 / 60);
+  const after = Math.hypot(player.position.x - ai.position.x, player.position.z - ai.position.z);
+  assert.equal(before, 0);
+  assert.ok(after > 1);
+  assert.ok(player.collisionImpact > 0 || ai.collisionImpact > 0);
+  mode.dispose();
+  player.dispose();
+  track.dispose();
+});
+
 test("AI visibility follows the selected race mode in both renderers", () => {
   assert.equal(rallyModeShowsAI("time-attack"), false);
   assert.equal(rallyModeShowsAI("race"), true);
