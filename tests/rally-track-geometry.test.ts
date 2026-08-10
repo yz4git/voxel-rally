@@ -80,3 +80,32 @@ test("deterministic scenery stays clear of roads and sits on physical terrain", 
     track.dispose();
   }
 });
+
+test("solid scenery, gates, and obstacle shapes share the track collision API", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    assert.equal(track.gatePosts.length, 10);
+    for (const item of track.scenery.slice(0, 8)) {
+      const collision = track.staticCollision(item.x, item.z, 0.1);
+      assert.equal(collision?.source, "scenery");
+    }
+    for (const post of track.gatePosts) {
+      assert.equal(track.staticCollision(post.x, post.z, 0.1)?.source, "gate-post");
+    }
+    for (const progress of [0, ...track.checkpoints]) {
+      const gate = track.sampleAtDistance(track.length * progress);
+      assert.equal(track.staticCollision(gate.x, gate.z, 0.1), null);
+    }
+    for (const obstacle of track.obstacles) {
+      assert.equal(track.staticCollision(obstacle.x, obstacle.z, 0.1)?.source, "obstacle");
+      if (obstacle.shape === "box") {
+        const cosine = Math.cos(obstacle.rotationY);
+        const sine = Math.sin(obstacle.rotationY);
+        const outsideX = obstacle.x + cosine * (obstacle.halfWidth + 1.1);
+        const outsideZ = obstacle.z + sine * (obstacle.halfWidth + 1.1);
+        assert.equal(track.staticCollision(outsideX, outsideZ, 0.1), null);
+      }
+    }
+    track.dispose();
+  }
+});
