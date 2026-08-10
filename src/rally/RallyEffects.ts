@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RallyCar } from "./RallyCar";
 import { getRallySurfaceProfile } from "./RallySurface";
 import type { RallyGraphicsQuality } from "./RallySettings";
+import { rallyDestructionProfile, type RallyDestructionKind } from "./RallyDestruction";
 
 const MAX_PARTICLES = 96;
 const MAX_SKID_MARKS = 72;
@@ -16,6 +17,7 @@ export class RallyEffects {
   private readonly velocityY = new Float32Array(MAX_PARTICLES);
   private readonly velocityZ = new Float32Array(MAX_PARTICLES);
   private readonly particleKind = new Uint8Array(MAX_PARTICLES);
+  private readonly fragmentStyle = new Uint8Array(MAX_PARTICLES);
   private readonly geometry = new THREE.BufferGeometry();
   private readonly points: THREE.Points;
   private readonly skidPositions = new Float32Array(MAX_SKID_MARKS * 2 * 3);
@@ -33,6 +35,9 @@ export class RallyEffects {
   private previousCollision = 0;
   private previousShortcutBreak = 0;
   private effectScale = 1;
+  private destructionPulse = 0;
+  private readonly destructionRing: THREE.Mesh;
+  private readonly destructionRingMaterial: THREE.MeshBasicMaterial;
 
   constructor() {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
@@ -50,6 +55,11 @@ export class RallyEffects {
     this.skidLines = new THREE.LineSegments(this.skidGeometry, this.skidMaterial);
     this.skidGeometry.setDrawRange(0, MAX_SKID_MARKS * 2);
     this.group.add(this.skidLines);
+    this.destructionRingMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    this.destructionRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.42, 8), this.destructionRingMaterial);
+    this.destructionRing.rotation.x = -Math.PI / 2;
+    this.destructionRing.visible = false;
+    this.group.add(this.destructionRing);
     for (let index = 0; index < MAX_PARTICLES; index += 1) this.life[index] = 0;
     for (let index = 0; index < MAX_SKID_MARKS; index += 1) {
       this.skidLife[index] = 0;
@@ -77,9 +87,10 @@ export class RallyEffects {
       const kind = this.particleKind[index];
       this.velocityY[index] -= (kind === 1 ? 0.35 : kind === 2 ? 0.9 : 2.5) * delta;
       const brightness = Math.max(0, this.life[index]);
-      this.colors[index * 3] = kind === 1 ? brightness * 0.72 : kind === 2 ? brightness * 0.55 : kind === 3 ? brightness : brightness;
-      this.colors[index * 3 + 1] = kind === 1 ? brightness * 0.72 : kind === 2 ? brightness * 0.78 : kind === 3 ? brightness * 0.72 : brightness * 0.72;
-      this.colors[index * 3 + 2] = kind === 1 ? brightness * 0.75 : kind === 2 ? brightness : kind === 3 ? brightness * 0.38 : brightness * 0.38;
+      const style = this.fragmentStyle[index];
+      this.colors[index * 3] = kind === 1 ? brightness * 0.72 : kind === 2 ? brightness * 0.55 : kind === 3 ? brightness * (style === 1 ? 0.7 : style === 2 ? 0.56 : 0.55) : brightness;
+      this.colors[index * 3 + 1] = kind === 1 ? brightness * 0.72 : kind === 2 ? brightness * 0.78 : kind === 3 ? brightness * (style === 1 ? 0.42 : style === 2 ? 0.58 : 0.86) : brightness * 0.72;
+      this.colors[index * 3 + 2] = kind === 1 ? brightness * 0.75 : kind === 2 ? brightness : kind === 3 ? brightness * (style === 1 ? 0.18 : style === 2 ? 0.34 : 0.72) : brightness * 0.38;
     }
     const profile = getRallySurfaceProfile(car.surface, car.environmentVariant);
     if (this.emissionTimer <= 0 && (car.drifting || !car.grounded || Math.abs(car.speed) > 10) && profile.dustStrength > 0) {
@@ -106,8 +117,12 @@ export class RallyEffects {
     if (car.landingImpact > 0.3 && this.previousLanding <= 0.3) this.emit(car, 10, 1, "dust");
     if (car.collisionImpact > 0.45 && this.previousCollision <= 0.45) this.emit(car, 8, 0.9, "fragment");
     if (car.shortcutBreakImpact > 0.45 && this.previousShortcutBreak <= 0.45) {
-      this.emit(car, 12, 1, "fragment");
-      this.emit(car, 8, 0.8, "dust");
+      const destructionKind = car.lastDestructionKind ?? "barrier";
+      const profile = rallyDestructionProfile(destructionKind);
+      this.emit(car, profile.fragmentCount, profile.fragmentStrength, "fragment", destructionKind);
+      this.emit(car, profile.dustCount, 0.95, "dust");
+      this.destructionPulse = 1;
+      this.destructionRingMaterial.color.setHex(profile.color);
     }
     this.smokeTimer -= delta;
     if (car.smokeLevel > 0 && this.smokeTimer <= 0) {
@@ -119,6 +134,17 @@ export class RallyEffects {
     this.previousCollision = car.collisionImpact;
     this.previousShortcutBreak = car.shortcutBreakImpact;
     this.previousCheckpoint = checkpoint;
+    this.destructionPulse = Math.max(0, this.destructionPulse - delta * 4.2);
+    if (this.destructionPulse > 0) {
+      this.destructionRing.visible = true;
+      this.destructionRing.position.set(car.position.x, car.position.y - 0.58, car.position.z);
+      const ringScale = 1 + (1 - this.destructionPulse) * 4.5;
+      this.destructionRing.scale.set(ringScale, ringScale, ringScale);
+      this.destructionRingMaterial.opacity = this.destructionPulse * 0.7;
+    } else {
+      this.destructionRing.visible = false;
+      this.destructionRingMaterial.opacity = 0;
+    }
     (this.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.getAttribute("color") as THREE.BufferAttribute).needsUpdate = true;
   }
@@ -128,9 +154,11 @@ export class RallyEffects {
     (this.points.material as THREE.Material).dispose();
     this.skidGeometry.dispose();
     this.skidMaterial.dispose();
+    this.destructionRing.geometry.dispose();
+    this.destructionRingMaterial.dispose();
   }
 
-  private emit(car: RallyCar, count: number, strength: number, kind: ParticleKind): void {
+  private emit(car: RallyCar, count: number, strength: number, kind: ParticleKind, destructionKind?: RallyDestructionKind): void {
     const kindCode = kind === "smoke" ? 1 : kind === "spray" ? 2 : kind === "fragment" ? 3 : 0;
     const scaledCount = Math.max(1, Math.round(count * this.effectScale));
     for (let countIndex = 0; countIndex < scaledCount; countIndex += 1) {
@@ -138,6 +166,7 @@ export class RallyEffects {
       this.cursor = (this.cursor + 1) % MAX_PARTICLES;
       this.life[index] = 0.65 + strength * 0.35;
       this.particleKind[index] = kindCode;
+      this.fragmentStyle[index] = kind === "fragment" ? destructionKind === "tree" ? 1 : destructionKind === "rock" ? 2 : 3 : 0;
       this.positions[index * 3] = car.position.x + (Math.random() - 0.5) * 1.4;
       this.positions[index * 3 + 1] = car.position.y - 0.35 + Math.random() * 0.25;
       this.positions[index * 3 + 2] = car.position.z + (Math.random() - 0.5) * 1.4;
