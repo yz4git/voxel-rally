@@ -29,6 +29,7 @@ import { evaluateRallyDrift } from "../src/rally/RallyDrift";
 import { rallyDestructionBoostReward } from "../src/rally/RallyDestruction";
 import { evaluateRallyLanding, rallyLandingBoostReward } from "../src/rally/RallyLanding";
 import { evaluateRallySteeringAssist, RALLY_STEERING_ASSIST_CONSTANTS } from "../src/rally/RallySteeringAssist";
+import { evaluateRallyRoadAssist, roadEdgePressure } from "../src/rally/RallyRoadAssist";
 
 test("track exposes a closed course with ordered checkpoints", () => {
   const track = new RallyTrack();
@@ -219,6 +220,109 @@ test("edge assist protects against outward thumb input without removing center l
   assert.ok(inward.finalSteer < -0.9);
 });
 
+test("arcade road assist damps only outward lateral velocity near the safe lane edge", () => {
+  const straight = { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 8, recommendedSpeed: 28 };
+  const base = {
+    playerSteer: 0,
+    throttle: 1,
+    roadHalfWidth: 4.5,
+    vehicleHalfWidth: 0.9,
+    heading: 0,
+    trackHeading: 0,
+    speed: 18,
+    forwardVelocity: 18,
+    lateralVelocity: 6,
+    upcomingTurn: straight,
+    mode: "normal",
+    mobileArcade: true,
+  } as const;
+  const center = evaluateRallyRoadAssist({ ...base, lateralDistance: 0, predictedLateralDistance: 0 });
+  const normal = evaluateRallyRoadAssist({
+    ...base,
+    lateralDistance: 4.1,
+    predictedLateralDistance: 4.5,
+  });
+  const strong = evaluateRallyRoadAssist({
+    ...base,
+    lateralDistance: 4.1,
+    predictedLateralDistance: 4.5,
+    mode: "strong",
+  });
+  const inward = evaluateRallyRoadAssist({
+    ...base,
+    lateralDistance: 4.1,
+    predictedLateralDistance: 4.5,
+    lateralVelocity: -6,
+    mode: "normal",
+  });
+  assert.equal(center.lateralVelocityScale, 1, "the free center line does not damp drift");
+  assert.ok(normal.edgePressure > 0.5);
+  assert.ok(normal.lateralVelocityScale < 1);
+  assert.ok(strong.lateralVelocityScale < normal.lateralVelocityScale);
+  assert.equal(inward.lateralVelocityScale, 1, "inward recovery keeps full lateral authority");
+  assert.ok(roadEdgePressure(0, 4.5, 0.9) < 0.01);
+});
+
+test("smart mobile throttle stays open on straights and plans speed before a hairpin", () => {
+  const straight = { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 8, recommendedSpeed: 28 };
+  const hairpin = { strength: 0.92, direction: 1, headingDelta: 0.75, distanceAhead: 12, recommendedSpeed: 16 };
+  const base = {
+    playerSteer: 0,
+    throttle: 1,
+    roadHalfWidth: 4.5,
+    vehicleHalfWidth: 0.9,
+    heading: 0,
+    trackHeading: 0,
+    speed: 24,
+    forwardVelocity: 24,
+    lateralVelocity: 0,
+    upcomingTurn: straight,
+    mobileArcade: true,
+    mode: "normal",
+  } as const;
+  const straightResult = evaluateRallyRoadAssist({ ...base, lateralDistance: 0 });
+  const cornerResult = evaluateRallyRoadAssist({
+    ...base,
+    lateralDistance: 0,
+    upcomingTurn: hairpin,
+    speed: 27,
+    forwardVelocity: 27,
+    lateralVelocity: 0,
+  });
+  const boostResult = evaluateRallyRoadAssist({
+    ...base,
+    lateralDistance: 0,
+    upcomingTurn: hairpin,
+    speed: 27,
+    forwardVelocity: 27,
+    lateralVelocity: 0,
+    boostActive: true,
+  });
+  assert.equal(straightResult.autoThrottleScale, 1);
+  assert.equal(straightResult.virtualBrake, 0);
+  assert.ok(cornerResult.autoThrottleScale < 1);
+  assert.ok(cornerResult.virtualBrake > 0);
+  assert.ok(boostResult.autoThrottleScale >= 0.9);
+  assert.equal(boostResult.virtualBrake, 0);
+});
+
+test("contextual auto drift requires a matching upcoming corner and ignores recovery input", () => {
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.beginRelativeSteering(11, 200);
+  input.updateRelativeSteering(11, 320); // touch mapping produces a strong negative steer
+  const straight = { phase: "racing" as const, speed: 12, grounded: true, upcomingTurnStrength: 0, upcomingTurnDirection: 0 };
+  for (let frame = 0; frame < 30; frame += 1) input.snapshot(1 / 60, straight);
+  assert.equal(input.autoDriftActive, false);
+  const recovery = { ...straight, upcomingTurnStrength: 0.9, upcomingTurnDirection: -1, roadRecovery: true };
+  for (let frame = 0; frame < 30; frame += 1) input.snapshot(1 / 60, recovery);
+  assert.equal(input.autoDriftActive, false);
+  const corner = { ...recovery, roadRecovery: false };
+  let state = input.snapshot(1 / 60, corner);
+  for (let frame = 0; frame < 20; frame += 1) state = input.snapshot(1 / 60, corner);
+  assert.equal(input.autoDriftActive, true);
+  assert.ok(state.brake > 0);
+});
+
 test("player-like steering has less off-road time with normal and strong assist", () => {
   const sequence = [-0.5, 0, 0.5, -0.75, -1, -0.25, 1, 0, -0.75, -0.25, 0.5, 0.25, -0.25, -0.5, 1, 0.25, 0.5, 0, -0.5, -0.75, 0, 0.75, -0.75, -0.75, 0, -1, 0.5, 0.25, 1, -0.75];
   const run = (mode: "off" | "normal" | "strong") => {
@@ -297,16 +401,17 @@ test("held strong relative steering engages timed auto drift and counter-steer r
   input.beginRelativeSteering(7, 200);
   input.updateRelativeSteering(7, 320);
   const cadence = 1 / 60;
-  let driftInput = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+  const cornerContext = { phase: "racing" as const, speed: 12, grounded: true, upcomingTurnStrength: 0.72, upcomingTurnDirection: -1 };
+  let driftInput = input.snapshot(cadence, cornerContext);
   for (let elapsed = cadence; elapsed < RALLY_INPUT_CONSTANTS.autoDriftHoldSeconds + cadence; elapsed += cadence) {
-    driftInput = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+    driftInput = input.snapshot(cadence, cornerContext);
   }
   assert.ok(driftInput.brake > 0, "a strong steer held long enough should create virtual brake");
   assert.equal(driftInput.throttle, RALLY_INPUT_CONSTANTS.autoDriftThrottle);
   input.updateRelativeSteering(7, 80);
   assert.ok(input.relativeSteeringState().steer > 0, "moving back across the origin should provide the reversed counter-steer");
-  let counter = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
-  for (let frame = 0; frame < 20; frame += 1) counter = input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true });
+  let counter = input.snapshot(cadence, { ...cornerContext, upcomingTurnDirection: 1 });
+  for (let frame = 0; frame < 20; frame += 1) counter = input.snapshot(cadence, { ...cornerContext, upcomingTurnDirection: 1 });
   assert.ok(counter.steer > 0, "moving back across the origin should provide counter-steer");
   input.endRelativeSteering(7);
   assert.equal(input.snapshot(cadence, { phase: "racing", speed: 12, grounded: true }).brake, 0);
@@ -327,9 +432,10 @@ test("auto drift hold timing is stable across render cadences", () => {
     const input = new RallyInput({ onCameraMove: () => undefined });
     input.beginRelativeSteering(4, 200);
     input.updateRelativeSteering(4, 340);
-    let state = input.snapshot(renderDelta, { phase: "racing", speed: 12, grounded: true });
+    const cornerContext = { phase: "racing" as const, speed: 12, grounded: true, upcomingTurnStrength: 0.72, upcomingTurnDirection: -1 };
+    let state = input.snapshot(renderDelta, cornerContext);
     const frames = Math.ceil(0.5 / renderDelta);
-    for (let frame = 1; frame < frames; frame += 1) state = input.snapshot(renderDelta, { phase: "racing", speed: 12, grounded: true });
+    for (let frame = 1; frame < frames; frame += 1) state = input.snapshot(renderDelta, cornerContext);
     return { active: input.autoDriftActive, brake: state.brake };
   };
   const at30 = run(1 / 30);
@@ -1412,6 +1518,10 @@ test("rally settings are versioned, bounded, and safe to recover", () => {
   assert.equal(migrated.selectedVehicle, "buggy");
   assert.equal(migrated.onboardingSeen, true);
   assert.deepEqual(parseRallySettings({ version: 999 }), DEFAULT_RALLY_SETTINGS);
+  for (const steeringAssist of ["off", "normal", "strong"] as const) {
+    const reloaded = parseRallySettings({ version: RALLY_SETTINGS_VERSION, steeringAssist });
+    assert.equal(reloaded.steeringAssist, steeringAssist, `${steeringAssist} survives settings serialization`);
+  }
 });
 
 test("AI completes Track 01 with shared physics and no teleport step", () => {
