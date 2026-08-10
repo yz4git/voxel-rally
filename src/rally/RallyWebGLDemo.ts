@@ -19,7 +19,7 @@ import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
 import { getRallyVisualTheme } from "./RallyVisualTheme";
-import { RallySpeedLines } from "./RallySpeedLines";
+import { attachRallySpeedLines, RallySpeedLines } from "./RallySpeedLines";
 
 export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly renderer: THREE.WebGLRenderer;
@@ -68,7 +68,8 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     const sun = new THREE.DirectionalLight(0xfff1c4, 2.6);
     sun.position.set(-40, 80, 30);
     this.scene.add(sun);
-    this.camera.add(this.speedLines.group);
+    this.scene.add(this.camera);
+    attachRallySpeedLines(this.camera, this.speedLines);
 
     const session = createRallySessionRuntime(trackId, "compact", environmentVariant);
     this.track = session.track;
