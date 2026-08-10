@@ -11,6 +11,11 @@ export const RALLY_CONFIG = {
     terrainMinZ: -34,
     terrainMaxZ: 186,
     queryFallbackDistance: 12,
+    roadVisualEpsilon: 0.035,
+    terrainVisualEpsilon: 0.03,
+    shoulderWidthRatio: 0.18,
+    gravelHalfWidthRatio: 1.35,
+    scenerySafetyMargin: 3,
   },
   vehicle: {
     maxSpeed: 28,
