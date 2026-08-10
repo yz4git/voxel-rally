@@ -7,6 +7,8 @@ if [[ "${SITES_ENV_READY:-}" != "1" ]]; then
   exec "${script_dir}/sites-env.sh" -- "$0" "$@"
 fi
 
+export VOXEL_RALLY_BUILD_ID="${VOXEL_RALLY_BUILD_ID:-${GITHUB_SHA:-$(git rev-parse --short HEAD 2>/dev/null || printf local)}}"
+
 command -v timeout >/dev/null || {
   echo "build-verified.sh requires GNU timeout." >&2
   exit 69
