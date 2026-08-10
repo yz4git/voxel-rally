@@ -11,7 +11,7 @@ import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
 import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
-import { automaticThrottleForPhase, invertSteering, relativeSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
+import { automaticThrottleForPhase, invertSteering, relativeSteeringConfigForViewport, relativeSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { rallyModeShowsAI, rallyPositionChange, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
@@ -137,6 +137,14 @@ test("floating relative steering starts neutral at any touch origin", () => {
   assert.equal(input.snapshot(1 / 60, { phase: "racing", speed: 0, grounded: true }).brake, 0);
 });
 
+test("relative steering travel scales with a landscape viewport", () => {
+  const narrow = relativeSteeringConfigForViewport(390);
+  const landscape = relativeSteeringConfigForViewport(844);
+  assert.ok(landscape.fullDistancePx > narrow.fullDistancePx);
+  assert.ok(narrow.deadZonePx >= 6 && narrow.deadZonePx <= 12);
+  assert.ok(landscape.fullDistancePx <= 128);
+});
+
 test("relative steering owns one pointer while boost remains independent", () => {
   const input = new RallyInput({ onCameraMove: () => undefined });
   assert.equal(input.beginRelativeSteering(1, 100), true);
@@ -192,6 +200,26 @@ test("auto drift is suppressed at low speed and while airborne", () => {
   assert.equal(input.autoDriftActive, false);
   for (let frame = 0; frame < 30; frame += 1) input.snapshot(1 / 60, { phase: "racing", speed: 12, grounded: false });
   assert.equal(input.autoDriftActive, false);
+});
+
+test("auto drift hold timing is stable across render cadences", () => {
+  const run = (renderDelta: number): { active: boolean; brake: number } => {
+    const input = new RallyInput({ onCameraMove: () => undefined });
+    input.beginRelativeSteering(4, 200);
+    input.updateRelativeSteering(4, 340);
+    let state = input.snapshot(renderDelta, { phase: "racing", speed: 12, grounded: true });
+    const frames = Math.ceil(0.5 / renderDelta);
+    for (let frame = 1; frame < frames; frame += 1) state = input.snapshot(renderDelta, { phase: "racing", speed: 12, grounded: true });
+    return { active: input.autoDriftActive, brake: state.brake };
+  };
+  const at30 = run(1 / 30);
+  const at60 = run(1 / 60);
+  const at120 = run(1 / 120);
+  assert.equal(at30.active, true);
+  assert.equal(at60.active, true);
+  assert.equal(at120.active, true);
+  assert.equal(at30.brake, at60.brake);
+  assert.equal(at120.brake, at60.brake);
 });
 
 test("steering smoothing is stable across render cadences", () => {
