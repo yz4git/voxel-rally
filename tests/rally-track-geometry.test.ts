@@ -3,6 +3,7 @@ import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
 import { RallyTrack, RALLY_TRACK_CONSTANTS } from "../src/rally/RallyTrack";
+import { attachRallySpeedLines, RallySpeedLines } from "../src/rally/RallySpeedLines";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
 import { getRallyVisualTheme, rallyThemeColors, rallyThemeCss } from "../src/rally/RallyVisualTheme";
@@ -129,6 +130,34 @@ test("scenery uses shared instanced low-poly assets for buildings, trees, and ro
   }
 });
 
+test("graphics quality never hides a scenery collider", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    assert.ok(track.scenery.some((item) => !item.solid), `${track.id} needs decorative scenery for quality filtering`);
+    for (const quality of ["low", "normal", "high"] as const) {
+      track.setGraphicsQuality(quality);
+      const visibleIds = new Set(track.scenery.filter((item) => item.visible).map((item) => item.id));
+      for (const item of track.scenery.filter((candidate) => candidate.solid)) {
+        assert.ok(visibleIds.has(item.id), `${track.id} ${quality} hid solid scenery ${item.id}`);
+      }
+      for (const collider of track.staticColliders.filter((candidate) => candidate.source === "scenery" && candidate.active)) {
+        assert.ok(visibleIds.has(collider.id), `${track.id} ${quality} hid active scenery collider ${collider.id}`);
+      }
+    }
+    track.dispose();
+  }
+});
+
+test("WebGL speed lines attach to the camera-space render graph", () => {
+  const camera = new THREE.PerspectiveCamera();
+  const speedLines = new RallySpeedLines();
+  attachRallySpeedLines(camera, speedLines);
+  assert.equal(speedLines.group.parent, camera);
+  speedLines.setQuality("normal");
+  speedLines.update(30);
+  speedLines.dispose();
+});
+
 test("track guidance is deterministic and highlights corners, jumps, and shortcuts", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
@@ -220,7 +249,7 @@ test("solid scenery, gates, and obstacle shapes share the track collision API", 
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
     assert.equal(track.gatePosts.length, 10);
-    for (const item of track.scenery.slice(0, 8)) {
+    for (const item of track.scenery.filter((candidate) => candidate.solid).slice(0, 8)) {
       const collision = track.staticCollision(item.x, item.z, 0.1);
       assert.equal(collision?.source, "scenery");
     }
