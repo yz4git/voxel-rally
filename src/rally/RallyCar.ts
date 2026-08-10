@@ -6,7 +6,7 @@ import { collisionDamage, damageEffects, RALLY_DAMAGE_LIMIT } from "./RallyDamag
 import { getRallySurfaceProfile } from "./RallySurface";
 import { RALLY_VEHICLES, type RallyVehicleDefinition } from "./VehicleDefinition";
 import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
-import { rallyDestructionProfile, type RallyDestructionKind } from "./RallyDestruction";
+import { rallyDestructionBoostReward, type RallyDestructionKind, type RallySmashReward } from "./RallyDestruction";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -50,6 +50,7 @@ export class RallyCar {
   boostActive = false;
   destructionCount = 0;
   lastDestructionKind: RallyDestructionKind | null = null;
+  rewardMessage: RallySmashReward = "NONE";
   groundedRatio = 1;
   landingImpact = 0;
   collisionImpact = 0;
@@ -71,6 +72,7 @@ export class RallyCar {
   private visualRecoil = 0;
   private driftDuration = 0;
   private driftEventTimer = 0;
+  private rewardTimer = 0;
   private nearestSegmentHint = 0;
   private lastSteer = 0;
   private lastThrottle = 0;
@@ -104,6 +106,7 @@ export class RallyCar {
     this.boostActive = false;
     this.destructionCount = 0;
     this.lastDestructionKind = null;
+    this.rewardMessage = "NONE";
     this.groundedRatio = 1;
     this.landingImpact = 0;
     this.collisionImpact = 0;
@@ -122,6 +125,7 @@ export class RallyCar {
     this.visualRecoil = 0;
     this.driftDuration = 0;
     this.driftEventTimer = 0;
+    this.rewardTimer = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
@@ -286,7 +290,10 @@ export class RallyCar {
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
         this.destructionCount += 1;
         this.lastDestructionKind = this.track.obstacles.find((obstacle) => obstacle.id === collision.id)?.kind ?? "barrier";
-        this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionProfile(this.lastDestructionKind).boostReward);
+        const boostedSmash = this.boostActive;
+        this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionBoostReward(this.lastDestructionKind, boostedSmash));
+        this.rewardMessage = boostedSmash ? "BOOST SMASH" : "SMASH";
+        this.rewardTimer = 1.2;
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, true));
         this.forwardVelocity *= RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
@@ -301,6 +308,8 @@ export class RallyCar {
     }
     this.collisionImpact = Math.max(0, this.collisionImpact - delta * 4);
     this.shortcutBreakImpact = Math.max(0, this.shortcutBreakImpact - delta * 5);
+    this.rewardTimer = Math.max(0, this.rewardTimer - delta);
+    if (this.rewardTimer <= 0) this.rewardMessage = "NONE";
 
     const acceleration = delta > 0 ? (this.forwardVelocity - previousForwardVelocity) / delta : 0;
     const accelerationPitch = Math.max(-0.1, Math.min(0.1, -acceleration * 0.006));
@@ -393,6 +402,7 @@ export class RallyCar {
       boostActive: this.boostActive,
       destructionCount: this.destructionCount,
       lastDestructionKind: this.lastDestructionKind,
+      rewardMessage: this.rewardMessage,
       grounded: this.grounded,
     };
   }
@@ -507,6 +517,8 @@ export class RallyCar {
     this.groundedRatio = 1;
     this.collisionImpact = 0;
     this.shortcutBreakImpact = 0;
+    this.rewardMessage = "NONE";
+    this.rewardTimer = 0;
     this.driftDuration = 0;
     this.driftEventTimer = 0;
     this.driftGrade = "NONE";
