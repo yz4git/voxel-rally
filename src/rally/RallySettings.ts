@@ -27,7 +27,9 @@ export const DEFAULT_RALLY_SETTINGS: RallySettings = {
   cameraShake: true,
   ghostEnabled: true,
   touchSteeringSensitivity: 1,
-  steeringDirection: "inverted",
+  // Floating relative steering follows the finger direction by default:
+  // slide left to turn left, slide right to turn right.
+  steeringDirection: "normal",
   graphicsQuality: "normal",
   debugTelemetry: false,
   onboardingSeen: false,
