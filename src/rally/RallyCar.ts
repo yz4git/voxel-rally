@@ -12,6 +12,14 @@ const CAR_HEIGHT = RALLY_CONFIG.vehicle.height;
 const HALF_BODY_WIDTH = RALLY_CONFIG.vehicle.bodyWidth / 2;
 const HALF_BODY_LENGTH = RALLY_CONFIG.vehicle.bodyLength / 2;
 
+export interface RallySuspensionState {
+  averageGround: number;
+  frontGround: number;
+  rearGround: number;
+  groundedRatio: number;
+  contacts: readonly [boolean, boolean, boolean, boolean];
+}
+
 function approach(current: number, target: number, amount: number): number {
   if (current < target) return Math.min(target, current + amount);
   return Math.max(target, current - amount);
@@ -47,6 +55,8 @@ export class RallyCar {
   private lastSteer = 0;
   private lastThrottle = 0;
   private lastBrake = 0;
+  private stuckTime = 0;
+  private readonly lastSafeTransform = { x: 0, y: 0, z: 0, heading: 0 };
   private bodyMaterial: THREE.MeshLambertMaterial | null = null;
   private accentMaterial: THREE.MeshLambertMaterial | null = null;
   private glassMaterial: THREE.MeshLambertMaterial | null = null;
@@ -77,9 +87,14 @@ export class RallyCar {
     this.lastSteer = 0;
     this.lastThrottle = 0;
     this.lastBrake = 0;
+    this.stuckTime = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
     this.nearestSegmentHint = 0;
+    this.lastSafeTransform.x = this.position.x;
+    this.lastSafeTransform.y = this.position.y;
+    this.lastSafeTransform.z = this.position.z;
+    this.lastSafeTransform.heading = this.heading;
     this.syncVisual(0, 0);
   }
 
@@ -161,11 +176,11 @@ export class RallyCar {
     const query = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = query.segmentIndex;
     this.surface = query.surface;
-    const suspension = this.sampleSuspension(query.segmentIndex);
+    let suspension = this.sampleSuspension(query.segmentIndex);
     const targetGroundY = suspension.averageGround + CAR_HEIGHT;
     const heightError = targetGroundY - this.position.y;
     const wasGrounded = this.grounded;
-    if (this.grounded && heightError < -RALLY_CONFIG.vehicle.takeoffGap) {
+    if (this.grounded && suspension.groundedRatio === 0 && heightError < -RALLY_CONFIG.vehicle.takeoffGap) {
       this.grounded = false;
       this.verticalVelocity = Math.min(this.verticalVelocity, 0);
     }
@@ -178,6 +193,7 @@ export class RallyCar {
         this.landingImpact = Math.min(1, Math.abs(this.verticalVelocity) / 14);
         this.verticalVelocity = 0;
         this.grounded = true;
+        suspension = this.sampleSuspension(query.segmentIndex);
       }
     } else {
       this.airTime = 0;
@@ -241,6 +257,26 @@ export class RallyCar {
       forwardZ * this.forwardVelocity + rightZ * this.lateralVelocity,
     );
     this.syncVisual(steer, delta);
+
+    if (!this.isFiniteAndInRecoverableBounds()) {
+      this.respawn();
+      return;
+    }
+    if (active && throttle > 0.65 && Math.abs(this.forwardVelocity) < 0.45 && this.grounded) {
+      this.stuckTime += delta;
+    } else {
+      this.stuckTime = 0;
+    }
+    if (this.stuckTime >= RALLY_CONFIG.vehicle.recoveryStuckSeconds) {
+      this.respawn();
+      return;
+    }
+    if (this.grounded && suspension.groundedRatio >= 0.75 && query.onRoad && !this.track.obstacleCollision(this.position.x, this.position.z, 1.05)) {
+      this.lastSafeTransform.x = this.position.x;
+      this.lastSafeTransform.y = this.position.y;
+      this.lastSafeTransform.z = this.position.z;
+      this.lastSafeTransform.heading = this.heading;
+    }
   }
 
   snapshot(): RallyVehicleSnapshot {
@@ -279,6 +315,10 @@ export class RallyCar {
     };
   }
 
+  suspensionState(): RallySuspensionState {
+    return this.sampleSuspension(this.nearestSegmentHint);
+  }
+
   setDefinition(definition: RallyVehicleDefinition): void {
     this.definition = definition;
     this.bodyMaterial?.color.setHex(definition.bodyColor);
@@ -314,9 +354,8 @@ export class RallyCar {
   }
 
   respawn(): void {
-    const safe = this.track.sampleCheckpoint(0);
-    this.position.set(safe.x, safe.y + CAR_HEIGHT, safe.z);
-    this.heading = safe.heading;
+    this.position.set(this.lastSafeTransform.x, this.lastSafeTransform.y, this.lastSafeTransform.z);
+    this.heading = this.lastSafeTransform.heading;
     this.speed = 0;
     this.forwardVelocity = 0;
     this.lateralVelocity = 0;
@@ -331,7 +370,20 @@ export class RallyCar {
     this.lastSteer = 0;
     this.lastThrottle = 0;
     this.lastBrake = 0;
+    this.stuckTime = 0;
     this.syncVisual(0, 0);
+  }
+
+  private isFiniteAndInRecoverableBounds(): boolean {
+    return Number.isFinite(this.position.x)
+      && Number.isFinite(this.position.y)
+      && Number.isFinite(this.position.z)
+      && this.position.x >= RALLY_CONFIG.vehicle.recoveryMinX
+      && this.position.x <= RALLY_CONFIG.vehicle.recoveryMaxX
+      && this.position.z >= RALLY_CONFIG.vehicle.recoveryMinZ
+      && this.position.z <= RALLY_CONFIG.vehicle.recoveryMaxZ
+      && this.position.y >= RALLY_CONFIG.vehicle.recoveryMinY
+      && this.position.y <= RALLY_CONFIG.vehicle.recoveryMaxY;
   }
 
   private buildVisual(): void {
@@ -391,12 +443,7 @@ export class RallyCar {
     this.accentMaterial?.color.setHex(this.definition.accentColor).multiplyScalar(1 - this.bodyDamage * 0.2);
   }
 
-  private sampleSuspension(hintSegment: number): {
-    averageGround: number;
-    frontGround: number;
-    rearGround: number;
-    groundedRatio: number;
-  } {
+  private sampleSuspension(hintSegment: number): RallySuspensionState {
     const forwardX = Math.sin(this.heading);
     const forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading);
@@ -424,16 +471,25 @@ export class RallyCar {
     const frontGround = (frontLeft.groundHeight + frontRight.groundHeight) / 2;
     const rearGround = (rearLeft.groundHeight + rearRight.groundHeight) / 2;
     const averageGround = (frontLeft.groundHeight + frontRight.groundHeight + rearLeft.groundHeight + rearRight.groundHeight) / 4;
-    const contactHeight = this.position.y - CAR_HEIGHT + RALLY_CONFIG.vehicle.landingTolerance;
-    const groundedCount = (frontLeft.groundHeight <= contactHeight ? 1 : 0)
-      + (frontRight.groundHeight <= contactHeight ? 1 : 0)
-      + (rearLeft.groundHeight <= contactHeight ? 1 : 0)
-      + (rearRight.groundHeight <= contactHeight ? 1 : 0);
+    const expectedWheelGround = this.position.y - CAR_HEIGHT;
+    const isContact = (groundHeight: number): boolean => {
+      const gap = expectedWheelGround - groundHeight;
+      return gap <= RALLY_CONFIG.vehicle.wheelContactTolerance
+        && gap >= -RALLY_CONFIG.vehicle.wheelMaxSuspensionGap;
+    };
+    const contacts = [
+      isContact(frontLeft.groundHeight),
+      isContact(frontRight.groundHeight),
+      isContact(rearLeft.groundHeight),
+      isContact(rearRight.groundHeight),
+    ] as const;
+    const groundedCount = contacts.filter(Boolean).length;
     return {
       averageGround,
       frontGround,
       rearGround,
       groundedRatio: groundedCount / 4,
+      contacts,
     };
   }
 }
