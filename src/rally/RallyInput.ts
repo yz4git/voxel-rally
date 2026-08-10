@@ -151,6 +151,7 @@ export class RallyInput {
   private manualBrake = false;
   private manualBoost = false;
   private mobileArcade = true;
+  private keyboardControlActive = false;
   private driftAssist = true;
   private autoDriftHeldSeconds = 0;
   private autoDriftState = false;
@@ -191,6 +192,7 @@ export class RallyInput {
     const keyboardBrake = this.keys.has("KeyS") || this.keys.has("ArrowDown");
     const keyboardBoost = this.keys.has("Space") || this.keys.has("KeyE");
     const keyboardControlActive = keyboardSteer !== 0 || keyboardThrottle || keyboardBrake;
+    this.keyboardControlActive = keyboardControlActive;
     const rawSteer = this.manualSteer ?? keyboardSteer;
     // Touch relative steering is already mapped at its source boundary. The
     // legacy direction preference remains for keyboard/absolute debug input,
@@ -206,7 +208,10 @@ export class RallyInput {
     // elapsed sample time instead; the exponential form is frame-rate
     // independent and still gives a gentle center return when released.
     const delta = Math.max(0, Math.min(0.25, Number.isFinite(deltaSeconds) ? deltaSeconds : DEFAULT_INPUT_DELTA));
-    const response = 1 - Math.exp(-STEERING_RESPONSE * delta);
+    const responseRate = Math.abs(targetSteer - this.smoothedSteer) > 0.5
+      ? STEERING_RESPONSE * 1.45
+      : STEERING_RESPONSE;
+    const response = 1 - Math.exp(-responseRate * delta);
     this.smoothedSteer = approach(this.smoothedSteer, targetSteer, response);
     this.updateAutoDrift(delta, Math.abs(targetSteer), context);
     const autoThrottle = this.mobileArcade && !keyboardControlActive
@@ -276,6 +281,10 @@ export class RallyInput {
     return this.mobileArcade;
   }
 
+  isMobileArcadeActive(): boolean {
+    return this.mobileArcade && !this.keyboardControlActive;
+  }
+
   setDriftAssist(enabled: boolean): void {
     this.driftAssist = enabled;
     if (!enabled) {
@@ -319,6 +328,7 @@ export class RallyInput {
     this.manualThrottle = false;
     this.manualBrake = false;
     this.manualBoost = false;
+    this.keyboardControlActive = false;
     this.autoDriftHeldSeconds = 0;
     this.autoDriftState = false;
     this.endCameraPointer();
