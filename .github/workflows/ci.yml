@@ -26,3 +26,9 @@ jobs:
         run: npm test
       - name: Lint
         run: npm run lint
+      - name: Build GitHub Pages artifact
+        run: npm run build:pages
+      - name: Validate rendered Pages HTML
+        run: node --test tests/rendered-html.test.mjs
+      - name: Validate Sites artifact
+        run: npm run validate:artifact
