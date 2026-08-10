@@ -1,9 +1,25 @@
-import type { RallyInputState } from "./RallyTypes";
+import { RALLY_CONFIG } from "./RallyConfig";
+import type { RallyInputState, RallyPhase } from "./RallyTypes";
 
 export type RallySteeringDirection = "normal" | "inverted";
 
 export interface RallyInputCallbacks {
   onCameraMove: (deltaX: number, deltaY: number) => void;
+}
+
+export interface RallyInputFrameContext {
+  phase?: RallyPhase;
+  speed?: number;
+  grounded?: boolean;
+}
+
+export interface RallyRelativeSteeringState {
+  active: boolean;
+  pointerId: number | null;
+  originX: number;
+  currentX: number;
+  displacementX: number;
+  steer: number;
 }
 
 const CONTROL_CODES = new Set([
@@ -22,6 +38,14 @@ const CONTROL_CODES = new Set([
 const STEERING_DEAD_ZONE = 0.08;
 const STEERING_RESPONSE = 12;
 const DEFAULT_INPUT_DELTA = 1 / 60;
+const RELATIVE_STEERING_DEAD_ZONE_PX = 8;
+const RELATIVE_STEERING_FULL_DISTANCE_PX = 96;
+const RELATIVE_STEERING_CURVE = 1.25;
+const AUTO_DRIFT_STEER_THRESHOLD = 0.75;
+const AUTO_DRIFT_EXIT_STEER = 0.24;
+const AUTO_DRIFT_HOLD_SECONDS = 0.14;
+const AUTO_DRIFT_BRAKE = 0.38;
+const AUTO_DRIFT_THROTTLE = 0.9;
 
 function clamp(value: number, minimum = -1, maximum = 1): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -32,6 +56,35 @@ function applyDeadZone(value: number): number {
   if (magnitude <= STEERING_DEAD_ZONE) return 0;
   const remapped = (magnitude - STEERING_DEAD_ZONE) / (1 - STEERING_DEAD_ZONE);
   return Math.sign(value) * clamp(remapped);
+}
+
+function finiteOr(value: number, fallback: number): number {
+  return Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Convert a finger displacement into a floating steering value. The touch
+ * origin is deliberately not tied to the screen center, so every left-side
+ * touch starts at neutral and only the movement from that point matters.
+ */
+export function relativeSteeringValue(
+  displacementX: number,
+  deadZonePx = RELATIVE_STEERING_DEAD_ZONE_PX,
+  fullDistancePx = RELATIVE_STEERING_FULL_DISTANCE_PX,
+  curveExponent = RELATIVE_STEERING_CURVE,
+): number {
+  const displacement = finiteOr(displacementX, 0);
+  const deadZone = Math.max(0, finiteOr(deadZonePx, RELATIVE_STEERING_DEAD_ZONE_PX));
+  const fullDistance = Math.max(deadZone + 1, finiteOr(fullDistancePx, RELATIVE_STEERING_FULL_DISTANCE_PX));
+  const magnitude = Math.abs(displacement);
+  if (magnitude <= deadZone) return 0;
+  const normalized = Math.max(0, Math.min(1, (magnitude - deadZone) / (fullDistance - deadZone)));
+  const curve = Math.max(1, finiteOr(curveExponent, RELATIVE_STEERING_CURVE));
+  return Math.sign(displacement) * Math.pow(normalized, curve);
+}
+
+export function automaticThrottleForPhase(phase: RallyPhase | undefined): number {
+  return phase === "racing" ? 1 : 0;
 }
 
 function approach(current: number, target: number, amount: number): number {
@@ -52,11 +105,19 @@ export class RallyInput {
   private cameraPointerX = 0;
   private cameraPointerY = 0;
   private manualSteer: number | null = null;
+  private manualSteerIsRelative = false;
+  private steerPointerId: number | null = null;
+  private steerOriginX = 0;
+  private steerCurrentX = 0;
   private smoothedSteer = 0;
   private manualThrottle = false;
   private manualBrake = false;
   private manualBoost = false;
-  private steeringDirection: RallySteeringDirection = "inverted";
+  private mobileArcade = true;
+  private driftAssist = true;
+  private autoDriftHeldSeconds = 0;
+  private autoDriftState = false;
+  private steeringDirection: RallySteeringDirection = "normal";
   private steeringSensitivity = 1;
 
   constructor(private readonly callbacks: RallyInputCallbacks) {}
@@ -86,18 +147,20 @@ export class RallyInput {
     this.surface = null;
   }
 
-  snapshot(deltaSeconds = DEFAULT_INPUT_DELTA): RallyInputState {
+  snapshot(deltaSeconds = DEFAULT_INPUT_DELTA, context: RallyInputFrameContext = {}): RallyInputState {
     const keyboardSteer = (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0)
       - (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0);
     const keyboardThrottle = this.keys.has("KeyW") || this.keys.has("ArrowUp");
     const keyboardBrake = this.keys.has("KeyS") || this.keys.has("ArrowDown");
     const keyboardBoost = this.keys.has("Space") || this.keys.has("KeyE");
+    const keyboardControlActive = keyboardSteer !== 0 || keyboardThrottle || keyboardBrake;
     const rawSteer = this.manualSteer ?? keyboardSteer;
-    // Screen-left remains a left turn after the single, explicit inversion.
-    // Dead-zone and smoothing happen after inversion so every input source
-    // shares the same steering semantics.
+    // Apply the optional user direction once, after the raw input source is
+    // selected. Dead-zone and smoothing then share one steering path.
     const directedSteer = this.steeringDirection === "inverted" ? invertSteering(rawSteer) : rawSteer;
-    const targetSteer = applyDeadZone(clamp(directedSteer * this.steeringSensitivity));
+    const targetSteer = this.manualSteerIsRelative
+      ? clamp(directedSteer * this.steeringSensitivity)
+      : applyDeadZone(clamp(directedSteer * this.steeringSensitivity));
     // The input is sampled by the renderer, so a fixed per-call increment
     // would make steering feel different at 30, 60 and 120 Hz. Use the
     // elapsed sample time instead; the exponential form is frame-rate
@@ -105,16 +168,79 @@ export class RallyInput {
     const delta = Math.max(0, Math.min(0.25, Number.isFinite(deltaSeconds) ? deltaSeconds : DEFAULT_INPUT_DELTA));
     const response = 1 - Math.exp(-STEERING_RESPONSE * delta);
     this.smoothedSteer = approach(this.smoothedSteer, targetSteer, response);
+    this.updateAutoDrift(delta, Math.abs(targetSteer), context);
+    const autoThrottle = this.mobileArcade && !keyboardControlActive
+      ? automaticThrottleForPhase(context.phase)
+      : 0;
     return {
       steer: this.smoothedSteer,
-      throttle: this.manualThrottle || keyboardThrottle ? 1 : 0,
-      brake: this.manualBrake || keyboardBrake ? 1 : 0,
+      throttle: this.autoDriftState
+        ? AUTO_DRIFT_THROTTLE
+        : autoThrottle > 0 ? autoThrottle : (this.manualThrottle || keyboardThrottle ? 1 : 0),
+      brake: this.manualBrake || keyboardBrake ? 1 : (this.autoDriftState ? AUTO_DRIFT_BRAKE : 0),
       boost: this.manualBoost || keyboardBoost,
     };
   }
 
   setSteering(value: number | null): void {
+    this.manualSteerIsRelative = false;
     this.manualSteer = value === null ? null : clamp(value);
+  }
+
+  beginRelativeSteering(pointerId: number, originX: number): boolean {
+    if (this.steerPointerId !== null) return false;
+    this.steerPointerId = pointerId;
+    this.steerOriginX = finiteOr(originX, 0);
+    this.steerCurrentX = this.steerOriginX;
+    this.manualSteerIsRelative = true;
+    this.manualSteer = 0;
+    this.autoDriftHeldSeconds = 0;
+    this.autoDriftState = false;
+    return true;
+  }
+
+  updateRelativeSteering(pointerId: number, currentX: number): boolean {
+    if (this.steerPointerId !== pointerId) return false;
+    this.steerCurrentX = finiteOr(currentX, this.steerOriginX);
+    this.manualSteer = relativeSteeringValue(this.steerCurrentX - this.steerOriginX);
+    return true;
+  }
+
+  endRelativeSteering(pointerId: number): boolean {
+    if (this.steerPointerId !== pointerId) return false;
+    this.steerPointerId = null;
+    this.manualSteer = null;
+    this.manualSteerIsRelative = false;
+    this.autoDriftHeldSeconds = 0;
+    this.autoDriftState = false;
+    return true;
+  }
+
+  relativeSteeringState(): RallyRelativeSteeringState {
+    return {
+      active: this.steerPointerId !== null,
+      pointerId: this.steerPointerId,
+      originX: this.steerOriginX,
+      currentX: this.steerCurrentX,
+      displacementX: this.steerCurrentX - this.steerOriginX,
+      steer: this.manualSteerIsRelative && this.manualSteer !== null ? this.manualSteer : 0,
+    };
+  }
+
+  setMobileArcadeEnabled(enabled: boolean): void {
+    this.mobileArcade = enabled;
+  }
+
+  setDriftAssist(enabled: boolean): void {
+    this.driftAssist = enabled;
+    if (!enabled) {
+      this.autoDriftHeldSeconds = 0;
+      this.autoDriftState = false;
+    }
+  }
+
+  get autoDriftActive(): boolean {
+    return this.autoDriftState;
   }
 
   setThrottle(active: boolean): void {
@@ -140,12 +266,40 @@ export class RallyInput {
   clear = (): void => {
     this.keys.clear();
     this.manualSteer = null;
+    this.manualSteerIsRelative = false;
+    this.steerPointerId = null;
+    this.steerOriginX = 0;
+    this.steerCurrentX = 0;
     this.smoothedSteer = 0;
     this.manualThrottle = false;
     this.manualBrake = false;
     this.manualBoost = false;
+    this.autoDriftHeldSeconds = 0;
+    this.autoDriftState = false;
     this.endCameraPointer();
   };
+
+  private updateAutoDrift(delta: number, steerMagnitude: number, context: RallyInputFrameContext): void {
+    const speed = Math.abs(finiteOr(context.speed ?? 0, 0));
+    const grounded = context.grounded !== false;
+    const eligible = this.mobileArcade
+      && this.driftAssist
+      && this.manualSteerIsRelative
+      && this.steerPointerId !== null
+      && context.phase === "racing"
+      && grounded
+      && speed >= RALLY_CONFIG.vehicle.driftMinSpeed
+      && steerMagnitude >= AUTO_DRIFT_STEER_THRESHOLD;
+    if (eligible) {
+      this.autoDriftHeldSeconds = Math.min(AUTO_DRIFT_HOLD_SECONDS, this.autoDriftHeldSeconds + delta);
+      if (this.autoDriftHeldSeconds >= AUTO_DRIFT_HOLD_SECONDS) this.autoDriftState = true;
+    } else {
+      this.autoDriftHeldSeconds = Math.max(0, this.autoDriftHeldSeconds - delta * 4);
+      if (!grounded || speed < RALLY_CONFIG.vehicle.driftMinSpeed * 0.72 || steerMagnitude <= AUTO_DRIFT_EXIT_STEER || this.steerPointerId === null) {
+        this.autoDriftState = false;
+      }
+    }
+  }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (CONTROL_CODES.has(event.code)) event.preventDefault();
@@ -194,4 +348,11 @@ export const RALLY_INPUT_CONSTANTS = {
   steeringDeadZone: STEERING_DEAD_ZONE,
   steeringResponse: STEERING_RESPONSE,
   defaultDelta: DEFAULT_INPUT_DELTA,
+  relativeSteeringDeadZonePx: RELATIVE_STEERING_DEAD_ZONE_PX,
+  relativeSteeringFullDistancePx: RELATIVE_STEERING_FULL_DISTANCE_PX,
+  relativeSteeringCurve: RELATIVE_STEERING_CURVE,
+  autoDriftSteerThreshold: AUTO_DRIFT_STEER_THRESHOLD,
+  autoDriftHoldSeconds: AUTO_DRIFT_HOLD_SECONDS,
+  autoDriftBrake: AUTO_DRIFT_BRAKE,
+  autoDriftThrottle: AUTO_DRIFT_THROTTLE,
 };
