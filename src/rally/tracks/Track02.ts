@@ -56,7 +56,10 @@ export const TRACK_02: RallyTrackDefinition = {
     { id: "mountain-wall-01", x: 18, z: 57, radius: 2.1, kind: "wall", destructible: true },
   ],
   safetyBlockZones: [
-    { id: "mountain-hairpin-safety", startProgress: 0.3, endProgress: 0.31, side: "left", offset: 2.4, spacing: 3.1, blockType: "voxel-safety" },
+    { id: "mountain-hairpin-one-safety", startProgress: 0.27, endProgress: 0.33, side: "left", offset: 1.5, spacing: 2.7, blockType: "voxel-safety" },
+    { id: "mountain-rock-tunnel-safety", startProgress: 0.67, endProgress: 0.73, side: "left", offset: 1.5, spacing: 2.7, blockType: "voxel-safety" },
+    { id: "mountain-descent-safety", startProgress: 0.77, endProgress: 0.83, side: "left", offset: 1.5, spacing: 2.7, blockType: "voxel-safety" },
+    { id: "mountain-final-safety", startProgress: 0.93, endProgress: 0.99, side: "left", offset: 1.5, spacing: 2.7, blockType: "voxel-safety" },
   ],
   scenery: { count: 64, radiusX: 34, radiusZ: 72 },
   medalTimes: { gold: 38, silver: 47, bronze: 60 },
