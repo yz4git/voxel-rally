@@ -18,6 +18,7 @@ import type { RallyEnvironmentVariant } from "./RallySurface";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
+import { getRallyVisualTheme } from "./RallyVisualTheme";
 
 export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly renderer: THREE.WebGLRenderer;
@@ -57,9 +58,10 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.mount.appendChild(this.renderer.domElement);
 
-    const skyColor = environmentVariant === "wet" ? 0x6f879a : environmentVariant === "sunset" ? 0xc17d66 : 0x8ed4e2;
+    const visualTheme = getRallyVisualTheme(trackId, environmentVariant ?? "dry");
+    const skyColor = visualTheme.sky;
     this.scene.background = new THREE.Color(skyColor);
-    this.scene.fog = new THREE.Fog(skyColor, 70, environmentVariant === "wet" ? 170 : 190);
+    this.scene.fog = new THREE.Fog(visualTheme.fog, 70, environmentVariant === "wet" ? 170 : 190);
     this.scene.add(new THREE.HemisphereLight(0xd8fbff, 0x33402a, 2.0));
     const sun = new THREE.DirectionalLight(0xfff1c4, 2.6);
     sun.position.set(-40, 80, 30);
