@@ -129,6 +129,26 @@ test("scenery uses shared instanced low-poly assets for buildings, trees, and ro
   }
 });
 
+test("track guidance is deterministic and highlights corners, jumps, and shortcuts", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    assert.ok(track.guidance.some((marker) => marker.kind === "corner"), `${track.id} has no corner guidance`);
+    assert.ok(track.guidance.some((marker) => marker.kind === "shortcut"), `${track.id} has no shortcut guidance`);
+    if (track.id === "track-01" || track.id === "track-03") {
+      assert.ok(track.guidance.some((marker) => marker.kind === "jump"), `${track.id} has no jump guidance`);
+    }
+    const second = new RallyTrack(definition);
+    assert.deepEqual(track.guidance, second.guidance);
+    second.dispose();
+    for (const marker of track.guidance) {
+      assert.ok(marker.progress >= 0 && marker.progress < 1);
+      assert.ok(Number.isFinite(marker.x) && Number.isFinite(marker.y) && Number.isFinite(marker.z));
+      assert.ok(marker.intensity > 0 && marker.intensity <= 1);
+    }
+    track.dispose();
+  }
+});
+
 test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
   for (const definition of [undefined, TRACK_02, TRACK_03]) {
     const track = new RallyTrack(definition);
