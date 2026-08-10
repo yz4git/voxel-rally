@@ -263,6 +263,42 @@ test("arcade road assist damps only outward lateral velocity near the safe lane 
   assert.ok(roadEdgePressure(0, 4.5, 0.9) < 0.01);
 });
 
+test("RallyCar applies lateral stability after steering slip is generated", () => {
+  const track = new RallyTrack();
+  for (const obstacle of track.obstacles.filter((item) => item.kind === "safety-block")) track.destroyObstacle(obstacle.id);
+  const car = new RallyCar(track);
+  const sample = track.sampleAtDistance(track.length * 0.18);
+  const sideX = -sample.tangentZ;
+  const sideZ = sample.tangentX;
+  const query = track.queryAt(sample.x + sideX * 4.2, sample.z + sideZ * 4.2);
+  car.position.set(query.x + sideX * 0.05, query.groundHeight + RALLY_CAR_CONSTANTS.carHeight, query.z + sideZ * 0.05);
+  car.heading = query.heading;
+  car.forwardVelocity = 18;
+  car.speed = 18;
+  car.lateralVelocity = 5;
+  const before = Math.abs(car.lateralVelocity);
+  const assist = evaluateRallyRoadAssist({
+    playerSteer: 0,
+    throttle: 1,
+    lateralDistance: query.lateralDistance,
+    predictedLateralDistance: query.lateralDistance,
+    roadHalfWidth: query.roadHalfWidth,
+    vehicleHalfWidth: 1.8 / 2,
+    heading: car.heading,
+    trackHeading: query.heading,
+    speed: car.speed,
+    forwardVelocity: car.forwardVelocity,
+    lateralVelocity: car.lateralVelocity,
+    upcomingTurn: { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 8, recommendedSpeed: 28 },
+    mode: "strong",
+    mobileArcade: true,
+  });
+  car.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60, true, assist);
+  assert.ok(Math.abs(car.lateralVelocity) < before, `${before} -> ${car.lateralVelocity}`);
+  car.dispose();
+  track.dispose();
+});
+
 test("smart mobile throttle stays open on straights and plans speed before a hairpin", () => {
   const straight = { strength: 0, direction: 0, headingDelta: 0, distanceAhead: 8, recommendedSpeed: 28 };
   const hairpin = { strength: 0.92, direction: 1, headingDelta: 0.75, distanceAhead: 12, recommendedSpeed: 16 };
