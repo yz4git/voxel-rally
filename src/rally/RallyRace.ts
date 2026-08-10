@@ -4,6 +4,7 @@ import { RallyGhostPlayback, type RallyGhostComparison, type RallyGhostRun } fro
 import { loadTrackProgress, medalForLapTime, saveTrackProgress, type RallyMedal } from "./RallyProgress";
 import { RallyTrack } from "./RallyTrack";
 import { RallyFixedStepClock } from "./RallySimulation";
+import { evaluateRallySteeringAssist, predictedTrackQuery, type RallySteeringAssistMode } from "./RallySteeringAssist";
 import type { RallyGhostDeltaState, RallyInputState, RallyPhase, RallyStats, RallyTelemetry } from "./RallyTypes";
 
 export type RallyInputProvider = RallyInputState | ((fixedDelta: number) => RallyInputState);
@@ -34,14 +35,17 @@ export class RallyRace {
   private previousZ = 0;
   private progressSegmentHint = 0;
   private readonly simulationClock = new RallyFixedStepClock();
+  private steeringAssistMode: RallySteeringAssistMode = "off";
 
   constructor(
     readonly track: RallyTrack,
     readonly car: RallyCar,
     private readonly persistProgress = true,
     damageEnabled = false,
+    steeringAssistMode: RallySteeringAssistMode = "off",
   ) {
     this.car.setDamageEnabled(damageEnabled);
+    this.steeringAssistMode = steeringAssistMode;
     const progress = loadTrackProgress(this.track.id, 4, this.track.environmentVariant);
     this.ghostPlayback = new RallyGhostPlayback(this.track.id, this.track.environmentVariant, this.car.definition.id);
     this.bestLap = progress.bestLap;
@@ -130,6 +134,10 @@ export class RallyRace {
     this.ghostPlayback.setContext(this.track.id, this.track.environmentVariant, this.car.definition.id);
   }
 
+  setSteeringAssistMode(mode: RallySteeringAssistMode): void {
+    this.steeringAssistMode = mode;
+  }
+
   ghostComparison(): RallyGhostComparison {
     return this.ghostPlayback.compareAtProgress(this.progress, this.lapTime);
   }
@@ -155,7 +163,7 @@ export class RallyRace {
     const previousX = this.previousX;
     const previousZ = this.previousZ;
     const previousProgress = this.progress;
-    this.car.update(input, delta, active);
+    this.car.update(active ? this.applySteeringAssist(input) : input, delta, active);
     if (!active) return;
 
     this.lapTime += delta;
@@ -215,6 +223,56 @@ export class RallyRace {
       this.message = "WRONG WAY";
     }
     this.rememberVehiclePosition();
+  }
+
+  private applySteeringAssist(input: RallyInputState): RallyInputState {
+    if (this.steeringAssistMode === "off") return input;
+    const current = this.track.queryAt(this.car.position.x, this.car.position.z, this.progressSegmentHint);
+    const predicted = predictedTrackQuery(
+      current,
+      (x, z, hint) => this.track.queryAt(x, z, hint),
+      this.car.position.x,
+      this.car.position.z,
+      this.car.velocity.x,
+      this.car.velocity.z,
+      this.car.boostActive,
+    );
+    const shortcutIntent = this.isShortcutIntent(input.steer, current.progress);
+    const intentionalOffRoad = !predicted.onRoad && Math.abs(input.steer) >= 0.72;
+    const output = evaluateRallySteeringAssist({
+      playerSteer: input.steer,
+      lateralDistance: current.lateralDistance,
+      roadHalfWidth: current.roadHalfWidth,
+      heading: this.car.heading,
+      trackHeading: current.heading,
+      speed: Math.abs(this.car.speed),
+      forwardVelocity: this.car.forwardVelocity,
+      predictedLateralDistance: predicted.lateralDistance,
+      predictedTrackHeading: predicted.heading,
+      shortcutIntent,
+      intentionalOffRoad,
+      drifting: this.car.drifting,
+      boostActive: this.car.boostActive,
+      mode: this.steeringAssistMode,
+    });
+    return output.assistSteer === 0 ? input : { ...input, steer: output.finalSteer };
+  }
+
+  private isShortcutIntent(playerSteer: number, progress: number): boolean {
+    if (Math.abs(playerSteer) < 0.18) return false;
+    for (const shortcut of this.track.shortcutZones) {
+      const entry = this.track.queryAt(shortcut.entryX, shortcut.entryZ);
+      const progressDelta = Math.abs(entry.progress - progress);
+      const nearEntry = Math.min(progressDelta, 1 - progressDelta) < 0.075;
+      if (!nearEntry) continue;
+      const rightX = Math.cos(this.car.heading);
+      const rightZ = -Math.sin(this.car.heading);
+      const toEntryX = shortcut.entryX - this.car.position.x;
+      const toEntryZ = shortcut.entryZ - this.car.position.z;
+      const desiredSide = Math.sign(toEntryX * rightX + toEntryZ * rightZ);
+      if (desiredSide === 0 || Math.sign(playerSteer) === desiredSide) return true;
+    }
+    return false;
   }
 
   private crossedGate(
