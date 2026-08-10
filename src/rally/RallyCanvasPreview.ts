@@ -7,12 +7,14 @@ import type { RallyDemoHandle } from "./RallyDemo";
 import { RallyInput } from "./RallyInput";
 import { RallyRace } from "./RallyRace";
 import { RallyRaceMode } from "./RallyRaceMode";
+import { rallyModeShowsAI } from "./RallyRaceMode";
+import { createRallySessionRuntime } from "./RallyRuntime";
 import { RallyTrack } from "./RallyTrack";
-import { createRallyTrack } from "./RallyTrackCatalog";
 import type { RallySettings } from "./RallySettings";
 import type { RallyMode, RallyStats } from "./RallyTypes";
 import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
+import type { AIDriverProfile } from "./ai/AIDriverProfile";
 
 export class RallyCanvasPreview implements RallyDemoHandle {
   private readonly canvas: HTMLCanvasElement;
@@ -47,15 +49,16 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     if (!context) throw new Error("Canvas 2D is unavailable");
     this.context = context;
     this.mount.appendChild(this.canvas);
-    this.track = createRallyTrack(trackId);
+    const session = createRallySessionRuntime(trackId);
+    this.track = session.track;
+    this.car = session.car;
+    this.race = session.race;
+    this.raceMode = session.raceMode;
     this.ghostPlayback = new RallyGhostPlayback(trackId);
     this.ghostRecorder = new RallyGhostRecorder(trackId, (run) => {
       this.ghostPlayback.setRun(run);
       this.race.setGhostRun(run);
     });
-    this.car = new RallyCar(this.track);
-    this.race = new RallyRace(this.track, this.car);
-    this.raceMode = new RallyRaceMode(this.track, this.race);
     this.raceMode.setMode(this.mode);
     this.input = new RallyInput({
       onCameraMove: (deltaX, deltaY) => { this.chaseCamera.drag(deltaX, deltaY); },
@@ -71,6 +74,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   resetRace(): void { this.audio.activate(); this.ghostRecorder.cancel(); if (this.mode !== "time-attack") this.raceMode.reset(); else this.race.reset(); }
   setGhostEnabled(enabled: boolean): void { this.ghostPlayback.enabled = enabled; this.race.setGhostEnabled(enabled); }
   setRaceMode(mode: RallyMode): void { this.mode = mode; this.raceMode.setMode(mode); if (this.race.phase !== "racing" && this.race.phase !== "countdown") this.race.reset(); }
+  setDifficulty(difficulty: AIDriverProfile["id"]): void { this.raceMode.setDifficulty(difficulty); }
   setVehicleClass(id: RallyVehicleId): void { this.car.setDefinition(getRallyVehicleDefinition(id)); if (this.mode !== "time-attack") this.raceMode.reset(); else this.race.reset(); }
   setSettings(settings: RallySettings): void {
     this.input.setSteeringDirection(settings.steeringDirection);
@@ -115,8 +119,9 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      if (this.mode !== "time-attack") this.raceMode.update(this.input.snapshot(), delta);
-      else this.race.update(this.input.snapshot(), delta);
+      const input = this.input.snapshot(delta);
+      if (this.mode !== "time-attack") this.raceMode.update(input, delta);
+      else this.race.update(input, delta);
       this.chaseCamera.update(this.car, delta);
       this.audio.update(this.car, this.race.phase, delta);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
@@ -206,7 +211,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
 
     const carX = width / 2;
     const carY = height * 0.75;
-    if (this.mode !== "time-attack") {
+    if (rallyModeShowsAI(this.mode)) {
       this.raceMode.aiCars.forEach((aiCar, index) => {
         const projected = project(aiCar.position.x, aiCar.position.y, aiCar.position.z);
         if (projected.depth < 2 || projected.depth > 180) return;
