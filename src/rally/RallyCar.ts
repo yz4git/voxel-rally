@@ -49,6 +49,7 @@ export class RallyCar {
   driftCount = 0;
   boostEnergy = 0;
   boostActive = false;
+  boostCount = 0;
   destructionCount = 0;
   lastDestructionKind: RallyDestructionKind | null = null;
   rewardMessage: RallySmashReward = "NONE";
@@ -108,6 +109,7 @@ export class RallyCar {
     this.driftCount = 0;
     this.boostEnergy = 0;
     this.boostActive = false;
+    this.boostCount = 0;
     this.destructionCount = 0;
     this.lastDestructionKind = null;
     this.rewardMessage = "NONE";
@@ -152,7 +154,9 @@ export class RallyCar {
     const throttle = active ? Math.max(0, Math.min(1, input.throttle)) : 0;
     const brake = active ? Math.max(0, Math.min(1, input.brake)) : 0;
     const steer = active ? Math.max(-1, Math.min(1, input.steer)) : 0;
+    const wasBoostActive = this.boostActive;
     this.boostActive = active && input.boost === true && throttle > 0.02 && this.boostEnergy > 0.02;
+    if (this.boostActive && !wasBoostActive) this.boostCount += 1;
     if (this.boostActive) {
       this.boostEnergy = Math.max(0, this.boostEnergy - BOOST_DRAIN_PER_SECOND * delta);
       if (this.boostEnergy <= 0) this.boostActive = false;
@@ -422,6 +426,7 @@ export class RallyCar {
       driftCount: this.driftCount,
       boostEnergy: this.boostEnergy,
       boostActive: this.boostActive,
+      boostCount: this.boostCount,
       destructionCount: this.destructionCount,
       lastDestructionKind: this.lastDestructionKind,
       rewardMessage: this.rewardMessage,
