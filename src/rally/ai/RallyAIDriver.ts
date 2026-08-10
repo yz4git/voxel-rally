@@ -22,6 +22,7 @@ export class RallyAIDriver {
   private readonly traffic: RallyCar[] = [];
   private elapsed = 0;
   private stuckTime = 0;
+  private boostCooldown = 0;
   private lastProgress = 0;
   private raceState: { readonly nextCheckpoint: number } | null = null;
 
@@ -46,11 +47,13 @@ export class RallyAIDriver {
   setProfile(profile: AIDriverProfile): void {
     this.profile = profile;
     this.lastInput = { throttle: 0, brake: 0, steer: 0 };
+    this.boostCooldown = 0;
   }
 
   setPersonality(personality: AIPersonality): void {
     this.personality = personality;
     this.lastInput = { throttle: 0, brake: 0, steer: 0 };
+    this.boostCooldown = 0;
   }
 
   /** Bind the driver to the shared race state so a missed gate can be recovered. */
@@ -61,6 +64,7 @@ export class RallyAIDriver {
   update(deltaSeconds: number): RallyInputState {
     const delta = Math.max(0, Math.min(0.1, deltaSeconds));
     this.elapsed += delta;
+    this.boostCooldown = Math.max(0, this.boostCooldown - delta);
     const query = this.track.queryAt(this.car.position.x, this.car.position.z, this.segmentHint);
     this.segmentHint = query.segmentIndex;
     let target = sampleRacingTarget(this.track, query.distance, this.profile.lookAhead);
@@ -156,6 +160,13 @@ export class RallyAIDriver {
     );
     if (obstacle) {
       targetSpeed *= obstacle.destructible ? this.personality.destructibleSpeedRatio : 0.35;
+      if (obstacle.destructible) {
+        // A destructible shortcut must be approached with enough momentum to
+        // break it. Slowing below the shared break threshold leaves an AI
+        // car circling the wall forever instead of choosing a valid route.
+        const breakSpeed = RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.car.definition.collisionBreakPower;
+        targetSpeed = Math.max(targetSpeed, breakSpeed + 0.8);
+      }
       const obstacleSide = (obstacle.x - this.car.position.x) * rightX + (obstacle.z - this.car.position.z) * rightZ;
       steer += obstacleSide >= 0 ? -0.9 : 0.9;
     }
@@ -205,11 +216,39 @@ export class RallyAIDriver {
     const desiredThrottle = !this.car.grounded
       ? this.profile.jumpThrottle
       : desiredBrake > 0.1 ? 0.12 : clamp((targetSpeed - speed + 4) / 8, 0.2, 1);
+    const distanceToProgress = (targetProgress: number): number => {
+      const deltaProgress = (targetProgress - query.progress + 1) % 1;
+      return deltaProgress * this.track.length;
+    };
+    const jumpAhead = this.track.gameplayBeats.some((beat) => beat.kind === "jump" && distanceToProgress(beat.progress) < 28);
+    const straightWindow = !checkpointApproach
+      && query.onRoad
+      && !outsideRoad
+      && !obstacle
+      && Math.abs(headingError) < 0.16
+      && Math.abs(target.curvature) < 0.14
+      && desiredBrake < 0.08
+      && speed > 9;
+    const destructionWindow = Boolean(obstacle?.destructible || shortcut?.requiresDestruction)
+      && !checkpointApproach
+      && desiredBrake < 0.12
+      && speed > 8;
+    const boostWindow = straightWindow || destructionWindow || (jumpAhead && speed < 18 && desiredBrake < 0.08);
+    const boostSkill = this.profile.boostUsage * this.personality.boostBias;
+    const wantsBoost = this.car.boostActive || (
+      this.car.boostEnergy > 0.18
+      && this.boostCooldown <= 0
+      && boostSkill > 0.18
+      && boostWindow
+      && !severeOffRoad
+    );
+    if (wantsBoost && !this.car.boostActive) this.boostCooldown = this.personality.boostCooldown;
     const response = clamp(delta / this.profile.reactionTime, 0.08, 1);
     this.lastInput = {
       throttle: this.approach(this.lastInput.throttle, desiredThrottle, response),
       brake: this.approach(this.lastInput.brake, desiredBrake, response),
       steer: this.approach(this.lastInput.steer, clamp(steer), response),
+      boost: wantsBoost,
     };
     return this.lastInput;
   }
