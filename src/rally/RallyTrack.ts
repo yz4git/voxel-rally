@@ -170,14 +170,17 @@ export class RallyTrack {
     return this.queryAt(x, z, hintSegment);
   }
 
-  queryAt(x: number, z: number, hintSegment = this.lastNearestSegment): RallyTrackQuery {
-    const local = this.searchNearest(x, z, hintSegment, 6);
+  queryAt(x: number, z: number, hintSegment?: number): RallyTrackQuery {
+    // An explicit hint belongs to the caller (player, AI, suspension, etc.).
+    // Do not overwrite the fallback hint with another vehicle's query.
+    const searchHint = hintSegment ?? this.lastNearestSegment;
+    const local = this.searchNearest(x, z, searchHint, 6);
     // A teleport, reset, or off-road shortcut can move the car farther than
     // the local window. Only then pay for a complete fallback search.
-    const nearest = local.distanceSquared > 16 * 16
+    const nearest = local.distanceSquared > RALLY_CONFIG.track.queryFallbackDistance ** 2
       ? this.searchNearest(x, z, undefined)
       : local;
-    this.lastNearestSegment = nearest.segmentIndex;
+    if (hintSegment === undefined) this.lastNearestSegment = nearest.segmentIndex;
     const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (nearest.roadWidth * 0.72));
     const groundHeight = lerp(this.baseGroundHeight(x, z), nearest.y, roadBlend * roadBlend);
     const onRoad = Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 0.62;
