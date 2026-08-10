@@ -803,6 +803,23 @@ export class RallyTrack {
         label: "JUMP",
       });
     }
+    for (const beat of this.gameplayBeats) {
+      if (beat.kind !== "jump") continue;
+      if (markers.some((marker) => marker.kind === "jump" && Math.abs(marker.progress - beat.progress) < 0.05)) continue;
+      const sample = this.sampleAtDistance(this.length * beat.progress);
+      markers.push({
+        id: `${this.id}-${beat.id}-guide`,
+        kind: "jump",
+        progress: beat.progress,
+        x: sample.x,
+        y: sample.y,
+        z: sample.z,
+        heading: sample.heading,
+        roadWidth: sample.roadWidth,
+        intensity: 0.9,
+        label: beat.label,
+      });
+    }
     for (const shortcut of this.shortcutZones) {
       const query = this.queryAt(shortcut.entryX, shortcut.entryZ);
       markers.push({
