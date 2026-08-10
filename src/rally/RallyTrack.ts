@@ -42,6 +42,24 @@ export interface RallyObstacleCollision extends RallyObstacle {
   penetration: number;
 }
 
+export type RallySceneryKind = "building" | "tree" | "rock";
+
+export interface RallySceneryInstance {
+  id: string;
+  kind: RallySceneryKind;
+  x: number;
+  y: number;
+  z: number;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  rotationY: number;
+  solid: boolean;
+  collisionRadius: number;
+  footprint: number;
+  height: number;
+}
+
 export interface RallyShortcutZone {
   id: string;
   entryX: number;
@@ -77,6 +95,25 @@ function lerp(a: number, b: number, amount: number): number {
 function wrapDistance(distance: number, length: number): number {
   const wrapped = distance % length;
   return wrapped < 0 ? wrapped + length : wrapped;
+}
+
+function distanceSquaredToSegment(
+  x: number,
+  z: number,
+  startX: number,
+  startZ: number,
+  endX: number,
+  endZ: number,
+): number {
+  const dx = endX - startX;
+  const dz = endZ - startZ;
+  const lengthSquared = dx * dx + dz * dz;
+  const amount = lengthSquared > 0
+    ? Math.max(0, Math.min(1, ((x - startX) * dx + (z - startZ) * dz) / lengthSquared))
+    : 0;
+  const nearestX = startX + dx * amount;
+  const nearestZ = startZ + dz * amount;
+  return (x - nearestX) ** 2 + (z - nearestZ) ** 2;
 }
 
 function appendVertex(
@@ -115,6 +152,7 @@ export class RallyTrack {
   readonly width: number;
   readonly checkpoints: readonly number[];
   readonly obstacles: RallyObstacle[];
+  readonly scenery: RallySceneryInstance[];
   readonly shortcutZones: readonly RallyShortcutZone[];
   readonly routeGraph: RallyRouteGraph | null;
   readonly environmentVariant: RallyEnvironmentVariant;
@@ -144,6 +182,7 @@ export class RallyTrack {
     this.samples = sampleData.samples;
     this.segmentLengths = sampleData.segmentLengths;
     this.length = sampleData.totalLength;
+    this.scenery = this.createSceneryPlacements();
     this.buildVisuals();
   }
 
@@ -272,7 +311,10 @@ export class RallyTrack {
   setGraphicsQuality(quality: RallyGraphicsQuality): void {
     if (!this.sceneryMesh) return;
     const multiplier = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
-    this.sceneryMesh.count = Math.max(12, Math.floor(this.sceneryCount * multiplier));
+    this.sceneryMesh.count = Math.min(
+      this.sceneryCount,
+      Math.max(12, Math.floor(this.sceneryCount * multiplier)),
+    );
   }
 
   private searchNearest(x: number, z: number, hintSegment?: number, radius?: number): TrackNearestPoint {
@@ -505,22 +547,13 @@ export class RallyTrack {
   private buildVoxelScenery(): THREE.InstancedMesh {
     const geometry = new THREE.BoxGeometry(3.6, 3.6, 3.6);
     const material = new THREE.MeshLambertMaterial({ color: this.environmentVariant === "sunset" ? 0x9a7654 : this.environmentVariant === "wet" ? 0x4f6d68 : 0x6c8f58, flatShading: true });
-    const scenery = this.definition.scenery ?? { count: 72, radiusX: 38, radiusZ: 82 };
-    const count = scenery.count;
-    const centerZ = this.definition.controlPoints.reduce((sum, point) => sum + point.z, 0)
-      / Math.max(1, this.definition.controlPoints.length);
-    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, this.scenery.length));
     const transform = new THREE.Object3D();
     let placed = 0;
-    for (let index = 0; index < count; index += 1) {
-      const theta = (Math.PI * 2 * index) / count;
-      const radiusX = scenery.radiusX + (index % 4) * 4;
-      const x = Math.sin(theta * 1.7) * radiusX;
-      const z = centerZ + Math.cos(theta * 1.3) * scenery.radiusZ;
-      const y = this.groundHeight(x, z) + 1.25 + (index % 3) * 1.8;
-      transform.position.set(x, y, z);
-      transform.scale.set(1, 0.7 + (index % 3) * 0.4, 1);
-      transform.rotation.y = theta;
+    for (const item of this.scenery) {
+      transform.position.set(item.x, item.y, item.z);
+      transform.scale.set(item.scaleX, item.scaleY, item.scaleZ);
+      transform.rotation.y = item.rotationY;
       transform.updateMatrix();
       mesh.setMatrixAt(placed, transform.matrix);
       placed += 1;
@@ -528,6 +561,72 @@ export class RallyTrack {
     mesh.count = placed;
     mesh.instanceMatrix.needsUpdate = true;
     return mesh;
+  }
+
+  private createSceneryPlacements(): RallySceneryInstance[] {
+    const rules = this.definition.scenery ?? { count: 72, radiusX: 38, radiusZ: 82 };
+    const controlPointCount = Math.max(1, this.definition.controlPoints.length);
+    const centerX = this.definition.controlPoints.reduce((sum, point) => sum + point.x, 0) / controlPointCount;
+    const centerZ = this.definition.controlPoints.reduce((sum, point) => sum + point.z, 0) / controlPointCount;
+    const placements: RallySceneryInstance[] = [];
+    const maxAttempts = Math.max(rules.count * 32, 64);
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let attempt = 0; attempt < maxAttempts && placements.length < rules.count; attempt += 1) {
+      const theta = attempt * goldenAngle + (this.id.length * 0.17);
+      const radialX = rules.radiusX * (0.54 + ((attempt * 37) % 100) / 100 * 0.72);
+      const radialZ = rules.radiusZ * (0.54 + ((attempt * 53) % 100) / 100 * 0.72);
+      const x = centerX + Math.cos(theta) * radialX;
+      const z = centerZ + Math.sin(theta) * radialZ;
+      if (x < TERRAIN_MIN_X + 2 || x > TERRAIN_MAX_X - 2 || z < TERRAIN_MIN_Z + 2 || z > TERRAIN_MAX_Z - 2) continue;
+
+      const kind: RallySceneryKind = attempt % 9 === 0 ? "building" : attempt % 3 === 0 ? "rock" : "tree";
+      const scaleX = kind === "building" ? 0.9 + (attempt % 3) * 0.18 : 0.62 + (attempt % 3) * 0.13;
+      const scaleZ = kind === "building" ? 0.82 + (attempt % 2) * 0.2 : 0.62 + ((attempt + 1) % 3) * 0.12;
+      const scaleY = kind === "building" ? 1.35 + (attempt % 3) * 0.24 : 0.7 + (attempt % 3) * 0.22;
+      const footprint = Math.max(scaleX, scaleZ) * 1.8;
+      const query = this.queryAt(x, z);
+      if (!this.isSceneryPositionClear(x, z, footprint, query.roadHalfWidth + footprint + RALLY_CONFIG.track.scenerySafetyMargin)) continue;
+      const height = 3.6 * scaleY;
+      placements.push({
+        id: `${this.id}-scenery-${placements.length + 1}`,
+        kind,
+        x,
+        y: query.groundHeight + height / 2 + RALLY_CONFIG.track.terrainVisualEpsilon,
+        z,
+        scaleX,
+        scaleY,
+        scaleZ,
+        rotationY: theta,
+        solid: true,
+        collisionRadius: footprint,
+        footprint,
+        height,
+      });
+    }
+    return placements;
+  }
+
+  private isSceneryPositionClear(x: number, z: number, footprint: number, roadClearance: number): boolean {
+    const query = this.queryAt(x, z);
+    if (Math.abs(query.lateralDistance) <= roadClearance) return false;
+    const gateDistances = [0, ...this.checkpoints, 1].map((progress) => this.sampleAtDistance(this.length * progress));
+    for (const gate of gateDistances) {
+      const gateClearance = gate.roadWidth * 0.5 + footprint + RALLY_CONFIG.track.scenerySafetyMargin;
+      if ((x - gate.x) ** 2 + (z - gate.z) ** 2 < gateClearance ** 2) return false;
+    }
+    for (const shortcut of this.shortcutZones) {
+      const shortcutClearance = footprint + RALLY_CONFIG.track.scenerySafetyMargin + 5;
+      if ((x - shortcut.entryX) ** 2 + (z - shortcut.entryZ) ** 2 < shortcutClearance ** 2) return false;
+      if ((x - shortcut.exitX) ** 2 + (z - shortcut.exitZ) ** 2 < shortcutClearance ** 2) return false;
+    }
+    for (const obstacle of this.obstacles) {
+      if ((x - obstacle.x) ** 2 + (z - obstacle.z) ** 2 < (obstacle.radius + footprint + RALLY_CONFIG.track.scenerySafetyMargin) ** 2) return false;
+    }
+    for (const edge of this.routeGraph?.edges ?? []) {
+      const corridor = edge.corridorRadius + footprint + RALLY_CONFIG.track.scenerySafetyMargin;
+      if (distanceSquaredToSegment(x, z, edge.entryX, edge.entryZ, edge.exitX, edge.exitZ) < corridor ** 2) return false;
+    }
+    return true;
   }
 
   private buildObstacleVisuals(): void {
@@ -580,4 +679,5 @@ export const RALLY_TRACK_CONSTANTS = {
   centerZ: RALLY_CONFIG.track.centerZ,
   roadVisualEpsilon: RALLY_CONFIG.track.roadVisualEpsilon,
   terrainVisualEpsilon: RALLY_CONFIG.track.terrainVisualEpsilon,
+  scenerySafetyMargin: RALLY_CONFIG.track.scenerySafetyMargin,
 };
