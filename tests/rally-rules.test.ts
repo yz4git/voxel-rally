@@ -11,7 +11,7 @@ import { RallyGhostPlayback } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
 import { invertSteering, RallyInput } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
-import { RallyRaceMode } from "../src/rally/RallyRaceMode";
+import { rallyModeShowsAI, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
 import { RallyTrack } from "../src/rally/RallyTrack";
 import { getRallyTrackDefinition, listRallyTrackDefinitions } from "../src/rally/RallyTrackCatalog";
@@ -100,6 +100,26 @@ test("steering input clamps, smooths, and naturally recenters", () => {
   input.setSteering(null);
   for (let frame = 0; frame < 60; frame += 1) settled = input.snapshot().steer;
   assert.ok(Math.abs(settled) < 0.01);
+});
+
+test("steering smoothing is stable across render cadences", () => {
+  const sample = (renderDelta: number): { held: number; released: number } => {
+    const input = new RallyInput({ onCameraMove: () => undefined });
+    input.setSteering(1);
+    let held = 0;
+    for (let frame = 0; frame < Math.round(1 / renderDelta); frame += 1) held = input.snapshot(renderDelta).steer;
+    input.setSteering(null);
+    let released = held;
+    for (let frame = 0; frame < Math.round(1 / renderDelta); frame += 1) released = input.snapshot(renderDelta).steer;
+    return { held, released };
+  };
+  const at30 = sample(1 / 30);
+  const at60 = sample(1 / 60);
+  const at120 = sample(1 / 120);
+  assert.ok(Math.abs(at30.held - at60.held) < 0.000001);
+  assert.ok(Math.abs(at120.held - at60.held) < 0.000001);
+  assert.ok(Math.abs(at30.released - at60.released) < 0.000001);
+  assert.ok(Math.abs(at120.released - at60.released) < 0.000001);
 });
 
 test("car accelerates, steers, and follows the terrain height", () => {
@@ -512,6 +532,37 @@ test("race mode starts a player and three AI cars on a non-overlapping grid", ()
   mode.dispose();
   player.dispose();
   track.dispose();
+});
+
+test("AI visibility follows the selected race mode in both renderers", () => {
+  assert.equal(rallyModeShowsAI("time-attack"), false);
+  assert.equal(rallyModeShowsAI("race"), true);
+  assert.equal(rallyModeShowsAI("championship"), true);
+});
+
+test("AI fixed-step decisions are stable across render cadences", () => {
+  const simulate = (renderDelta: number): [number, number, number] => {
+    const track = new RallyTrack();
+    const player = new RallyCar(track);
+    const race = new RallyRace(track, player, false, true);
+    const mode = new RallyRaceMode(track, race, "hard");
+    mode.start();
+    for (let frame = 0; frame < Math.round(8 / renderDelta); frame += 1) {
+      mode.update({ throttle: 1, brake: 0, steer: 0 }, renderDelta);
+    }
+    const result = mode.aiCars[0].position.toArray() as [number, number, number];
+    mode.dispose();
+    player.dispose();
+    track.dispose();
+    return result;
+  };
+  const at30 = simulate(1 / 30);
+  const at60 = simulate(1 / 60);
+  const at120 = simulate(1 / 120);
+  for (let index = 0; index < 3; index += 1) {
+    assert.ok(Math.abs(at30[index] - at60[index]) < 0.0001, `AI coordinate ${index} differs at 30fps`);
+    assert.ok(Math.abs(at120[index] - at60[index]) < 0.0001, `AI coordinate ${index} differs at 120fps`);
+  }
 });
 
 test("vehicle classes share RallyCar physics while changing handling roles", () => {
