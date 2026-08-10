@@ -14,7 +14,14 @@ export interface RallyRoadAssistInput {
   speed: number;
   forwardVelocity: number;
   lateralVelocity: number;
+  /** World-space velocity projected onto the road's right normal. */
+  crossTrackVelocity?: number;
   upcomingTurn: RallyUpcomingTurn;
+  /** Mobile lane target: -1 left, 0 center, +1 right. */
+  targetLane?: number;
+  /** Current desired lateral position in road coordinates, if already planned. */
+  desiredLateralDistance?: number;
+  targetHeading?: number;
   shortcutIntent?: boolean;
   intentionalOffRoad?: boolean;
   drifting?: boolean;
@@ -40,6 +47,14 @@ export interface RallyRoadAssistResult extends RallySteeringAssistOutput {
   upcomingTurnStrength: number;
   upcomingTurnDirection: number;
   recommendedSpeed: number;
+  targetLane: number;
+  desiredLateralDistance: number;
+  crossTrackVelocity: number;
+  roadFollowSteer: number;
+  laneSteer: number;
+  headingAssist: number;
+  brakingDistance: number;
+  targetCornerSpeed: number;
 }
 
 const CENTER_FREE_RATIO = 0.52;
@@ -50,9 +65,20 @@ const STRONG_LATERAL_DAMPING = 1.55;
 const DRIFT_LATERAL_FACTOR = 0.68;
 const SHORTCUT_LATERAL_FACTOR = 0.38;
 const BOOST_LATERAL_FACTOR = 0.78;
+const NORMAL_ROAD_FOLLOW = 0.28;
+const STRONG_ROAD_FOLLOW = 0.58;
+const NORMAL_LANE_CONTROL = 0.38;
+const STRONG_LANE_CONTROL = 0.62;
+const STRONG_PLAYER_INTENT = 0.16;
+const NORMAL_PLAYER_INTENT = 0.68;
+const ROAD_FOLLOW_HEADING_GAIN = 0.86;
 
 function clamp(value: number, minimum = 0, maximum = 1): number {
   return Math.max(minimum, Math.min(maximum, Number.isFinite(value) ? value : 0));
+}
+
+function clampSigned(value: number): number {
+  return clamp(value, -1, 1);
 }
 
 function smoothstep(edge0: number, edge1: number, value: number): number {
@@ -62,6 +88,22 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
 
 function finite(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+/** Project world velocity onto the road's right normal. Positive is road-right. */
+export function worldCrossTrackVelocity(
+  velocityX: number,
+  velocityZ: number,
+  tangentX: number,
+  tangentZ: number,
+): number {
+  const normalX = finite(tangentZ, 0);
+  const normalZ = -finite(tangentX, 0);
+  return finite(velocityX, 0) * normalX + finite(velocityZ, 0) * normalZ;
 }
 
 export function safeLaneHalfWidth(roadHalfWidth: number, vehicleHalfWidth: number): number {
@@ -94,6 +136,14 @@ export function neutralRallyRoadAssist(playerSteer: number, turn: RallyUpcomingT
     upcomingTurnStrength: turn.strength,
     upcomingTurnDirection: turn.direction,
     recommendedSpeed: turn.recommendedSpeed,
+    targetLane: 0,
+    desiredLateralDistance: 0,
+    crossTrackVelocity: 0,
+    roadFollowSteer: 0,
+    laneSteer: 0,
+    headingAssist: 0,
+    brakingDistance: turn.brakingDistance ?? 0,
+    targetCornerSpeed: turn.recommendedSpeed,
   };
 }
 
@@ -107,6 +157,10 @@ export function evaluateRallyRoadAssist(input: RallyRoadAssistInput): RallyRoadA
   if (mode === "off") return neutralRallyRoadAssist(finite(input.playerSteer, 0), turn);
 
   const predictedLateral = finite(input.predictedLateralDistance, input.lateralDistance);
+  const safeHalfWidth = safeLaneHalfWidth(input.roadHalfWidth, input.vehicleHalfWidth);
+  const mobileRoadFollow = input.mobileArcade === true;
+  const targetLane = mobileRoadFollow ? clampSigned(finite(input.targetLane, 0)) : 0;
+  const desiredLateralDistance = finite(input.desiredLateralDistance, targetLane * safeHalfWidth);
   const edgePressure = roadEdgePressure(
     input.lateralDistance,
     input.roadHalfWidth,
@@ -114,7 +168,11 @@ export function evaluateRallyRoadAssist(input: RallyRoadAssistInput): RallyRoadA
     predictedLateral,
   );
   const side = Math.sign(predictedLateral || input.lateralDistance);
-  const outwardLateral = side !== 0 && side * finite(input.lateralVelocity, 0) > 0.08;
+  const crossTrackVelocity = finite(
+    input.crossTrackVelocity,
+    finite(input.lateralVelocity, 0),
+  );
+  const outwardLateral = side !== 0 && side * crossTrackVelocity > 0.08;
   const shortcutFactor = input.shortcutIntent ? SHORTCUT_LATERAL_FACTOR : 1;
   const driftFactor = input.drifting ? DRIFT_LATERAL_FACTOR : 1;
   const boostFactor = input.boostActive ? BOOST_LATERAL_FACTOR : 1;
@@ -129,7 +187,7 @@ export function evaluateRallyRoadAssist(input: RallyRoadAssistInput): RallyRoadA
     playerSteer: finite(input.playerSteer, 0),
     lateralDistance: input.lateralDistance,
     predictedLateralDistance: predictedLateral,
-    roadHalfWidth: safeLaneHalfWidth(input.roadHalfWidth, input.vehicleHalfWidth),
+    roadHalfWidth: safeHalfWidth,
     heading: input.heading,
     trackHeading: input.trackHeading,
     predictedTrackHeading: input.predictedTrackHeading,
@@ -150,17 +208,46 @@ export function evaluateRallyRoadAssist(input: RallyRoadAssistInput): RallyRoadA
   const speedExcess = clamp((speed - recommendedSpeed) / Math.max(4, maxSpeed - recommendedSpeed));
   const cornerPressure = smoothstep(0.14, 0.72, turnStrength);
   const boostActive = input.boostActive === true;
-  const mobileThrottle = input.mobileArcade !== false && finite(input.throttle, 0) > 0.5;
-  const recoveryThrottleFactor = input.roadRecovery ? 0.96 : 1;
+  const mobileThrottle = mobileRoadFollow && finite(input.throttle, 0) > 0.5;
+  const intentFactorForFollow = input.shortcutIntent || input.boostSmashIntent ? 0.32 : 1;
+  const modeFollow = mobileRoadFollow
+    ? (mode === "strong" ? STRONG_ROAD_FOLLOW : NORMAL_ROAD_FOLLOW) * intentFactorForFollow
+    : 0;
+  const modeLane = mobileRoadFollow
+    ? (mode === "strong" ? STRONG_LANE_CONTROL : NORMAL_LANE_CONTROL) * intentFactorForFollow
+    : 0;
+  const playerIntent = mobileRoadFollow
+    ? (mode === "strong" ? STRONG_PLAYER_INTENT : NORMAL_PLAYER_INTENT)
+    : 1;
+  const targetHeading = finite(input.targetHeading, finite(turn.targetHeading, input.trackHeading));
+  const headingError = wrapAngle(targetHeading - finite(input.heading, 0));
+  const speedFactor = clamp(speed / maxSpeed);
+  const roadFollowSteer = clampSigned(headingError * (ROAD_FOLLOW_HEADING_GAIN + speedFactor * 0.45) * modeFollow);
+  const headingAssist = clampSigned(headingError * 0.16 * modeFollow);
+  const laneError = desiredLateralDistance - finite(input.lateralDistance, 0);
+  const laneSteer = clampSigned((laneError / Math.max(0.75, safeHalfWidth)) * modeLane);
+  const followAssist = clampSigned(roadFollowSteer + headingAssist + laneSteer);
+  const assistSteer = clampSigned(steeringInput.assistSteer + followAssist);
+
+  const brakingDistance = Math.max(0, finite(turn.brakingDistance, 0));
+  const cornerDistance = Math.max(1, finite(turn.distanceAhead, 8));
+  const distancePressure = clamp((brakingDistance - cornerDistance * 0.55) / Math.max(4, cornerDistance));
+  const planningPressure = Math.max(speedExcess * cornerPressure, distancePressure * cornerPressure);
+  const assistThrottleFactor = mode === "strong" ? 0.7 : 0.48;
+  const recoveryThrottleFactor = input.roadRecovery ? 0.98 : 1;
   const autoThrottleScale = mobileThrottle
-    ? Math.max(boostActive ? 0.9 : 0.62, 1 - speedExcess * cornerPressure * (boostActive ? 0.12 : 0.48)) * recoveryThrottleFactor
+    ? Math.max(boostActive ? 0.9 : mode === "strong" ? 0.54 : 0.64, 1 - planningPressure * assistThrottleFactor) * recoveryThrottleFactor
     : 1;
   const virtualBrake = mobileThrottle && !boostActive && !input.roadRecovery
-    ? Math.min(0.2, speedExcess * cornerPressure * 0.2)
+    ? Math.min(mode === "strong" ? 0.36 : 0.24, planningPressure * (mode === "strong" ? 0.36 : 0.24))
     : 0;
 
   return {
     ...steeringInput,
+    assistSteer,
+    finalSteer: clampSigned(finite(input.playerSteer, 0) * playerIntent + assistSteer),
+    assistStrength: Math.max(Math.abs(steeringInput.assistSteer), Math.abs(followAssist)),
+    playerSteerScale: mobileRoadFollow ? playerIntent : steeringInput.playerSteerScale,
     edgePressure,
     lateralVelocityScale,
     autoThrottleScale,
@@ -169,6 +256,14 @@ export function evaluateRallyRoadAssist(input: RallyRoadAssistInput): RallyRoadA
     upcomingTurnStrength: turnStrength,
     upcomingTurnDirection: turn.direction,
     recommendedSpeed,
+    targetLane,
+    desiredLateralDistance,
+    crossTrackVelocity,
+    roadFollowSteer,
+    laneSteer,
+    headingAssist,
+    brakingDistance,
+    targetCornerSpeed: recommendedSpeed,
   };
 }
 
@@ -180,4 +275,9 @@ export const RALLY_ROAD_ASSIST_CONSTANTS = {
   strongLateralDamping: STRONG_LATERAL_DAMPING,
   autoDriftCornerThreshold: 0.18,
   smartThrottleCornerThreshold: 0.14,
+  normalRoadFollow: NORMAL_ROAD_FOLLOW,
+  strongRoadFollow: STRONG_ROAD_FOLLOW,
+  normalLaneControl: NORMAL_LANE_CONTROL,
+  strongLaneControl: STRONG_LANE_CONTROL,
+  roadFollowHeadingGain: ROAD_FOLLOW_HEADING_GAIN,
 };
