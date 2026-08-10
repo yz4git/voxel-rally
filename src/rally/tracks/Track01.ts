@@ -33,7 +33,19 @@ export const TRACK_01: RallyTrackDefinition = {
   roadWidth: 9,
   checkpoints: [0.25, 0.5, 0.75],
   startDistance: 0,
-  surfaceZones: [],
+  surfaceZones: [
+    { id: "forest-dirt-section", start: 0.42, end: 0.57, surface: "dirt" },
+    { id: "forest-gravel-jump", start: 0.58, end: 0.7, surface: "gravel" },
+  ],
+  gameplayBeats: [
+    { id: "forest-opening-straight", progress: 0.03, kind: "straight", label: "OPENING STRAIGHT" },
+    { id: "forest-s-curve", progress: 0.16, kind: "s-curve", label: "S-CURVE" },
+    { id: "forest-brake-corner", progress: 0.31, kind: "brake-corner", label: "BRAKE CORNER" },
+    { id: "forest-section", progress: 0.46, kind: "forest", label: "FOREST RUN" },
+    { id: "forest-jump-crest", progress: 0.63, kind: "jump", label: "JUMP CREST" },
+    { id: "forest-smash-shortcut", progress: 0.76, kind: "destructible-shortcut", label: "SMASH SHORTCUT" },
+    { id: "forest-finish-sprint", progress: 0.91, kind: "finish-sprint", label: "FINISH SPRINT" },
+  ],
   shortcutZones: [
     { id: "shortcut-01", entryX: 20, entryZ: 76, exitX: 32, exitZ: 94, obstacleId: "shortcut-wall-01" },
   ],
