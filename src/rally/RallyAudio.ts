@@ -32,6 +32,7 @@ export class RallyAudio {
   private collisionCooldown = 0;
   private landingCooldown = 0;
   private shortcutCooldown = 0;
+  private previousBoost = false;
   private soundEnabled = true;
   private musicEnabled = true;
 
@@ -89,7 +90,7 @@ export class RallyAudio {
     const volumes = rallyAudioChannelVolumes(this.soundEnabled, this.musicEnabled);
     const speed = Math.abs(car.speed);
     const telemetry = car.telemetry();
-    this.engine.frequency.value = 70 + speed * 7 + telemetry.throttle * 16 + (car.drifting ? 8 : 0);
+    this.engine.frequency.value = 70 + speed * 7 + telemetry.throttle * 16 + (car.drifting ? 8 : 0) + (car.boostActive ? 24 : 0);
     this.engineGain.value = volumes.effects * (phase === "racing" ? 0.012 + Math.min(0.045, speed / 700) : 0.0001);
     this.skid.frequency.value = 120 + Math.abs(car.slipAngle) * 500;
     this.skidGain.value = volumes.effects * (car.drifting ? Math.min(0.05, 0.012 + Math.abs(car.slipAngle) * 0.08) : 0.0001);
@@ -123,6 +124,8 @@ export class RallyAudio {
       this.beep(120, 0.08, 0.045);
       this.landingCooldown = 0.25;
     }
+    if (car.boostActive && !this.previousBoost) this.beep(230, 0.1, 0.05);
+    this.previousBoost = car.boostActive;
   }
 
   dispose(): void {
