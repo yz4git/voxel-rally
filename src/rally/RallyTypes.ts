@@ -60,6 +60,12 @@ export interface RallyTelemetry {
   boostEnergy: number;
   boostActive: boolean;
   airTime: number;
+  /** Mobile-only road-assist diagnostics; zero when no player assist is active. */
+  roadAssistStrength: number;
+  edgePressure: number;
+  turnAheadStrength: number;
+  autoThrottle: number;
+  autoDrift: boolean;
 }
 
 export interface RallyStats {
