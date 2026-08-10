@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RallyCar, RALLY_CAR_CONSTANTS } from "../src/rally/RallyCar";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
+import { RALLY_AI_PERSONALITIES } from "../src/rally/ai/AIPersonality";
 import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
 import { RallySpeedLines } from "../src/rally/RallySpeedLines";
 import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
@@ -713,6 +714,24 @@ test("AI driver produces bounded inputs from shared track and car state", () => 
   track.dispose();
 });
 
+test("AI personalities change racecraft without changing the shared vehicle physics", () => {
+  assert.notEqual(RALLY_AI_PERSONALITIES.aggressive.targetSpeedRatio, RALLY_AI_PERSONALITIES.safe.targetSpeedRatio);
+  const track = new RallyTrack();
+  const aggressiveCar = new RallyCar(track);
+  const safeCar = new RallyCar(track);
+  const aggressive = new RallyAIDriver(aggressiveCar, track, RALLY_AI_PROFILES.normal, RALLY_AI_PERSONALITIES.aggressive);
+  const safe = new RallyAIDriver(safeCar, track, RALLY_AI_PROFILES.normal, RALLY_AI_PERSONALITIES.safe);
+  assert.equal(aggressive.personalityId, "aggressive");
+  assert.equal(safe.personalityId, "safe");
+  const aggressiveInput = aggressive.update(1 / 60);
+  const safeInput = safe.update(1 / 60);
+  assert.ok(aggressiveInput.throttle >= safeInput.throttle);
+  assert.ok(Math.abs(aggressiveInput.steer - safeInput.steer) > 0 || aggressiveInput.throttle !== safeInput.throttle);
+  aggressiveCar.dispose();
+  safeCar.dispose();
+  track.dispose();
+});
+
 test("AI driver queries scenery through the shared static collider API", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
@@ -764,6 +783,16 @@ test("race mode starts a player and three AI cars on a non-overlapping grid", ()
   assert.ok(stats.position >= 1 && stats.position <= 4);
   mode.dispose();
   player.dispose();
+  track.dispose();
+});
+
+test("race mode assigns distinct non-cheating AI personalities", () => {
+  const track = new RallyTrack();
+  const playerRace = new RallyRace(track, new RallyCar(track), false);
+  const mode = new RallyRaceMode(track, playerRace, "normal");
+  assert.deepEqual(mode.aiPersonalityIds(), ["aggressive", "technical", "safe"]);
+  mode.dispose();
+  playerRace.car.dispose();
   track.dispose();
 });
 
