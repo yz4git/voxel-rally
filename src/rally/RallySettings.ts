@@ -33,7 +33,7 @@ export const DEFAULT_RALLY_SETTINGS: RallySettings = {
   // Floating relative steering follows the finger direction by default:
   // slide left to turn left, slide right to turn right.
   steeringDirection: "normal",
-  steeringAssist: "normal",
+  steeringAssist: "strong",
   graphicsQuality: "normal",
   debugTelemetry: false,
   onboardingSeen: false,
