@@ -64,3 +64,19 @@ test("visual road width and terrain vertices use the physical track surface", ()
   }
   track.dispose();
 });
+
+test("deterministic scenery stays clear of roads and sits on physical terrain", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    assert.ok(track.scenery.length > 0);
+    for (const item of track.scenery) {
+      const query = track.queryAt(item.x, item.z);
+      assert.ok(
+        Math.abs(query.lateralDistance) > query.roadHalfWidth + item.footprint + RALLY_TRACK_CONSTANTS.scenerySafetyMargin,
+        `${track.id} scenery ${item.id} is too close to the physical road`,
+      );
+      assert.ok(Math.abs(item.y - item.height / 2 - query.groundHeight - RALLY_TRACK_CONSTANTS.terrainVisualEpsilon) < 0.001);
+    }
+    track.dispose();
+  }
+});
