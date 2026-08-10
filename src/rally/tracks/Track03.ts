@@ -50,6 +50,17 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-mud-2", start: 0.52, end: 0.68, surface: "mud" },
     { id: "badlands-grass-2", start: 0.82, end: 0.96, surface: "grass" },
   ],
+  gameplayBeats: [
+    { id: "badlands-safe-opening", progress: 0.04, kind: "safe-route", label: "SAFE ROUTE" },
+    { id: "badlands-fast-opening", progress: 0.13, kind: "fast-route", label: "FAST ROUTE" },
+    { id: "badlands-destruction-opening", progress: 0.17, kind: "destruction-route", label: "DESTRUCTION ROUTE" },
+    { id: "badlands-jump-line", progress: 0.29, kind: "jump", label: "BIG JUMP" },
+    { id: "badlands-off-road-basin", progress: 0.4, kind: "off-road", label: "OFF-ROAD BASIN" },
+    { id: "badlands-safe-ruins", progress: 0.51, kind: "safe-route", label: "SAFE RUINS" },
+    { id: "badlands-destruction-ruins", progress: 0.61, kind: "destruction-route", label: "SMASH RUINS" },
+    { id: "badlands-fast-return", progress: 0.8, kind: "fast-route", label: "FAST RETURN" },
+    { id: "badlands-finish-sprint", progress: 0.94, kind: "finish-sprint", label: "BADLANDS SPRINT" },
+  ],
   environmentVariant: "dry",
   shortcutZones: [
     { id: "badlands-shortcut-west", entryX: -43, entryZ: 72, exitX: -28, exitZ: 99, obstacleId: "badlands-wall-01" },
