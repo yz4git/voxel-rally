@@ -54,6 +54,9 @@ export interface RallyShortcutZone {
 export interface RallyTrackQuery extends TrackNearestPoint {
   groundHeight: number;
   onRoad: boolean;
+  roadHalfWidth: number;
+  shoulderHalfWidth: number;
+  gravelHalfWidth: number;
   surface: RallySurface;
   progress: number;
 }
@@ -118,7 +121,6 @@ export class RallyTrack {
   private readonly samples: TrackSample[];
   /** Cumulative XZ arc length of each closed-loop sample segment. */
   readonly segmentLengths: readonly number[];
-  private lastNearestSegment = 0;
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
   private sceneryMesh: THREE.InstancedMesh | null = null;
   private sceneryCount = 0;
@@ -178,27 +180,36 @@ export class RallyTrack {
   }
 
   queryAt(x: number, z: number, hintSegment?: number): RallyTrackQuery {
-    // An explicit hint belongs to the caller (player, AI, suspension, etc.).
-    // Do not overwrite the fallback hint with another vehicle's query.
-    const searchHint = hintSegment ?? this.lastNearestSegment;
-    const local = this.searchNearest(x, z, searchHint, 6);
+    // A hint belongs to the caller (player, AI, suspension, etc.). Queries
+    // without one must be independent: a shared mutable track hint lets a
+    // terrain, scenery, or another car query change somebody else's result.
+    const local = hintSegment === undefined
+      ? this.searchNearest(x, z)
+      : this.searchNearest(x, z, hintSegment, 6);
     // A teleport, reset, or off-road shortcut can move the car farther than
     // the local window. Only then pay for a complete fallback search.
-    const nearest = local.distanceSquared > RALLY_CONFIG.track.queryFallbackDistance ** 2
+    const nearest = hintSegment !== undefined && local.distanceSquared > RALLY_CONFIG.track.queryFallbackDistance ** 2
       ? this.searchNearest(x, z, undefined)
       : local;
-    if (hintSegment === undefined) this.lastNearestSegment = nearest.segmentIndex;
-    const roadBlend = Math.max(0, 1 - Math.abs(nearest.lateralDistance) / (nearest.roadWidth * 0.72));
+    const roadHalfWidth = nearest.roadWidth * 0.5;
+    const shoulderHalfWidth = roadHalfWidth + nearest.roadWidth * RALLY_CONFIG.track.shoulderWidthRatio;
+    const gravelHalfWidth = nearest.roadWidth * RALLY_CONFIG.track.gravelHalfWidthRatio;
+    const terrainBlendWidth = Math.max(0.01, shoulderHalfWidth - roadHalfWidth);
+    const distanceOutsideRoad = Math.max(0, Math.abs(nearest.lateralDistance) - roadHalfWidth);
+    const roadBlend = Math.max(0, 1 - distanceOutsideRoad / terrainBlendWidth);
     const groundHeight = lerp(this.baseGroundHeight(x, z), nearest.y, roadBlend * roadBlend);
-    const onRoad = Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 0.62;
+    const onRoad = Math.abs(nearest.lateralDistance) <= roadHalfWidth;
     const defaultSurface: RallySurface = onRoad
       ? "road"
-      : Math.abs(nearest.lateralDistance) <= nearest.roadWidth * 1.35 ? "gravel" : "grass";
+      : Math.abs(nearest.lateralDistance) <= gravelHalfWidth ? "gravel" : "grass";
     const surface = this.surfaceAtProgress(nearest.distance / this.length, defaultSurface);
     return {
       ...nearest,
       groundHeight,
       onRoad,
+      roadHalfWidth,
+      shoulderHalfWidth,
+      gravelHalfWidth,
       surface,
       progress: this.length > 0 ? nearest.distance / this.length : 0,
     };
@@ -430,7 +441,7 @@ export class RallyTrack {
       const z = TERRAIN_MIN_Z + row * TERRAIN_STEP;
       for (let column = 0; column <= columns; column += 1) {
         const x = TERRAIN_MIN_X + column * TERRAIN_STEP;
-        const y = this.groundHeight(x, z) - 0.55;
+        const y = this.groundHeight(x, z) - RALLY_CONFIG.track.terrainVisualEpsilon;
         const shade = 0.19 + ((row + column) % 3) * 0.025;
         const tint = this.environmentVariant === "sunset" ? [1.12, 0.88, 0.72] : this.environmentVariant === "wet" ? [0.78, 0.88, 1.02] : [1, 1, 1];
         color.setRGB((0.16 + shade * 0.35) * tint[0], (0.27 + shade * 0.55) * tint[1], (0.22 + shade * 0.35) * tint[2]);
@@ -466,16 +477,16 @@ export class RallyTrack {
       const sideX = -sample.tangentZ;
       const sideZ = sample.tangentX;
       const halfWidth = sample.roadWidth / 2;
-      const left = appendVertex(positions, colors, sample.x + sideX * halfWidth, sample.y + 0.035, sample.z + sideZ * halfWidth, edgeColor);
-      const right = appendVertex(positions, colors, sample.x - sideX * halfWidth, sample.y + 0.035, sample.z - sideZ * halfWidth, edgeColor);
+      const left = appendVertex(positions, colors, sample.x + sideX * halfWidth, sample.y + RALLY_CONFIG.track.roadVisualEpsilon, sample.z + sideZ * halfWidth, edgeColor);
+      const right = appendVertex(positions, colors, sample.x - sideX * halfWidth, sample.y + RALLY_CONFIG.track.roadVisualEpsilon, sample.z - sideZ * halfWidth, edgeColor);
       leftIndices.push(left);
       rightIndices.push(right);
       if (index > 0) {
         appendQuad(indices, leftIndices[index - 1], rightIndices[index - 1], right, left);
       }
       if (index % 2 === 0) {
-        const centerLeft = appendVertex(positions, colors, sample.x + sideX * 0.18, sample.y + 0.045, sample.z + sideZ * 0.18, roadColor);
-        const centerRight = appendVertex(positions, colors, sample.x - sideX * 0.18, sample.y + 0.045, sample.z - sideZ * 0.18, roadColor);
+        const centerLeft = appendVertex(positions, colors, sample.x + sideX * 0.18, sample.y + RALLY_CONFIG.track.roadVisualEpsilon + 0.01, sample.z + sideZ * 0.18, roadColor);
+        const centerRight = appendVertex(positions, colors, sample.x - sideX * 0.18, sample.y + RALLY_CONFIG.track.roadVisualEpsilon + 0.01, sample.z - sideZ * 0.18, roadColor);
         centerLeftIndices.push(centerLeft);
         centerRightIndices.push(centerRight);
       }
@@ -567,4 +578,6 @@ export const RALLY_TRACK_CONSTANTS = {
   segments: DEFAULT_SEGMENTS,
   width: RALLY_CONFIG.track.width,
   centerZ: RALLY_CONFIG.track.centerZ,
+  roadVisualEpsilon: RALLY_CONFIG.track.roadVisualEpsilon,
+  terrainVisualEpsilon: RALLY_CONFIG.track.terrainVisualEpsilon,
 };
