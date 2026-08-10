@@ -19,6 +19,7 @@ import { getRallyVehicleDefinition } from "./VehicleDefinition";
 import type { RallyVehicleId } from "./VehicleDefinition";
 import type { AIDriverProfile } from "./ai/AIDriverProfile";
 import { getRallyVisualTheme } from "./RallyVisualTheme";
+import { RallySpeedLines } from "./RallySpeedLines";
 
 export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly renderer: THREE.WebGLRenderer;
@@ -27,6 +28,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
   private readonly chaseCamera = new RallyChaseCamera();
   private readonly audio = new RallyAudio();
   private readonly effects = new RallyEffects();
+  private readonly speedLines = new RallySpeedLines();
   private readonly ghostPlayback: RallyGhostPlayback;
   private readonly ghostVisual = new RallyGhostVisual();
   private readonly ghostRecorder: RallyGhostRecorder;
@@ -66,6 +68,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     const sun = new THREE.DirectionalLight(0xfff1c4, 2.6);
     sun.position.set(-40, 80, 30);
     this.scene.add(sun);
+    this.camera.add(this.speedLines.group);
 
     const session = createRallySessionRuntime(trackId, "compact", environmentVariant);
     this.track = session.track;
@@ -140,6 +143,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.audio.setSoundEnabled(settings.soundEnabled);
     this.audio.setMusicEnabled(settings.musicEnabled);
     this.effects.setQuality(settings.graphicsQuality);
+    this.speedLines.setQuality(settings.graphicsQuality);
     this.track.setGraphicsQuality(settings.graphicsQuality);
     const pixelRatio = settings.graphicsQuality === "low" ? 0.9 : settings.graphicsQuality === "high" ? 2 : 1.5;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio));
@@ -182,6 +186,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.raceMode.dispose();
     this.track.dispose();
     this.effects.dispose();
+    this.speedLines.dispose();
     this.ghostVisual.dispose();
     this.audio.dispose();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
@@ -231,6 +236,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
       this.audio.update(this.car, this.race.phase, delta, this.race.nextCheckpoint);
       this.updateCamera(delta);
+      this.speedLines.update(this.car.speed);
       this.renderer.render(this.scene, this.camera);
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {
