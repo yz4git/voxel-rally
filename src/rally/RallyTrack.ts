@@ -25,7 +25,7 @@ export interface TrackNearestPoint extends TrackSample {
   segmentIndex: number;
 }
 
-export type RallyObstacleKind = "tree" | "rock" | "barrier";
+export type RallyObstacleKind = "tree" | "rock" | "barrier" | "fence" | "wall";
 
 export interface RallyObstacle {
   id: string;
@@ -230,15 +230,15 @@ export class RallyTrack {
     this.width = definition.roadWidth;
     this.checkpoints = [...definition.checkpoints];
     this.obstacles = (definition.obstacles ?? []).map((obstacle) => {
-      const isBarrier = obstacle.kind === "barrier";
+      const isBoxObstacle = obstacle.kind === "barrier" || obstacle.kind === "fence" || obstacle.kind === "wall";
       const visualScale = obstacle.radius / 1.7;
       return {
         ...obstacle,
         destructible: obstacle.destructible ?? false,
         active: true,
-        shape: isBarrier ? "box" : "circle",
-        halfWidth: isBarrier ? 1.4 * visualScale : obstacle.radius,
-        halfDepth: isBarrier ? 0.325 * visualScale : obstacle.radius,
+        shape: isBoxObstacle ? "box" : "circle",
+        halfWidth: isBoxObstacle ? (obstacle.kind === "wall" ? 1.8 : 1.4) * visualScale : obstacle.radius,
+        halfDepth: isBoxObstacle ? (obstacle.kind === "wall" ? 0.5 : 0.325) * visualScale : obstacle.radius,
         rotationY: obstacle.rotationY ?? 0,
       };
     });
@@ -378,8 +378,8 @@ export class RallyTrack {
       const dx = collider.x - x;
       const dz = collider.z - z;
       const forwardDistance = dx * forwardX + dz * forwardZ;
-      if (forwardDistance < -1 || forwardDistance > maxDistance) continue;
       const lateralDistance = Math.abs(dx * rightX + dz * rightZ);
+      if (forwardDistance < -1 || forwardDistance > maxDistance) continue;
       const radius = collider.shape === "circle"
         ? collider.radius
         : Math.hypot(collider.halfWidth, collider.halfDepth);
@@ -1006,22 +1006,28 @@ export class RallyTrack {
       tree: new THREE.ConeGeometry(1.5, 4.8, 6),
       rock: new THREE.DodecahedronGeometry(1.7, 0),
       barrier: new THREE.BoxGeometry(2.8, 1.2, 0.65),
+      fence: new THREE.BoxGeometry(2.8, 1.3, 0.28),
+      wall: new THREE.BoxGeometry(3.6, 2.4, 1),
     };
     const materialByKind: Record<RallyObstacleKind, THREE.Material> = {
       tree: new THREE.MeshLambertMaterial({ color: this.visualTheme.foliage, flatShading: true }),
       rock: new THREE.MeshLambertMaterial({ color: this.visualTheme.rock, flatShading: true }),
       barrier: new THREE.MeshLambertMaterial({ color: this.visualTheme.warning, flatShading: true }),
+      fence: new THREE.MeshLambertMaterial({ color: 0xc48a4b, flatShading: true }),
+      wall: new THREE.MeshLambertMaterial({ color: this.visualTheme.shortcut, emissive: this.visualTheme.shortcut, emissiveIntensity: 0.22, flatShading: true }),
     };
     for (const obstacle of this.obstacles) {
       const mesh = new THREE.Mesh(geometryByKind[obstacle.kind], materialByKind[obstacle.kind]);
       mesh.position.set(
         obstacle.x,
-        this.groundHeight(obstacle.x, obstacle.z) + (obstacle.kind === "barrier" ? 0.6 : 2.1),
+        this.groundHeight(obstacle.x, obstacle.z)
+          + (obstacle.kind === "barrier" || obstacle.kind === "fence" ? 0.65 : obstacle.kind === "wall" ? 1.2 : 2.1),
         obstacle.z,
       );
       mesh.scale.setScalar(obstacle.radius / 1.7);
       mesh.rotation.y = obstacle.rotationY;
       mesh.userData.obstacleId = obstacle.id;
+      mesh.userData.destructible = obstacle.destructible;
       this.obstacleMeshes.set(obstacle.id, mesh);
       this.group.add(mesh);
     }
