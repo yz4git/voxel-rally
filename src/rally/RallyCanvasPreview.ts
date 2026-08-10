@@ -93,6 +93,9 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.resize();
   }
   setSteering(value: number | null): void { this.input.setSteering(value); }
+  beginRelativeSteering(pointerId: number, originX: number): boolean { return this.input.beginRelativeSteering(pointerId, originX); }
+  updateRelativeSteering(pointerId: number, currentX: number): boolean { return this.input.updateRelativeSteering(pointerId, currentX); }
+  endRelativeSteering(pointerId: number): boolean { return this.input.endRelativeSteering(pointerId); }
   setThrottle(active: boolean): void { this.input.setThrottle(active); }
   setBrake(active: boolean): void { this.input.setBrake(active); }
   setBoost(active: boolean): void { this.input.setBoost(active); }
@@ -126,7 +129,11 @@ export class RallyCanvasPreview implements RallyDemoHandle {
   private animate = (): void => {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
-      const input = this.input.snapshot(delta);
+      const input = this.input.snapshot(delta, {
+        phase: this.race.phase,
+        speed: this.car.speed,
+        grounded: this.car.grounded,
+      });
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
       this.chaseCamera.update(this.car, delta);
