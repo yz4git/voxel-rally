@@ -349,6 +349,26 @@ export class RallyCar {
     this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
   }
 
+  /** Apply a small separation impulse from another race vehicle. */
+  applyTrafficSeparation(offsetX: number, offsetZ: number): void {
+    this.position.x += offsetX;
+    this.position.z += offsetZ;
+    this.forwardVelocity *= 0.86;
+    this.lateralVelocity *= 0.82;
+    this.speed = this.forwardVelocity;
+    this.collisionImpact = Math.max(this.collisionImpact, 0.32);
+    const forwardX = Math.sin(this.heading);
+    const forwardZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading);
+    const rightZ = -Math.sin(this.heading);
+    this.velocity.set(
+      forwardX * this.forwardVelocity + rightX * this.lateralVelocity,
+      this.verticalVelocity,
+      forwardZ * this.forwardVelocity + rightZ * this.lateralVelocity,
+    );
+    this.syncVisual(this.lastSteer, 0);
+  }
+
   repair(): void {
     this.bodyDamage = 0;
     this.smokeLevel = 0;
