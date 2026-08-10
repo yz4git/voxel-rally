@@ -247,6 +247,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     const delta = Math.min(this.clock.getDelta(), 0.05);
     if (!this.paused) {
       const input = this.input.snapshot(delta, this.race.mobileDrivingContext());
+      this.race.setMobileArcadeInput(this.input.isMobileArcadeActive());
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
