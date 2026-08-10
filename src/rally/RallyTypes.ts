@@ -35,6 +35,7 @@ export interface RallyVehicleSnapshot {
   driftCount: number;
   boostEnergy: number;
   boostActive: boolean;
+  boostCount: number;
   destructionCount: number;
   lastDestructionKind: RallyDestructionKind | null;
   rewardMessage: RallySmashReward;
