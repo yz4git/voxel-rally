@@ -67,6 +67,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     this.input = new RallyInput({
       onCameraMove: (deltaX, deltaY) => { this.chaseCamera.drag(deltaX, deltaY); },
     });
+    this.input.setMobileStrafeEnabled(true);
     this.input.attach(window, this.canvas);
     this.resize();
     window.addEventListener("resize", this.resize);
@@ -132,6 +133,7 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     if (!this.paused) {
       const input = this.input.snapshot(delta, this.race.mobileDrivingContext());
       this.race.setMobileArcadeInput(this.input.isMobileArcadeActive());
+      this.race.setMobileStrafeInput(this.input.isMobileStrafeEnabled() && this.input.isMobileArcadeActive());
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
       this.chaseCamera.update(this.car, delta, this.race.roadHeadingForCamera());
@@ -333,6 +335,25 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       context.fillStyle = rallyThemeCss(gateIndex === 0 ? visualTheme.start : gateIndex === this.track.checkpoints.length + 1 ? visualTheme.goal : visualTheme.checkpoint);
       context.font = "700 10px system-ui, sans-serif";
       context.fillText(gateIndex === 0 ? "START" : gateIndex === this.track.checkpoints.length + 1 ? "GOAL" : `CHECKPOINT ${gateIndex}`, projected.x - 34, projected.y);
+    }
+
+    for (const pickup of this.track.pickups) {
+      if (!pickup.active) continue;
+      const projected = project(pickup.x, pickup.y, pickup.z);
+      if (projected.depth < 2 || projected.depth > visualDepth) continue;
+      const pickupScale = Math.max(3, Math.min(14, 430 / Math.max(6, projected.depth) * 0.46));
+      context.save();
+      context.translate(projected.x, projected.y);
+      context.rotate((performance.now() * 0.002 + pickup.progress * 8) % (Math.PI * 2));
+      context.fillStyle = rallyThemeCss(visualTheme.accent);
+      context.beginPath();
+      context.moveTo(0, -pickupScale);
+      context.lineTo(pickupScale, 0);
+      context.lineTo(0, pickupScale);
+      context.lineTo(-pickupScale, 0);
+      context.closePath();
+      context.fill();
+      context.restore();
     }
 
     for (const obstacle of this.track.obstacles) {
