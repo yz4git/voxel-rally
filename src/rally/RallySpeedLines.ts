@@ -22,6 +22,8 @@ export class RallySpeedLines {
   private readonly lines: THREE.LineSegments;
   private enabled = true;
   private intensity = 1;
+  private normalLineCount = 12;
+  private boostLineCount = 24;
   private activeLineCount = 0;
 
   constructor() {
@@ -34,8 +36,10 @@ export class RallySpeedLines {
   }
 
   setQuality(quality: RallyGraphicsQuality): void {
-    this.enabled = quality !== "low";
-    this.intensity = quality === "high" ? 1 : 0.72;
+    this.enabled = true;
+    this.intensity = quality === "high" ? 1 : quality === "normal" ? 0.72 : 0.5;
+    this.normalLineCount = quality === "low" ? 8 : 12;
+    this.boostLineCount = quality === "low" ? 12 : quality === "high" ? 30 : 24;
     if (!this.enabled) this.material.opacity = 0;
   }
 
@@ -48,7 +52,7 @@ export class RallySpeedLines {
       return;
     }
     const chainBonus = Math.min(8, Math.max(0, Math.floor(boostChain)) * 2);
-    this.activeLineCount = boostActive ? Math.min(MAX_SPEED_LINES, 24 + chainBonus) : 12;
+    this.activeLineCount = boostActive ? Math.min(MAX_SPEED_LINES, this.boostLineCount + chainBonus) : this.normalLineCount;
     const presentationFactor = boostActive ? 1.55 + Math.min(0.28, Math.max(0, boostChain) * 0.04) : 1;
     this.material.opacity = Math.min(0.72, (speedFactor - 0.36) * 0.32 * this.intensity * presentationFactor);
     for (let index = 0; index < this.activeLineCount; index += 1) {
