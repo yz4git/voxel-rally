@@ -56,6 +56,7 @@ export class RallyChaseCamera {
     const hintStrength = clamp(roadHint?.strength ?? 0, 0, 1);
     const roadHeading = roadHint?.heading ?? car.heading;
     const cameraHeading = car.heading + wrapAngle(roadHeading - car.heading) * (0.12 + hintStrength * 0.22);
+    const hoverMode = car.isHoverMode;
     const sinHeading = Math.sin(cameraHeading);
     const cosHeading = Math.cos(cameraHeading);
     const cosOrbit = Math.cos(this.orbit);
@@ -65,14 +66,19 @@ export class RallyChaseCamera {
       0,
       cosHeading * cosOrbit - sinHeading * sinOrbit,
     );
-    const distance = 9.6 + speedFactor * 4.2 + accelerationPull + (car.drifting ? 0.8 : 0);
-    const height = 4.2 + speedFactor * 1.6;
+    // The hover racer needs a little more reaction distance than the old
+    // wheel-steering camera: pickups, voxel walls, and traffic are lateral
+    // decisions, so they must enter the frame before the player reaches them.
+    const distance = 9.6 + speedFactor * 4.2 + accelerationPull + (car.drifting ? 0.8 : 0)
+      + (hoverMode ? 2.1 + speedFactor * 1.8 : 0);
+    const height = 4.2 + speedFactor * 1.6 + (hoverMode ? 0.35 : 0);
     this.desiredPosition.set(
       car.position.x - this.forward.x * distance,
       car.position.y + height + Math.sin(this.pitch) * 2,
       car.position.z - this.forward.z * distance,
     );
-    const lookAhead = 3.1 + speedFactor * 2.8 + clamp(speedChange * 0.015, -0.35, 0.6);
+    const lookAhead = 3.1 + speedFactor * 2.8 + clamp(speedChange * 0.015, -0.35, 0.6)
+      + (hoverMode ? 2.4 + speedFactor * 3.4 : 0);
     this.desiredTarget.set(
       car.position.x + sinHeading * lookAhead + car.velocity.x * (car.drifting ? 0.11 : 0.035),
       car.position.y + 1.1 + Math.sin(this.pitch) * 1.8,
