@@ -28,6 +28,8 @@ button { font: inherit; cursor: pointer; }
 .hud-drift strong { color: #ff9c62; font-size: 11px; letter-spacing: .03em; }
 .hud-boost { min-width: 68px; }
 .hud-boost strong { color: #83e6ff; }
+.hud-boost.active { border-color: rgba(255, 226, 111, .9); background: rgba(81, 44, 12, .72); box-shadow: 0 0 24px rgba(255, 179, 62, .38); }
+.hud-boost.active strong { color: #ffe36b; }
 .hud-smash { border-color: rgba(255, 193, 92, .62); }
 .hud-smash strong { color: #ffd36a; }
 .hud-position.final-sprint { border-color: rgba(255, 103, 91, .72); box-shadow: 0 0 18px rgba(255, 82, 70, .24); }
