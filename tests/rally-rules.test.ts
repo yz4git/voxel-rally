@@ -1727,6 +1727,20 @@ test("vehicle classes expose distinct low-poly rally silhouettes", () => {
   track.dispose();
 });
 
+test("hover mode exposes four visual hover pads without changing the car physics root", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  const startY = car.position.y;
+  assert.equal(car.group.getObjectByName("hover-pad-front-left")?.visible, false);
+  car.setHoverMode(true);
+  assert.equal(car.group.getObjectByName("hover-pad-front-left")?.visible, true);
+  assert.equal(car.group.getObjectsByProperty("name", "hover-pad-front-left").length, 1);
+  assert.equal(car.group.getObjectsByProperty("type", "Mesh").filter((object) => object.name.startsWith("hover-pad-")).length, 4);
+  assert.equal(car.position.y, startY);
+  car.dispose();
+  track.dispose();
+});
+
 test("championship progression unlocks tracks and vehicles with safe versioned saves", () => {
   let save = parseRallyChampionshipSave({ version: RALLY_CHAMPIONSHIP_SAVE_VERSION, points: 0, unlockedTracks: ["track-01"], unlockedVehicles: ["compact"], results: {} });
   assert.deepEqual(save.unlockedTracks, ["track-01"]);
