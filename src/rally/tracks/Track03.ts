@@ -68,6 +68,8 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-slalom-a", progress: 0.22, lateral: 0.7, radius: 2.2, kind: "wall", destructible: true, pattern: "slalom" },
     { id: "badlands-slalom-b", progress: 0.27, lateral: -0.7, radius: 2.2, kind: "wall", destructible: true, pattern: "slalom" },
     { id: "badlands-wall-gate", progress: 0.43, lateral: 0, radius: 2.6, kind: "wall", destructible: true, pattern: "wall-gate" },
+    { id: "badlands-double-gap", progress: 0.37, lateral: 0, radius: 2.1, kind: "wall", destructible: true, pattern: "double-gap" },
+    { id: "badlands-enemy-wall", progress: 0.76, lateral: 0, radius: 2.1, kind: "wall", destructible: true, pattern: "enemy-wall" },
     { id: "badlands-final-wall", progress: 0.9, lateral: 0.58, radius: 2.4, kind: "wall", destructible: true, pattern: "smash-line" },
   ],
   safetyBlockZones: [

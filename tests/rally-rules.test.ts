@@ -6,7 +6,7 @@ import { RALLY_CONFIG } from "../src/rally/RallyConfig";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RALLY_AI_PERSONALITIES } from "../src/rally/ai/AIPersonality";
-import { RallyChaseCamera } from "../src/rally/RallyChaseCamera";
+import { RallyChaseCamera, roadCenteredCameraAnchor } from "../src/rally/RallyChaseCamera";
 import { RallySpeedLines } from "../src/rally/RallySpeedLines";
 import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
@@ -1247,6 +1247,18 @@ test("speed sensation stays bounded and activates only at racing speed", () => {
   lines.dispose();
   car.dispose();
   track.dispose();
+});
+
+test("road-centered hover camera lets strafe read on screen and keeps low boost FX visible", () => {
+  const anchor = roadCenteredCameraAnchor(0, 0, 6, 0);
+  assert.ok(anchor.x > 0 && anchor.x < 6, "camera should share the road/player anchor");
+  assert.ok(Math.abs(anchor.x) < 3, "camera should not follow the player one hundred percent");
+
+  const lines = new RallySpeedLines();
+  lines.setQuality("low");
+  lines.update(52, true, 0);
+  assert.ok(lines.activeCount >= 8 && lines.activeCount <= 12, "LOW keeps a readable boost line pool");
+  lines.dispose();
 });
 
 test("audio feedback remains safe before a browser audio context exists", () => {

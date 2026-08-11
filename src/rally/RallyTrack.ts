@@ -7,6 +7,7 @@ import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
 import type { RallyGraphicsQuality } from "./RallySettings";
 import { getRallyVisualTheme } from "./RallyVisualTheme";
+import { expandObstaclePatterns, type RallyObstaclePatternGroup } from "./RallyObstaclePatterns";
 
 export interface TrackSample {
   x: number;
@@ -40,6 +41,8 @@ export interface RallyObstacle {
   halfDepth: number;
   rotationY: number;
   pattern?: TrackObstacleDefinition["pattern"];
+  patternParentId?: string;
+  patternIndex?: number;
 }
 
 export interface RallyObstacleCollision extends RallyObstacle {
@@ -234,6 +237,7 @@ export class RallyTrack {
   readonly width: number;
   readonly checkpoints: readonly number[];
   readonly obstacles: RallyObstacle[];
+  readonly obstaclePatterns: readonly RallyObstaclePatternGroup[];
   readonly pickups: RallyPickup[];
   readonly scenery: RallySceneryInstance[];
   readonly staticColliders: RallyStaticCollider[] = [];
@@ -270,7 +274,23 @@ export class RallyTrack {
     this.samples = sampleData.samples;
     this.segmentLengths = sampleData.segmentLengths;
     this.length = sampleData.totalLength;
-    const baseObstacles = (definition.obstacles ?? []).map((obstacle) => {
+    const expandedPatterns = expandObstaclePatterns(definition.obstacles ?? [], {
+      length: this.length,
+      sampleAtProgress: (progress) => {
+        const sample = this.sampleAtDistance(this.length * progress);
+        return { x: sample.x, z: sample.z, heading: sample.heading, roadWidth: sample.roadWidth };
+      },
+      resolveWorldPlacement: (x, z) => {
+        const query = this.queryAt(x, z);
+        const usableHalfWidth = Math.max(1, query.roadHalfWidth - 1.2);
+        return {
+          progress: query.progress,
+          lateral: Math.max(-0.92, Math.min(0.92, -query.lateralDistance / usableHalfWidth)),
+        };
+      },
+    });
+    this.obstaclePatterns = expandedPatterns.groups;
+    const baseObstacles = expandedPatterns.obstacles.map((obstacle) => {
       const placement = this.resolveObstaclePlacement(obstacle);
       const isBoxObstacle = obstacle.kind === "barrier" || obstacle.kind === "fence" || obstacle.kind === "wall" || obstacle.kind === "safety-block";
       const visualScale = obstacle.radius / 1.7;
@@ -285,7 +305,10 @@ export class RallyTrack {
         rotationY: placement.rotationY,
       };
     });
-    this.shortcutZones = [...(definition.shortcutZones ?? [])];
+    this.shortcutZones = [...(definition.shortcutZones ?? [])].map((shortcut) => ({
+      ...shortcut,
+      obstacleId: expandedPatterns.firstChildBySourceId.get(shortcut.obstacleId) ?? shortcut.obstacleId,
+    }));
     this.gameplayBeats = [...(definition.gameplayBeats ?? [])].sort((first, second) => first.progress - second.progress);
     this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
     this.environmentVariant = definition.environmentVariant ?? "dry";

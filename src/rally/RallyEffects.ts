@@ -96,8 +96,10 @@ export class RallyEffects {
   setQuality(quality: RallyGraphicsQuality): void {
     this.effectScale = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
     this.skidLines.visible = quality !== "low";
-    this.boostTrailLines.visible = quality !== "low";
-    this.boostTrailMaterial.opacity = quality === "high" ? 0.86 : 0.68;
+    // Boost readability is gameplay-critical even on LOW. The pooled line
+    // trail is intentionally retained at a smaller presentation scale.
+    this.boostTrailLines.visible = true;
+    this.boostTrailMaterial.opacity = quality === "high" ? 0.86 : quality === "normal" ? 0.68 : 0.52;
     (this.points.material as THREE.PointsMaterial).size = quality === "high" ? 0.48 : 0.42;
   }
 

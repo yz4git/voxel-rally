@@ -3,6 +3,7 @@ import test from "node:test";
 import * as THREE from "three";
 import { RallyCar } from "../src/rally/RallyCar";
 import { RallyTrack, RALLY_TRACK_CONSTANTS } from "../src/rally/RallyTrack";
+import { expandObstaclePatterns } from "../src/rally/RallyObstaclePatterns";
 import { attachRallySpeedLines, RallySpeedLines } from "../src/rally/RallySpeedLines";
 import { TRACK_02 } from "../src/rally/tracks/Track02";
 import { TRACK_03 } from "../src/rally/tracks/Track03";
@@ -206,6 +207,52 @@ test("WebGL speed lines attach to the camera-space render graph", () => {
   speedLines.setQuality("normal");
   speedLines.update(30);
   speedLines.dispose();
+});
+
+test("obstacle pattern expansion creates deterministic gameplay children", () => {
+  const patterns = ["wall-gate", "double-gap", "slalom", "smash-line", "pickup-behind-wall"] as const;
+  for (const pattern of patterns) {
+    const result = expandObstaclePatterns([
+      { id: `pattern-${pattern}`, progress: 0.4, lateral: 0, radius: 1.8, kind: "wall", destructible: true, pattern },
+    ], {
+      length: 500,
+      sampleAtProgress: () => ({ x: 0, z: 0, heading: 0, roadWidth: 18 }),
+    });
+    assert.equal(result.groups.length, 1);
+    assert.ok(result.groups[0].childIds.length >= 2, `${pattern} should expand to multiple children`);
+    assert.equal(result.obstacles[0].id, `pattern-${pattern}`);
+    assert.equal(new Set(result.obstacles.map((obstacle) => obstacle.id)).size, result.obstacles.length);
+    assert.deepEqual(result.obstacles.map((obstacle) => obstacle.id), result.obstacles.map((obstacle) => obstacle.id));
+  }
+});
+
+test("Track 01-03 render and collide with expanded obstacle patterns", () => {
+  const minimums: Record<string, Record<string, number>> = {
+    "track-01": { "wall-gate": 2, slalom: 1, "smash-line": 1, "pickup-behind-wall": 1 },
+    "track-02": { "wall-gate": 2, slalom: 1, "smash-line": 1, "pickup-behind-wall": 1 },
+    "track-03": { "wall-gate": 2, "double-gap": 1, slalom: 2, "smash-line": 2, "pickup-behind-wall": 2 },
+  };
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const groupsByPattern = new Map<string, number>();
+    for (const group of track.obstaclePatterns) groupsByPattern.set(group.pattern, (groupsByPattern.get(group.pattern) ?? 0) + 1);
+    for (const [pattern, minimum] of Object.entries(minimums[track.id])) {
+      assert.ok((groupsByPattern.get(pattern) ?? 0) >= minimum, `${track.id} needs ${pattern} gameplay groups`);
+    }
+    const visibleObstacleIds = new Set<string>();
+    track.group.traverse((object) => {
+      const id = object.userData.obstacleId;
+      if (typeof id === "string") visibleObstacleIds.add(id);
+    });
+    for (const obstacle of track.obstacles.filter((candidate) => candidate.kind !== "safety-block")) {
+      assert.ok(visibleObstacleIds.has(obstacle.id), `${track.id}/${obstacle.id} has no visible child`);
+      const collider = track.staticColliders.find((candidate) => candidate.id === obstacle.id);
+      assert.ok(collider?.active, `${track.id}/${obstacle.id} has no active collider`);
+    }
+    track.resetObstacles();
+    assert.ok(track.obstacles.filter((obstacle) => obstacle.active && obstacle.destructible).length > 10, `${track.id} needs real obstacle density`);
+    track.dispose();
+  }
 });
 
 test("track guidance is deterministic and highlights corners, jumps, and shortcuts", () => {

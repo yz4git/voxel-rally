@@ -52,9 +52,12 @@ export const TRACK_02: RallyTrackDefinition = {
   obstacles: [
     { id: "mountain-cracked-rock-01", progress: 0.12, lateral: -0.52, radius: 2.1, kind: "rock", destructible: true, pattern: "offset-wall" },
     { id: "mountain-cracked-rock-02", progress: 0.32, lateral: 0.58, radius: 1.8, kind: "rock", destructible: true, pattern: "pickup-behind-wall" },
+    { id: "mountain-cracked-rock-03", progress: 0.64, lateral: -0.58, radius: 1.9, kind: "rock", destructible: true, pattern: "slalom" },
     { id: "mountain-voxel-barrier-01", progress: 0.55, lateral: -0.5, radius: 1.4, kind: "barrier", destructible: true, pattern: "slalom" },
     { id: "mountain-wall-01", x: 18, z: 57, radius: 2.1, kind: "wall", destructible: true, pattern: "smash-line" },
     { id: "mountain-voxel-gate", progress: 0.36, lateral: 0.66, radius: 2.0, kind: "wall", destructible: true, pattern: "wall-gate" },
+    { id: "mountain-descent-gate", progress: 0.68, lateral: -0.62, radius: 2.0, kind: "wall", destructible: true, pattern: "wall-gate" },
+    { id: "mountain-enemy-wall", progress: 0.79, lateral: 0.12, radius: 1.8, kind: "wall", destructible: true, pattern: "enemy-wall" },
     { id: "mountain-finish-wall", progress: 0.88, lateral: -0.7, radius: 2.0, kind: "wall", destructible: true, pattern: "offset-wall" },
     { id: "mountain-descent-pillar", progress: 0.76, lateral: 0.62, radius: 1.8, kind: "wall", destructible: true, pattern: "slalom" },
     { id: "mountain-final-gate", progress: 0.96, lateral: 0.05, radius: 1.9, kind: "wall", destructible: true, pattern: "smash-line" },

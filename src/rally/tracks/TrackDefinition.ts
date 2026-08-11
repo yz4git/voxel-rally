@@ -31,6 +31,10 @@ export interface TrackObstacleDefinition {
   destructible?: boolean;
   rotationY?: number;
   pattern?: RallyObstaclePattern;
+  /** Stable source id for obstacles expanded from a gameplay pattern. */
+  patternParentId?: string;
+  /** Child index within a deterministic gameplay pattern expansion. */
+  patternIndex?: number;
 }
 
 export type RallyObstaclePattern = "wall-gate" | "double-gap" | "offset-wall" | "smash-line" | "pickup-behind-wall" | "slalom" | "enemy-wall";
