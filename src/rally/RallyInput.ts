@@ -27,6 +27,7 @@ export interface RallyRelativeSteeringState {
   currentX: number;
   displacementX: number;
   steer: number;
+  strafe: number;
 }
 
 export interface RallyRelativeSteeringConfig {
@@ -112,6 +113,20 @@ export function relativeTouchSteeringValue(
   return RELATIVE_TOUCH_STEERING_DIRECTION * relativeSteeringValue(displacementX, deadZonePx, fullDistancePx, curveExponent);
 }
 
+/**
+ * Hover-racer input keeps the physical screen direction: slide left to move
+ * left and slide right to move right. The legacy touch-steering inversion is
+ * intentionally not reused for this control mode.
+ */
+export function relativeStrafeValue(
+  displacementX: number,
+  deadZonePx = RELATIVE_STEERING_DEAD_ZONE_PX,
+  fullDistancePx = RELATIVE_STEERING_FULL_DISTANCE_PX,
+  curveExponent = RELATIVE_STEERING_CURVE,
+): number {
+  return relativeSteeringValue(displacementX, deadZonePx, fullDistancePx, curveExponent);
+}
+
 /** Use CSS pixels and a bounded viewport ratio so landscape phones get a
  * comfortable thumb travel without making desktop debug input too sensitive. */
 export function relativeSteeringConfigForViewport(width: number): RallyRelativeSteeringConfig {
@@ -149,10 +164,13 @@ export class RallyInput {
   private steerOriginX = 0;
   private steerCurrentX = 0;
   private smoothedSteer = 0;
+  private smoothedStrafe = 0;
+  private manualStrafe: number | null = null;
   private manualThrottle = false;
   private manualBrake = false;
   private manualBoost = false;
   private mobileArcade = true;
+  private mobileStrafe = false;
   private keyboardControlActive = false;
   private driftAssist = true;
   private autoDriftHeldSeconds = 0;
@@ -205,6 +223,8 @@ export class RallyInput {
     const targetSteer = this.manualSteerIsRelative
       ? clamp(directedSteer * this.steeringSensitivity)
       : applyDeadZone(clamp(directedSteer * this.steeringSensitivity));
+    const strafeMode = this.mobileStrafe && !keyboardControlActive;
+    const targetStrafe = strafeMode ? clamp((this.manualStrafe ?? 0) * this.steeringSensitivity) : 0;
     // The input is sampled by the renderer, so a fixed per-call increment
     // would make steering feel different at 30, 60 and 120 Hz. Use the
     // elapsed sample time instead; the exponential form is frame-rate
@@ -215,18 +235,26 @@ export class RallyInput {
       : STEERING_RESPONSE;
     const response = 1 - Math.exp(-responseRate * delta);
     this.smoothedSteer = approach(this.smoothedSteer, targetSteer, response);
-    this.updateAutoDrift(delta, Math.abs(targetSteer), context);
+    this.smoothedStrafe = approach(this.smoothedStrafe, targetStrafe, response);
+    if (strafeMode) {
+      this.autoDriftHeldSeconds = 0;
+      this.autoDriftState = false;
+    } else {
+      this.updateAutoDrift(delta, Math.abs(targetSteer), context);
+    }
     const autoThrottle = this.mobileArcade && !keyboardControlActive
       ? automaticThrottleForPhase(context.phase)
       : 0;
-    return {
-      steer: this.smoothedSteer,
+    const state: RallyInputState = {
+      steer: strafeMode ? 0 : this.smoothedSteer,
       throttle: this.autoDriftState
         ? AUTO_DRIFT_THROTTLE
         : autoThrottle > 0 ? autoThrottle : (this.manualThrottle || keyboardThrottle ? 1 : 0),
       brake: this.manualBrake || keyboardBrake ? 1 : (this.autoDriftState ? AUTO_DRIFT_BRAKE : 0),
       boost: this.manualBoost || keyboardBoost,
     };
+    if (strafeMode) state.strafe = this.smoothedStrafe;
+    return state;
   }
 
   setSteering(value: number | null): void {
@@ -241,6 +269,7 @@ export class RallyInput {
     this.steerCurrentX = this.steerOriginX;
     this.manualSteerIsRelative = true;
     this.manualSteer = 0;
+    this.manualStrafe = 0;
     this.autoDriftHeldSeconds = 0;
     this.autoDriftState = false;
     return true;
@@ -251,6 +280,7 @@ export class RallyInput {
     this.steerCurrentX = finiteOr(currentX, this.steerOriginX);
     const config = relativeSteeringConfigForViewport(this.surface?.clientWidth ?? 390);
     this.manualSteer = relativeTouchSteeringValue(this.steerCurrentX - this.steerOriginX, config.deadZonePx, config.fullDistancePx);
+    this.manualStrafe = relativeStrafeValue(this.steerCurrentX - this.steerOriginX, config.deadZonePx, config.fullDistancePx);
     return true;
   }
 
@@ -258,6 +288,7 @@ export class RallyInput {
     if (this.steerPointerId !== pointerId) return false;
     this.steerPointerId = null;
     this.manualSteer = null;
+    this.manualStrafe = null;
     this.manualSteerIsRelative = false;
     this.autoDriftHeldSeconds = 0;
     this.autoDriftState = false;
@@ -272,11 +303,24 @@ export class RallyInput {
       currentX: this.steerCurrentX,
       displacementX: this.steerCurrentX - this.steerOriginX,
       steer: this.manualSteerIsRelative && this.manualSteer !== null ? this.manualSteer : 0,
+      strafe: this.manualSteerIsRelative && this.manualStrafe !== null ? this.manualStrafe : 0,
     };
   }
 
   setMobileArcadeEnabled(enabled: boolean): void {
     this.mobileArcade = enabled;
+  }
+
+  setMobileStrafeEnabled(enabled: boolean): void {
+    this.mobileStrafe = enabled;
+    if (enabled) {
+      this.autoDriftHeldSeconds = 0;
+      this.autoDriftState = false;
+    }
+  }
+
+  isMobileStrafeEnabled(): boolean {
+    return this.mobileStrafe;
   }
 
   isMobileArcadeEnabled(): boolean {
@@ -327,6 +371,8 @@ export class RallyInput {
     this.steerOriginX = 0;
     this.steerCurrentX = 0;
     this.smoothedSteer = 0;
+    this.smoothedStrafe = 0;
+    this.manualStrafe = null;
     this.manualThrottle = false;
     this.manualBrake = false;
     this.manualBoost = false;
@@ -351,6 +397,7 @@ export class RallyInput {
     const roadRecovery = context.roadRecovery === true
       || (finiteOr(context.roadEdgePressure ?? 0, 0) > 0.86 && !turnMatchesSteer);
     const eligible = this.mobileArcade
+      && !this.mobileStrafe
       && this.driftAssist
       && this.manualSteerIsRelative
       && this.steerPointerId !== null
@@ -428,6 +475,7 @@ export const RALLY_INPUT_CONSTANTS = {
   defaultDelta: DEFAULT_INPUT_DELTA,
   relativeSteeringDeadZonePx: RELATIVE_STEERING_DEAD_ZONE_PX,
   relativeSteeringFullDistancePx: RELATIVE_STEERING_FULL_DISTANCE_PX,
+  relativeStrafeValue,
   relativeSteeringCurve: RELATIVE_STEERING_CURVE,
   relativeTouchSteeringDirection: RELATIVE_TOUCH_STEERING_DIRECTION,
   relativeSteeringViewportRatio: 0.14,
