@@ -53,6 +53,15 @@ export interface TrackSafetyBlockZone {
   blockType?: "voxel-safety";
 }
 
+export interface TrackPickupDefinition {
+  id: string;
+  /** Normalized closed-loop course progress. */
+  progress: number;
+  /** Continuous road-relative position, -1 left to +1 right. */
+  lateral: number;
+  type?: "boost";
+}
+
 export type TrackGameplayBeatKind = "straight" | "s-curve" | "brake-corner" | "forest" | "jump" | "destructible-shortcut" | "finish-sprint" | "hairpin" | "rock-tunnel" | "descent" | "safe-route" | "fast-route" | "destruction-route" | "off-road";
 
 export interface TrackGameplayBeat {
@@ -74,6 +83,7 @@ export interface RallyTrackDefinition {
   shortcutZones?: readonly TrackShortcutDefinition[];
   obstacles?: readonly TrackObstacleDefinition[];
   safetyBlockZones?: readonly TrackSafetyBlockZone[];
+  pickups?: readonly TrackPickupDefinition[];
   scenery?: TrackSceneryRules;
   gameplayBeats?: readonly TrackGameplayBeat[];
   environmentVariant?: RallyEnvironmentVariant;
