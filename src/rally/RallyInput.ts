@@ -50,10 +50,13 @@ const CONTROL_CODES = new Set([
 
 const STEERING_DEAD_ZONE = 0.08;
 const STEERING_RESPONSE = 12;
+const STRAFE_RESPONSE = 19;
+const STRAFE_NEUTRAL_RESPONSE = 28;
 const DEFAULT_INPUT_DELTA = 1 / 60;
 const RELATIVE_STEERING_DEAD_ZONE_PX = 8;
 const RELATIVE_STEERING_FULL_DISTANCE_PX = 96;
 const RELATIVE_STEERING_CURVE = 1.25;
+const RELATIVE_STRAFE_CURVE = 1.08;
 const RELATIVE_TOUCH_STEERING_DIRECTION = -1;
 // Mobile hover strafe intentionally uses the opposite thumb mapping from the
 // legacy wheel-steering gesture.  Keep this at the touch boundary so the
@@ -126,7 +129,7 @@ export function relativeStrafeValue(
   displacementX: number,
   deadZonePx = RELATIVE_STEERING_DEAD_ZONE_PX,
   fullDistancePx = RELATIVE_STEERING_FULL_DISTANCE_PX,
-  curveExponent = RELATIVE_STEERING_CURVE,
+  curveExponent = RELATIVE_STRAFE_CURVE,
 ): number {
   const value = relativeSteeringValue(displacementX, deadZonePx, fullDistancePx, curveExponent);
   return value === 0 ? 0 : RELATIVE_STRAFE_DIRECTION * value;
@@ -235,12 +238,16 @@ export class RallyInput {
     // elapsed sample time instead; the exponential form is frame-rate
     // independent and still gives a gentle center return when released.
     const delta = Math.max(0, Math.min(0.25, Number.isFinite(deltaSeconds) ? deltaSeconds : DEFAULT_INPUT_DELTA));
-    const responseRate = Math.abs(targetSteer - this.smoothedSteer) > 0.5
+    const steerResponseRate = Math.abs(targetSteer - this.smoothedSteer) > 0.5
       ? STEERING_RESPONSE * 1.45
       : STEERING_RESPONSE;
-    const response = 1 - Math.exp(-responseRate * delta);
-    this.smoothedSteer = approach(this.smoothedSteer, targetSteer, response);
-    this.smoothedStrafe = approach(this.smoothedStrafe, targetStrafe, response);
+    const strafeResponseRate = Math.abs(targetStrafe) < 0.02
+      ? STRAFE_NEUTRAL_RESPONSE
+      : Math.abs(targetStrafe - this.smoothedStrafe) > 0.42 ? STRAFE_RESPONSE * 1.2 : STRAFE_RESPONSE;
+    const steerResponse = 1 - Math.exp(-steerResponseRate * delta);
+    const strafeResponse = 1 - Math.exp(-strafeResponseRate * delta);
+    this.smoothedSteer = approach(this.smoothedSteer, targetSteer, steerResponse);
+    this.smoothedStrafe = approach(this.smoothedStrafe, targetStrafe, strafeResponse);
     if (strafeMode) {
       this.autoDriftHeldSeconds = 0;
       this.autoDriftState = false;
@@ -482,6 +489,9 @@ export const RALLY_INPUT_CONSTANTS = {
   relativeSteeringFullDistancePx: RELATIVE_STEERING_FULL_DISTANCE_PX,
   relativeStrafeValue,
   relativeSteeringCurve: RELATIVE_STEERING_CURVE,
+  relativeStrafeCurve: RELATIVE_STRAFE_CURVE,
+  strafeResponse: STRAFE_RESPONSE,
+  strafeNeutralResponse: STRAFE_NEUTRAL_RESPONSE,
   relativeTouchSteeringDirection: RELATIVE_TOUCH_STEERING_DIRECTION,
   relativeStrafeDirection: RELATIVE_STRAFE_DIRECTION,
   relativeSteeringViewportRatio: 0.14,
