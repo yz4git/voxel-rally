@@ -56,6 +56,7 @@ export class RallyCar {
   boostTimeRemaining = 0;
   boostActive = false;
   boostCount = 0;
+  boostChainCount = 0;
   pickupCount = 0;
   ramCount = 0;
   hoverBank = 0;
@@ -102,6 +103,7 @@ export class RallyCar {
   private hoverMode = false;
   private boostChargeMode = false;
   private boostInputHeld = false;
+  private boostChainTimer = 0;
   private lateralTarget = 0;
   private readonly lastSafeTransform = { x: 0, y: 0, z: 0, heading: 0 };
   private bodyMaterial: THREE.MeshLambertMaterial | null = null;
@@ -172,6 +174,7 @@ export class RallyCar {
     this.boostTimeRemaining = 0;
     this.boostActive = false;
     this.boostCount = 0;
+    this.boostChainCount = 0;
     this.pickupCount = 0;
     this.ramCount = 0;
     this.hoverBank = 0;
@@ -194,6 +197,7 @@ export class RallyCar {
     this.lastBrake = 0;
     this.stuckTime = 0;
     this.boostInputHeld = false;
+    this.boostChainTimer = 0;
     this.lateralTarget = 0;
     this.visualPitch = 0;
     this.visualRoll = 0;
@@ -255,6 +259,8 @@ export class RallyCar {
     this.lastThrottle = throttle;
     this.lastBrake = brake;
     this.lastSteer = steer;
+    this.boostChainTimer = Math.max(0, this.boostChainTimer - delta);
+    if (this.boostChainTimer <= 0) this.boostChainCount = 0;
 
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
@@ -590,7 +596,11 @@ export class RallyCar {
       if (pickup && this.track.collectPickup(pickup.id)) {
         this.addBoostCharge(1);
         this.pickupCount += 1;
-        this.rewardMessage = "BOOST +1";
+        this.boostChainCount = this.boostChainTimer > 0 || this.boostActive
+          ? Math.min(9, this.boostChainCount + 1)
+          : 1;
+        this.boostChainTimer = 2.8;
+        this.rewardMessage = this.boostChainCount >= 2 ? "BOOST CHAIN" : "BOOST +1";
         this.rewardTimer = 0.9;
       }
     }
@@ -700,6 +710,7 @@ export class RallyCar {
       boostTimeRemaining: this.boostTimeRemaining,
       boostActive: this.boostActive,
       boostCount: this.boostCount,
+      boostChainCount: this.boostChainCount,
       pickupCount: this.pickupCount,
       ramCount: this.ramCount,
       hoverBank: this.hoverBank,
@@ -881,6 +892,8 @@ export class RallyCar {
     this.boostTimeRemaining = 0;
     this.boostActive = false;
     this.boostInputHeld = false;
+    this.boostChainTimer = 0;
+    this.boostChainCount = 0;
     this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
     this.airTime = 0;
     this.surface = "road";
