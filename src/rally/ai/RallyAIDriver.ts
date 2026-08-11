@@ -118,6 +118,17 @@ export class RallyAIDriver {
       targetZ = shortcut.exitZ;
       targetHeading = Math.atan2(shortcut.exitX - shortcut.entryX, shortcut.exitZ - shortcut.entryZ);
     }
+    const pickup = this.car.isHoverMode && !shortcut
+      ? this.track.pickupAhead(query.progress, Math.max(24, Math.min(46, Math.abs(this.car.speed) * 1.9)), this.car.pickupOwnerId)
+      : null;
+    if (pickup && (this.personality.pickupBias ?? 0) > 0.35) {
+      // Pickup collection is a lateral race decision. Keep the shared road
+      // tangent as the forward target and only move the hover target across
+      // the road; this never turns pickup seeking into a renderer-only path.
+      targetX = pickup.x;
+      targetZ = pickup.z;
+      targetHeading = this.track.sampleAtDistance(this.track.length * pickup.progress).heading;
+    }
     const roadHalfWidth = query.roadHalfWidth;
     const outsideRoad = Math.abs(query.lateralDistance) > roadHalfWidth * 0.82;
     const severeOffRoad = Math.abs(query.lateralDistance) > roadHalfWidth * 1.12;
