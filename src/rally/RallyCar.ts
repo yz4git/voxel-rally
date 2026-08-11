@@ -110,7 +110,11 @@ export class RallyCar {
   private accentMaterial: THREE.MeshLambertMaterial | null = null;
   private glassMaterial: THREE.MeshLambertMaterial | null = null;
 
-  constructor(private readonly track: RallyTrack, definition = RALLY_VEHICLES.compact) {
+  constructor(
+    private readonly track: RallyTrack,
+    definition = RALLY_VEHICLES.compact,
+    readonly pickupOwnerId = "player",
+  ) {
     this.definition = definition;
     this.buildVisual();
     this.reset();
@@ -600,8 +604,8 @@ export class RallyCar {
     if (this.landingTimer <= 0) this.landingGrade = "NONE";
 
     if (hoverMode) {
-      const pickup = this.track.pickupCollision(this.position.x, this.position.z, RALLY_CONFIG.vehicle.boostChargePickupRadius);
-      if (pickup && this.track.collectPickup(pickup.id)) {
+      const pickup = this.track.pickupCollision(this.position.x, this.position.z, RALLY_CONFIG.vehicle.boostChargePickupRadius, this.pickupOwnerId);
+      if (pickup && this.track.collectPickup(pickup.id, this.pickupOwnerId)) {
         this.addBoostCharge(1);
         this.pickupCount += 1;
         this.boostChainCount = this.boostChainTimer > 0 || this.boostActive
