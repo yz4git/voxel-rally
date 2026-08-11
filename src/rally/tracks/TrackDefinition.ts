@@ -19,8 +19,13 @@ export interface TrackSurfaceZone {
 
 export interface TrackObstacleDefinition {
   id: string;
-  x: number;
-  z: number;
+  /** Legacy authored world position. Progress/lateral is preferred for gameplay obstacles. */
+  x?: number;
+  z?: number;
+  /** Normalized closed-loop placement, resolved against the canonical road frame. */
+  progress?: number;
+  /** Road-relative placement, -1 left edge to +1 right edge. */
+  lateral?: number;
   radius: number;
   kind: RallyObstacleKind;
   destructible?: boolean;
