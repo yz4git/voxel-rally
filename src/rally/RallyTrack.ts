@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import { TRACK_01 } from "./tracks/Track01";
-import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat, TrackSafetyBlockZone } from "./tracks/TrackDefinition";
+import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat, TrackPickupDefinition, TrackSafetyBlockZone } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
@@ -45,6 +45,17 @@ export interface RallyObstacleCollision extends RallyObstacle {
   normalX: number;
   normalZ: number;
   penetration: number;
+}
+
+export interface RallyPickup {
+  id: string;
+  type: "boost";
+  progress: number;
+  lateral: number;
+  x: number;
+  y: number;
+  z: number;
+  active: boolean;
 }
 
 export type RallySceneryKind = "building" | "tree" | "rock";
@@ -222,6 +233,7 @@ export class RallyTrack {
   readonly width: number;
   readonly checkpoints: readonly number[];
   readonly obstacles: RallyObstacle[];
+  readonly pickups: RallyPickup[];
   readonly scenery: RallySceneryInstance[];
   readonly staticColliders: RallyStaticCollider[] = [];
   readonly gatePosts: RallyStaticCollider[] = [];
@@ -241,6 +253,8 @@ export class RallyTrack {
   private readonly sceneryCounts: number[] = [];
   private readonly sceneryItemsByMesh: RallySceneryInstance[][] = [];
   private readonly scenerySolidCounts: number[] = [];
+  private pickupMesh: THREE.InstancedMesh | null = null;
+  private readonly pickupTransform = new THREE.Object3D();
 
   constructor(definition: RallyTrackDefinition = TRACK_01) {
     this.definition = definition;
@@ -272,6 +286,7 @@ export class RallyTrack {
     this.segmentLengths = sampleData.segmentLengths;
     this.length = sampleData.totalLength;
     this.obstacles = [...baseObstacles, ...this.createSafetyBlockObstacles(definition.safetyBlockZones ?? [], baseObstacles)];
+    this.pickups = this.createPickups(definition.pickups ?? []);
     this.guidance = this.createGuidanceMarkers();
     this.scenery = this.createSceneryPlacements();
     this.createStaticColliders();
@@ -455,6 +470,33 @@ export class RallyTrack {
     return null;
   }
 
+  pickupCollision(x: number, z: number, radius: number): RallyPickup | null {
+    const maximum = Math.max(0, radius);
+    let nearest: RallyPickup | null = null;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const pickup of this.pickups) {
+      if (!pickup.active) continue;
+      const distance = Math.hypot(pickup.x - x, pickup.z - z);
+      if (distance > maximum || distance >= nearestDistance) continue;
+      nearest = pickup;
+      nearestDistance = distance;
+    }
+    return nearest;
+  }
+
+  collectPickup(id: string): boolean {
+    const pickup = this.pickups.find((candidate) => candidate.id === id);
+    if (!pickup || !pickup.active) return false;
+    pickup.active = false;
+    this.packPickupInstances();
+    return true;
+  }
+
+  resetPickups(): void {
+    this.pickups.forEach((pickup) => { pickup.active = true; });
+    this.packPickupInstances();
+  }
+
   destroyObstacle(id: string): boolean {
     const obstacle = this.obstacles.find((candidate) => candidate.id === id);
     if (!obstacle || !obstacle.active || !obstacle.destructible) return false;
@@ -475,6 +517,7 @@ export class RallyTrack {
       if (mesh && mesh.parent !== this.group) this.group.add(mesh);
     }
     this.packSafetyBlockInstances();
+    this.resetPickups();
   }
 
   setGraphicsQuality(quality: RallyGraphicsQuality): void {
@@ -598,7 +641,11 @@ export class RallyTrack {
         x: catmull(previous.x, current.x, next.x, following.x, amount),
         y: catmull(previous.y, current.y, next.y, following.y, amount),
         z: catmull(previous.z, current.z, next.z, following.z, amount),
-        roadWidth: lerp(current.width ?? this.definition.roadWidth, next.width ?? this.definition.roadWidth, amount),
+        // Hover racing needs a usable lateral envelope even where legacy
+        // control points were authored for wheel-based rally handling. The
+        // definition roadWidth is the canonical minimum for both mesh and
+        // physics; wider authored sections remain wider.
+        roadWidth: Math.max(this.definition.roadWidth, lerp(current.width ?? this.definition.roadWidth, next.width ?? this.definition.roadWidth, amount)),
       });
     }
     let distance = 0;
@@ -635,6 +682,7 @@ export class RallyTrack {
     this.group.add(this.buildRoadMarkings());
     this.group.add(this.buildVoxelScenery());
     this.buildObstacleVisuals();
+    this.buildPickupVisuals();
     this.buildGuidanceVisuals();
     this.samples.forEach((sample, index) => {
       if (index === 0) this.group.add(this.createGate(sample, this.visualTheme.start, "START"));
@@ -1090,7 +1138,7 @@ export class RallyTrack {
         // `zone.offset` is measured from the physical road edge, rather than
         // from the center or from an invisible terrain shoulder. This keeps
         // the visible rescue row close enough to catch an ordinary mistake.
-        const offset = sample.roadWidth * 0.5 + Math.max(1, Math.min(2.5, zone.offset));
+        const offset = sample.roadWidth * 0.5 + Math.max(0.8, Math.min(1.4, zone.offset));
         for (const side of sides) {
           const x = sample.x + sideX * offset * side;
           const z = sample.z + sideZ * offset * side;
@@ -1113,6 +1161,32 @@ export class RallyTrack {
       }
     }
     return blocks;
+  }
+
+  private createPickups(definitions: readonly TrackPickupDefinition[]): RallyPickup[] {
+    const safePickups: RallyPickup[] = [];
+    for (const definition of definitions) {
+      const progress = Math.max(0, Math.min(1, definition.progress));
+      const sample = this.sampleAtDistance(this.length * progress);
+      const query = this.queryAt(sample.x, sample.z);
+      const sideX = -sample.tangentZ;
+      const sideZ = sample.tangentX;
+      const lateral = Math.max(-0.92, Math.min(0.92, definition.lateral));
+      const usableHalfWidth = Math.max(1, query.roadHalfWidth - RALLY_CONFIG.vehicle.bodyWidth * 0.55);
+      const x = sample.x + sideX * usableHalfWidth * lateral;
+      const z = sample.z + sideZ * usableHalfWidth * lateral;
+      safePickups.push({
+        id: definition.id,
+        type: definition.type ?? "boost",
+        progress,
+        lateral,
+        x,
+        y: this.queryAt(x, z).groundHeight + 1.25,
+        z,
+        active: true,
+      });
+    }
+    return safePickups;
   }
 
   private isSafetyBlockPositionClear(
@@ -1193,6 +1267,35 @@ export class RallyTrack {
       this.group.add(this.safetyBlockMesh);
       this.packSafetyBlockInstances();
     }
+  }
+
+  private buildPickupVisuals(): void {
+    if (this.pickups.length === 0) return;
+    const geometry = new THREE.OctahedronGeometry(0.72, 0);
+    const material = new THREE.MeshLambertMaterial({
+      color: this.visualTheme.accent,
+      emissive: this.visualTheme.accent,
+      emissiveIntensity: 0.55,
+      flatShading: true,
+    });
+    this.pickupMesh = new THREE.InstancedMesh(geometry, material, this.pickups.length);
+    this.pickupMesh.name = "rally-boost-pickups";
+    this.group.add(this.pickupMesh);
+    this.packPickupInstances();
+  }
+
+  private packPickupInstances(): void {
+    if (!this.pickupMesh) return;
+    const active = this.pickups.filter((pickup) => pickup.active);
+    active.forEach((pickup, index) => {
+      this.pickupTransform.position.set(pickup.x, pickup.y, pickup.z);
+      this.pickupTransform.rotation.set(0, pickup.progress * Math.PI * 8, 0);
+      this.pickupTransform.scale.setScalar(1);
+      this.pickupTransform.updateMatrix();
+      this.pickupMesh?.setMatrixAt(index, this.pickupTransform.matrix);
+    });
+    this.pickupMesh.count = active.length;
+    this.pickupMesh.instanceMatrix.needsUpdate = true;
   }
 
   private packSafetyBlockInstances(): void {
