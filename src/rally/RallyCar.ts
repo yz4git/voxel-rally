@@ -9,6 +9,7 @@ import { evaluateRallyDrift, type RallyDriftGrade } from "./RallyDrift";
 import { rallyDestructionBoostReward, type RallyDestructionKind, type RallySmashReward } from "./RallyDestruction";
 import { evaluateRallyLanding, rallyLandingBoostReward, type RallyLandingGrade } from "./RallyLanding";
 import { worldCrossTrackVelocity, type RallyRoadAssistResult } from "./RallyRoadAssist";
+import { approachRoadHeading, hoverSafeHalfWidth } from "./RallyHover";
 
 const MAX_SPEED = RALLY_CONFIG.vehicle.maxSpeed;
 const REVERSE_SPEED = RALLY_CONFIG.vehicle.reverseSpeed;
@@ -49,8 +50,15 @@ export class RallyCar {
   driftScore = 0;
   driftCount = 0;
   boostEnergy = 0;
+  /** Charge-based boost state used by the mobile hover-racer mode. */
+  boostCharges = 0;
+  maxBoostCharges = RALLY_CONFIG.vehicle.maxBoostCharges;
+  boostTimeRemaining = 0;
   boostActive = false;
   boostCount = 0;
+  pickupCount = 0;
+  ramCount = 0;
+  hoverBank = 0;
   destructionCount = 0;
   respawnCount = 0;
   lastDestructionKind: RallyDestructionKind | null = null;
@@ -91,6 +99,10 @@ export class RallyCar {
   private lastThrottle = 0;
   private lastBrake = 0;
   private stuckTime = 0;
+  private hoverMode = false;
+  private boostChargeMode = false;
+  private boostInputHeld = false;
+  private lateralTarget = 0;
   private readonly lastSafeTransform = { x: 0, y: 0, z: 0, heading: 0 };
   private bodyMaterial: THREE.MeshLambertMaterial | null = null;
   private accentMaterial: THREE.MeshLambertMaterial | null = null;
@@ -102,9 +114,49 @@ export class RallyCar {
     this.reset();
   }
 
+  setHoverMode(enabled: boolean): void {
+    if (this.hoverMode === enabled) return;
+    this.hoverMode = enabled;
+    if (enabled) {
+      this.drifting = false;
+      this.boostChargeMode = true;
+      this.maxBoostCharges = RALLY_CONFIG.vehicle.maxBoostCharges;
+      if (this.boostCharges <= 0) this.boostCharges = RALLY_CONFIG.vehicle.initialBoostCharges;
+      this.boostEnergy = this.boostCharges / this.maxBoostCharges;
+    }
+  }
+
+  setBoostChargeMode(enabled: boolean): void {
+    if (this.boostChargeMode === enabled) return;
+    this.boostChargeMode = enabled;
+    if (enabled) {
+      this.maxBoostCharges = RALLY_CONFIG.vehicle.maxBoostCharges;
+      if (this.boostCharges <= 0) this.boostCharges = RALLY_CONFIG.vehicle.initialBoostCharges;
+      this.boostEnergy = this.boostCharges / this.maxBoostCharges;
+    }
+  }
+
+  get isHoverMode(): boolean {
+    return this.hoverMode;
+  }
+
+  addBoostCharge(amount = 1): number {
+    if (!this.boostChargeMode) return this.boostCharges;
+    this.boostCharges = Math.max(0, Math.min(this.maxBoostCharges, this.boostCharges + Math.max(0, Math.floor(amount))));
+    this.boostEnergy = this.boostCharges / this.maxBoostCharges;
+    return this.boostCharges;
+  }
+
+  consumeBoostCharge(): boolean {
+    if (!this.boostChargeMode || this.boostCharges <= 0) return false;
+    this.boostCharges -= 1;
+    this.boostEnergy = this.boostCharges / this.maxBoostCharges;
+    return true;
+  }
+
   reset(): void {
     const start = this.track.sampleCheckpoint(this.track.checkpoints.length);
-    this.position.set(start.x, start.y + CAR_HEIGHT, start.z);
+    this.position.set(start.x, start.y + CAR_HEIGHT + (this.hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0), start.z);
     this.heading = start.heading;
     this.speed = 0;
     this.forwardVelocity = 0;
@@ -115,9 +167,14 @@ export class RallyCar {
     this.driftGrade = "NONE";
     this.driftScore = 0;
     this.driftCount = 0;
-    this.boostEnergy = 0;
+    this.boostCharges = this.boostChargeMode ? RALLY_CONFIG.vehicle.initialBoostCharges : 0;
+    this.boostEnergy = this.boostChargeMode ? this.boostCharges / this.maxBoostCharges : 0;
+    this.boostTimeRemaining = 0;
     this.boostActive = false;
     this.boostCount = 0;
+    this.pickupCount = 0;
+    this.ramCount = 0;
+    this.hoverBank = 0;
     this.destructionCount = 0;
     this.respawnCount = 0;
     this.lastDestructionKind = null;
@@ -136,6 +193,8 @@ export class RallyCar {
     this.lastThrottle = 0;
     this.lastBrake = 0;
     this.stuckTime = 0;
+    this.boostInputHeld = false;
+    this.lateralTarget = 0;
     this.visualPitch = 0;
     this.visualRoll = 0;
     this.visualCompression = 0;
@@ -157,7 +216,7 @@ export class RallyCar {
     this.lastSafeTransform.y = this.position.y;
     this.lastSafeTransform.z = this.position.z;
     this.lastSafeTransform.heading = this.heading;
-    this.visualRoot.position.set(0, -CAR_HEIGHT, 0);
+    this.visualRoot.position.set(0, -(CAR_HEIGHT + (this.hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0)), 0);
     this.visualRoot.rotation.set(0, 0, 0);
     this.visualRoot.scale.set(1, 1, 1);
     this.syncVisual(0, 0);
@@ -166,15 +225,32 @@ export class RallyCar {
   update(input: RallyInputState, deltaSeconds: number, active: boolean, roadAssist?: RallyRoadAssistResult): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
     const previousForwardVelocity = this.forwardVelocity;
+    const hoverMode = this.hoverMode || input.strafe !== undefined;
     const throttle = active ? Math.max(0, Math.min(1, input.throttle)) : 0;
     const brake = active ? Math.max(0, Math.min(1, input.brake)) : 0;
     const steer = active ? Math.max(-1, Math.min(1, input.steer)) : 0;
+    const strafe = active ? Math.max(-1, Math.min(1, input.strafe ?? 0)) : 0;
     const wasBoostActive = this.boostActive;
-    this.boostActive = active && input.boost === true && throttle > 0.02 && this.boostEnergy > 0.02;
-    if (this.boostActive && !wasBoostActive) this.boostCount += 1;
-    if (this.boostActive) {
-      this.boostEnergy = Math.max(0, this.boostEnergy - BOOST_DRAIN_PER_SECOND * delta);
-      if (this.boostEnergy <= 0) this.boostActive = false;
+    if (this.boostChargeMode || hoverMode) {
+      const boostPressed = active && input.boost === true && throttle > 0.02;
+      if (boostPressed && !this.boostInputHeld && this.consumeBoostCharge()) {
+        this.boostActive = true;
+        this.boostTimeRemaining = RALLY_CONFIG.vehicle.boostDuration;
+        this.boostCount += 1;
+      }
+      this.boostInputHeld = boostPressed;
+      if (this.boostActive) {
+        this.boostTimeRemaining = Math.max(0, this.boostTimeRemaining - delta);
+        if (this.boostTimeRemaining <= 0) this.boostActive = false;
+      }
+      this.boostEnergy = this.boostCharges / Math.max(1, this.maxBoostCharges);
+    } else {
+      this.boostActive = active && input.boost === true && throttle > 0.02 && this.boostEnergy > 0.02;
+      if (this.boostActive && !wasBoostActive) this.boostCount += 1;
+      if (this.boostActive) {
+        this.boostEnergy = Math.max(0, this.boostEnergy - BOOST_DRAIN_PER_SECOND * delta);
+        if (this.boostEnergy <= 0) this.boostActive = false;
+      }
     }
     this.lastThrottle = throttle;
     this.lastBrake = brake;
@@ -182,11 +258,11 @@ export class RallyCar {
 
     const currentQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = currentQuery.segmentIndex;
-    if (active && roadAssist && this.grounded && roadAssist.lateralVelocityScale < 0.9999) {
+    if (active && roadAssist && this.grounded && !hoverMode && roadAssist.lateralVelocityScale < 0.9999) {
       this.dampenCrossTrackVelocity(currentQuery, roadAssist.lateralVelocityScale, delta);
     }
     const wasDrifting = this.drifting;
-    const driftRequested = active
+    const driftRequested = !hoverMode && active
       && brake > 0.18
       && Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.driftMinSpeed
       && Math.abs(steer) > 0.1
@@ -237,42 +313,126 @@ export class RallyCar {
     );
 
     const speedFactor = Math.min(1, Math.abs(this.forwardVelocity) / 12);
-    const steeringRate = RALLY_CONFIG.vehicle.steeringRateLowSpeed
-      + (RALLY_CONFIG.vehicle.steeringRateHighSpeed - RALLY_CONFIG.vehicle.steeringRateLowSpeed) * speedFactor;
-    this.heading += steeringRate * this.definition.handling * effects.steeringRatio * steer * Math.sign(this.forwardVelocity || 1) * delta;
-    const counterSteering = this.lateralVelocity !== 0 && steer * this.lateralVelocity < 0;
-    const targetLateralVelocity = steer
-      * this.forwardVelocity
-      * (RALLY_CONFIG.vehicle.steeringSlipForce + (this.drifting ? RALLY_CONFIG.vehicle.driftSlipForce : 0))
-      * (0.55 + speedFactor * 0.45)
-      * (counterSteering ? 0.35 : 1);
-    const currentSurface = getRallySurfaceProfile(currentQuery.surface, this.track.environmentVariant);
-    const grip = this.drifting
-      ? currentSurface.driftGrip
-      : currentSurface.grip * (currentQuery.surface === "road" || currentQuery.surface === "asphalt" ? this.definition.handling : 1);
-    const airGrip = this.grounded ? 1 : this.definition.jumpControl * 0.72;
-    this.lateralVelocity = approach(
-      this.lateralVelocity,
-      targetLateralVelocity,
-      (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * airGrip * delta,
-    );
-    if (active && roadAssist && roadAssist.lateralVelocityScale < 0.9999 && this.grounded) {
-      // Apply the stability pass after steering slip is generated as well as
-      // before it. Otherwise a large outward steering target could recreate
-      // the same road-relative velocity in the same fixed step.
-      this.dampenCrossTrackVelocity(currentQuery, roadAssist.lateralVelocityScale, delta);
+    let forwardX = Math.sin(this.heading);
+    let forwardZ = Math.cos(this.heading);
+    let rightX = Math.cos(this.heading);
+    let rightZ = -Math.sin(this.heading);
+    if (hoverMode) {
+      // Hover racers follow the physical road tangent automatically. The
+      // touch value is a continuous lateral target, never a wheel angle.
+      const targetHeading = roadAssist && (Math.abs(roadAssist.roadFollowSteer) + Math.abs(roadAssist.headingAssist) > 0.001)
+        ? roadAssist.targetHeading
+        : currentQuery.heading;
+      this.heading = approachRoadHeading(
+        this.heading,
+        targetHeading,
+        delta,
+        RALLY_CONFIG.vehicle.hoverRoadFollowRate + (this.boostActive ? 0.45 : 0),
+      );
+      const tangentX = currentQuery.tangentX;
+      const tangentZ = currentQuery.tangentZ;
+      const normalX = tangentZ;
+      const normalZ = -tangentX;
+      // `velocity` is the world-space result of the previous fixed step. Do
+      // not reconstruct it from the car's visual heading: during a banked
+      // road-follow turn those bases intentionally differ.
+      // `lateralVelocity` is already expressed in the road frame from the
+      // previous hover step. Re-projecting the previous world velocity onto a
+      // newly turned tangent would mistake ordinary road-follow rotation for
+      // a real sideways slide and throw the racer off the course at every
+      // sharp bend. The public assist query still uses world-space velocity;
+      // this internal state transition keeps that velocity physically stable
+      // while the road frame turns beneath it.
+      const currentCrossTrack = this.lateralVelocity;
+      const safeHalfWidth = hoverSafeHalfWidth(currentQuery.roadHalfWidth, this.definition.visual.bodyWidth / 2, RALLY_CONFIG.vehicle.hoverBoundaryMargin);
+      const requestedLateral = roadAssist?.desiredLateralDistance ?? strafe * safeHalfWidth;
+      const normalizedTarget = Math.max(-1, Math.min(1, requestedLateral / Math.max(0.5, safeHalfWidth)));
+      this.lateralTarget = normalizedTarget;
+      const edgeRatio = Math.min(1, Math.abs(currentQuery.lateralDistance) / Math.max(0.5, safeHalfWidth));
+      const edgePressure = Math.max(0, Math.min(1, (edgeRatio - 0.62) / 0.38));
+      const maxStrafeSpeed = RALLY_CONFIG.vehicle.hoverMaxStrafeSpeed * Math.max(0.82, this.definition.handling);
+      const currentSide = Math.sign(currentQuery.lateralDistance);
+      const laneError = requestedLateral - currentQuery.lateralDistance;
+      // The target is a position in the road frame, not a permanent velocity.
+      // This keeps a selected left/right line stable instead of sliding forever
+      // and gives the boundary a real return force when the player overshoots.
+      let desiredCrossTrack = Math.max(-maxStrafeSpeed, Math.min(maxStrafeSpeed,
+        laneError * (RALLY_CONFIG.vehicle.hoverLateralPositionGain
+          + edgePressure * RALLY_CONFIG.vehicle.hoverBoundaryRecoveryGain)));
+      const outwardTarget = currentSide !== 0 && currentSide * desiredCrossTrack > 0;
+      if (outwardTarget) desiredCrossTrack *= 1 - edgePressure * 0.86;
+      let crossTrack = approach(
+        currentCrossTrack,
+        desiredCrossTrack,
+        RALLY_CONFIG.vehicle.hoverLateralAcceleration * Math.max(0.82, this.definition.handling) * delta,
+      );
+      const outwardMotion = currentSide !== 0 && currentSide * crossTrack > 0;
+      if (outwardMotion && roadAssist && roadAssist.lateralVelocityScale < 0.9999) {
+        crossTrack *= Math.pow(roadAssist.lateralVelocityScale, Math.max(0, delta * 60));
+      }
+      if (outwardMotion && edgePressure > 0.55) {
+        crossTrack = approach(crossTrack, -currentSide * maxStrafeSpeed * 0.42, edgePressure * 7.5 * delta);
+      }
+      this.forwardVelocity = Math.max(0, this.forwardVelocity);
+      this.lateralVelocity = crossTrack;
+      this.hoverBank = approach(this.hoverBank, -crossTrack / Math.max(1, maxStrafeSpeed) * 0.22, 8 * delta);
+      // Movement is written in road coordinates so a diagonal vehicle body
+      // cannot turn a strafe into an unintended steering input.
+      forwardX = tangentX;
+      forwardZ = tangentZ;
+      rightX = normalX;
+      rightZ = normalZ;
+    } else {
+      const steeringRate = RALLY_CONFIG.vehicle.steeringRateLowSpeed
+        + (RALLY_CONFIG.vehicle.steeringRateHighSpeed - RALLY_CONFIG.vehicle.steeringRateLowSpeed) * speedFactor;
+      this.heading += steeringRate * this.definition.handling * effects.steeringRatio * steer * Math.sign(this.forwardVelocity || 1) * delta;
+      const counterSteering = this.lateralVelocity !== 0 && steer * this.lateralVelocity < 0;
+      const targetLateralVelocity = steer
+        * this.forwardVelocity
+        * (RALLY_CONFIG.vehicle.steeringSlipForce + (this.drifting ? RALLY_CONFIG.vehicle.driftSlipForce : 0))
+        * (0.55 + speedFactor * 0.45)
+        * (counterSteering ? 0.35 : 1);
+      const currentSurface = getRallySurfaceProfile(currentQuery.surface, this.track.environmentVariant);
+      const grip = this.drifting
+        ? currentSurface.driftGrip
+        : currentSurface.grip * (currentQuery.surface === "road" || currentQuery.surface === "asphalt" ? this.definition.handling : 1);
+      const airGrip = this.grounded ? 1 : this.definition.jumpControl * 0.72;
+      this.lateralVelocity = approach(
+        this.lateralVelocity,
+        targetLateralVelocity,
+        (counterSteering ? RALLY_CONFIG.vehicle.driftRecoveryGrip : grip) * airGrip * delta,
+      );
+      if (active && roadAssist && roadAssist.lateralVelocityScale < 0.9999 && this.grounded) {
+        // Apply the stability pass after steering slip is generated as well as
+        // before it. Otherwise a large outward steering target could recreate
+        // the same road-relative velocity in the same fixed step.
+        this.dampenCrossTrackVelocity(currentQuery, roadAssist.lateralVelocityScale, delta);
+      }
+      forwardX = Math.sin(this.heading);
+      forwardZ = Math.cos(this.heading);
+      rightX = Math.cos(this.heading);
+      rightZ = -Math.sin(this.heading);
     }
-
-    const forwardX = Math.sin(this.heading);
-    const forwardZ = Math.cos(this.heading);
-    const rightX = Math.cos(this.heading);
-    const rightZ = -Math.sin(this.heading);
     this.position.x += (forwardX * this.forwardVelocity + rightX * this.lateralVelocity) * delta;
     this.position.z += (forwardZ * this.forwardVelocity + rightZ * this.lateralVelocity) * delta;
 
     const query = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
     this.nearestSegmentHint = query.segmentIndex;
     this.surface = query.surface;
+    if (hoverMode) {
+      // Keep the machine inside the usable road envelope with a bounded,
+      // velocity-like correction. This is a soft boundary: it never snaps the
+      // vehicle to the center and the player can still select either side.
+      const safeHalfWidth = hoverSafeHalfWidth(query.roadHalfWidth, this.definition.visual.bodyWidth / 2, RALLY_CONFIG.vehicle.hoverBoundaryMargin);
+      const excess = Math.abs(query.lateralDistance) - safeHalfWidth;
+      if (excess > 0) {
+        const side = Math.sign(query.lateralDistance) || 1;
+        const correction = Math.min(excess, Math.max(0.06, RALLY_CONFIG.vehicle.hoverBoundaryRecoveryGain * delta));
+        this.position.x -= query.tangentZ * side * correction;
+        this.position.z += query.tangentX * side * correction;
+        if (side * this.lateralVelocity > 0) this.lateralVelocity = Math.min(0, this.lateralVelocity - side * correction / Math.max(delta, 0.001));
+      }
+    }
     const courseProgressDelta = this.forwardProgressDelta(this.lastTrackProgress, query.progress);
     this.lastTrackProgress = query.progress;
     if (this.drifting) {
@@ -290,7 +450,7 @@ export class RallyCar {
       this.lastDriftSteer = steer;
     }
     let suspension = this.sampleSuspension(query.segmentIndex);
-    const targetGroundY = suspension.averageGround + CAR_HEIGHT;
+    const targetGroundY = suspension.averageGround + CAR_HEIGHT + (hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0);
     const heightError = targetGroundY - this.position.y;
     const wasGrounded = this.grounded;
     if (this.grounded && suspension.groundedRatio === 0 && heightError < -RALLY_CONFIG.vehicle.takeoffGap) {
@@ -317,7 +477,9 @@ export class RallyCar {
         });
         if (this.landingGrade !== "NONE") {
           this.landingCount += 1;
-          this.boostEnergy = Math.min(1, this.boostEnergy + rallyLandingBoostReward(this.landingGrade));
+          if (!this.boostChargeMode) {
+            this.boostEnergy = Math.min(1, this.boostEnergy + rallyLandingBoostReward(this.landingGrade));
+          }
           this.landingTimer = 1.15;
         }
       }
@@ -361,12 +523,16 @@ export class RallyCar {
       const isSafetyBlock = obstacle?.kind === "safety-block";
       const canBreakShortcut = collision.source === "obstacle"
         && collision.destructible
-        && (isSafetyBlock || Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower);
+        && (isSafetyBlock
+          || (hoverMode && obstacle?.kind === "wall")
+          || Math.abs(this.forwardVelocity) >= RALLY_CONFIG.vehicle.shortcutBreakSpeed / this.definition.collisionBreakPower);
       if (canBreakShortcut && this.track.destroyObstacle(collision.id)) {
         this.destructionCount += 1;
         this.lastDestructionKind = obstacle?.kind ?? "barrier";
         const boostedSmash = this.boostActive;
-        this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionBoostReward(this.lastDestructionKind, boostedSmash));
+        if (!this.boostChargeMode) {
+          this.boostEnergy = Math.min(1, this.boostEnergy + rallyDestructionBoostReward(this.lastDestructionKind, boostedSmash));
+        }
         this.rewardMessage = boostedSmash ? "BOOST SMASH" : "SMASH";
         this.rewardTimer = 1.2;
         // Safety blocks are the forgiving roadside recovery layer: they still
@@ -376,20 +542,39 @@ export class RallyCar {
         // A normal safety-block mistake is a soft 22% speed penalty. BOOST
         // turns the same roadside miss into a no-slowdown smash, while both
         // paths keep the separation impulse and only a small heading assist.
-        this.forwardVelocity *= isSafetyBlock && boostedSmash ? 1 : RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
-        if (isSafetyBlock) {
+        this.forwardVelocity *= (boostedSmash || (hoverMode && obstacle?.kind === "wall" && boostedSmash))
+          ? 1
+          : RALLY_CONFIG.vehicle.shortcutBreakSpeedRatio;
+        if (isSafetyBlock || (hoverMode && obstacle?.kind === "wall")) {
           const roadQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
           const headingDelta = Math.atan2(Math.sin(roadQuery.heading - this.heading), Math.cos(roadQuery.heading - this.heading));
-          this.heading += headingDelta * (boostedSmash ? 0.08 : 0.4);
+          this.heading += headingDelta * (boostedSmash ? 0.08 : 0.32);
           this.dampenCrossTrackVelocity(roadQuery, boostedSmash ? 0.92 : 0.68, 1 / 60);
         }
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.18);
         this.shortcutBreakImpact = 1;
       } else {
         if (this.damageEnabled) this.applyDamage(collisionDamage(this.forwardVelocity, this.definition.weight, collision.destructible));
-        this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
-        this.lateralVelocity *= -0.25;
-        this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
+        if (hoverMode) {
+          // Hover obstacles should create a readable dodge impulse, not pin a
+          // racer against a circle collider until recovery fires. Keep a
+          // meaningful forward speed and push in the collision normal's road
+          // lateral direction; a later strafe input can immediately override.
+          const roadQuery = this.track.queryAt(this.position.x, this.position.z, this.nearestSegmentHint);
+          const roadRightX = roadQuery.tangentZ;
+          const roadRightZ = -roadQuery.tangentX;
+          const normalLateral = collision.normalX * roadRightX + collision.normalZ * roadRightZ;
+          this.forwardVelocity *= this.boostActive ? 0.99 : 0.78;
+          this.forwardVelocity = Math.max(this.forwardVelocity, throttle > 0.02 ? (this.boostActive ? 12 : 7) : 0);
+          this.lateralVelocity += normalLateral * (this.boostActive ? 4 : 7);
+          this.lateralVelocity = Math.max(-RALLY_CONFIG.vehicle.hoverMaxStrafeSpeed, Math.min(RALLY_CONFIG.vehicle.hoverMaxStrafeSpeed, this.lateralVelocity));
+          const headingDelta = Math.atan2(Math.sin(roadQuery.heading - this.heading), Math.cos(roadQuery.heading - this.heading));
+          this.heading += headingDelta * (this.boostActive ? 0.06 : 0.14);
+        } else {
+          this.forwardVelocity *= RALLY_CONFIG.vehicle.collisionSpeedRatio;
+          this.lateralVelocity *= -0.25;
+          this.heading += (collision.normalX * forwardZ - collision.normalZ * forwardX) * 0.12;
+        }
         this.collisionImpact = Math.min(1, Math.abs(this.speed) / this.definition.maxSpeed + 0.25);
       }
     }
@@ -400,13 +585,25 @@ export class RallyCar {
     this.landingTimer = Math.max(0, this.landingTimer - delta);
     if (this.landingTimer <= 0) this.landingGrade = "NONE";
 
+    if (hoverMode) {
+      const pickup = this.track.pickupCollision(this.position.x, this.position.z, RALLY_CONFIG.vehicle.boostChargePickupRadius);
+      if (pickup && this.track.collectPickup(pickup.id)) {
+        this.addBoostCharge(1);
+        this.pickupCount += 1;
+        this.rewardMessage = "BOOST +1";
+        this.rewardTimer = 0.9;
+      }
+    }
+
     const acceleration = delta > 0 ? (this.forwardVelocity - previousForwardVelocity) / delta : 0;
     const accelerationPitch = Math.max(-0.1, Math.min(0.1, -acceleration * 0.006));
     const brakeNoseDive = brake * speedFactor * 0.055;
     const targetPitch = Math.atan2(suspension.frontGround - suspension.rearGround, RALLY_CONFIG.vehicle.bodyLength)
       + accelerationPitch
       + brakeNoseDive;
-    const targetRoll = -steer * (0.04 + speedFactor * 0.1)
+    const targetRoll = hoverMode
+      ? this.hoverBank
+      : -steer * (0.04 + speedFactor * 0.1)
       - (this.drifting ? this.slipAngle * 0.22 : 0)
       - this.lateralVelocity * 0.018;
     const targetCompression = Math.min(0.16, this.landingImpact * 0.24 + Math.max(0, -acceleration) * 0.002);
@@ -429,11 +626,13 @@ export class RallyCar {
       controlStability: this.driftControlStability,
       samePlaceTime: this.driftSamePlaceTime,
     });
-    if (this.drifting && driftEvaluation.eligible) {
+    if (!hoverMode && this.drifting && driftEvaluation.eligible) {
       this.driftDuration += delta;
       this.driftGrade = driftEvaluation.grade;
       this.driftScore += driftEvaluation.scorePerSecond * delta;
-      this.boostEnergy = Math.min(1, this.boostEnergy + driftEvaluation.energyPerSecond * delta);
+      if (!this.boostChargeMode) {
+        this.boostEnergy = Math.min(1, this.boostEnergy + driftEvaluation.energyPerSecond * delta);
+      }
     } else {
       if (wasDrifting && this.driftDuration >= 0.18) {
         this.driftCount += 1;
@@ -496,8 +695,14 @@ export class RallyCar {
       driftScore: this.driftScore,
       driftCount: this.driftCount,
       boostEnergy: this.boostEnergy,
+      boostCharges: this.boostCharges,
+      maxBoostCharges: this.maxBoostCharges,
+      boostTimeRemaining: this.boostTimeRemaining,
       boostActive: this.boostActive,
       boostCount: this.boostCount,
+      pickupCount: this.pickupCount,
+      ramCount: this.ramCount,
+      hoverBank: this.hoverBank,
       destructionCount: this.destructionCount,
       lastDestructionKind: this.lastDestructionKind,
       rewardMessage: this.rewardMessage,
@@ -537,6 +742,10 @@ export class RallyCar {
       headingAssist: 0,
       brakingDistance: 0,
       targetCornerSpeed: 0,
+      strafe: this.hoverMode ? this.lateralTarget : 0,
+      lateralTarget: this.lateralTarget,
+      boostCharges: this.boostCharges,
+      boostTimeRemaining: this.boostTimeRemaining,
     };
   }
 
@@ -591,11 +800,12 @@ export class RallyCar {
   }
 
   /** Apply a small separation impulse from another race vehicle. */
-  applyTrafficSeparation(offsetX: number, offsetZ: number): void {
+  applyTrafficSeparation(offsetX: number, offsetZ: number, preserveMomentum = false): void {
     this.position.x += offsetX;
     this.position.z += offsetZ;
-    this.forwardVelocity *= 0.86;
-    this.lateralVelocity *= 0.82;
+    this.forwardVelocity *= preserveMomentum ? 0.995 : 0.86;
+    this.lateralVelocity *= preserveMomentum ? 0.92 : 0.82;
+    if (preserveMomentum) this.ramCount += 1;
     this.speed = this.forwardVelocity;
     this.collisionImpact = Math.max(this.collisionImpact, 0.32);
     const forwardX = Math.sin(this.heading);
@@ -630,7 +840,7 @@ export class RallyCar {
     this.group.updateWorldMatrix(true, true);
     const bounds = new THREE.Box3();
     for (const wheel of this.wheels) bounds.expandByObject(wheel);
-    return bounds.min.y - (this.position.y - CAR_HEIGHT);
+    return bounds.min.y - (this.position.y - CAR_HEIGHT - (this.hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0));
   }
 
   visualMotionState(): { pitch: number; roll: number; compression: number; recoil: number } {
@@ -666,8 +876,11 @@ export class RallyCar {
     this.driftControlStability = 1;
     this.driftEventTimer = 0;
     this.driftGrade = "NONE";
-    this.boostEnergy = 0;
+    if (!this.boostChargeMode) this.boostEnergy = 0;
+    else this.boostEnergy = this.boostCharges / Math.max(1, this.maxBoostCharges);
+    this.boostTimeRemaining = 0;
     this.boostActive = false;
+    this.boostInputHeld = false;
     this.smokeLevel = damageEffects(this.bodyDamage).smokeLevel;
     this.airTime = 0;
     this.surface = "road";
@@ -827,11 +1040,13 @@ export class RallyCar {
     this.group.rotation.z = this.visualRoll;
     this.visualRoot.position.set(
       0,
-      -CAR_HEIGHT - this.visualCompression,
+      -CAR_HEIGHT - (this.hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0) - this.visualCompression,
       -this.visualRecoil * 0.22,
     );
     this.visualRoot.rotation.x = this.drifting ? this.slipAngle * 0.08 : 0;
-    this.visualRoot.rotation.z = this.drifting ? -this.slipAngle * 0.05 : 0;
+    this.visualRoot.rotation.z = this.hoverMode
+      ? this.hoverBank * 0.5
+      : this.drifting ? -this.slipAngle * 0.05 : 0;
     this.visualRoot.scale.set(1, 1 - this.visualCompression * 0.22, 1);
     this.frontWheelPivots.forEach((pivot) => { pivot.rotation.y = steer * 0.35; });
     const frontTravel = suspension ? (1 - suspension.groundedRatio) * 0.08 + (suspension.contacts[0] && suspension.contacts[1] ? 0 : 0.08) : 0;
@@ -873,7 +1088,7 @@ export class RallyCar {
     const frontGround = (frontLeft.groundHeight + frontRight.groundHeight) / 2;
     const rearGround = (rearLeft.groundHeight + rearRight.groundHeight) / 2;
     const averageGround = (frontLeft.groundHeight + frontRight.groundHeight + rearLeft.groundHeight + rearRight.groundHeight) / 4;
-    const expectedWheelGround = this.position.y - CAR_HEIGHT;
+    const expectedWheelGround = this.position.y - CAR_HEIGHT - (this.hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0);
     const isContact = (groundHeight: number): boolean => {
       const gap = expectedWheelGround - groundHeight;
       return gap <= RALLY_CONFIG.vehicle.wheelContactTolerance
