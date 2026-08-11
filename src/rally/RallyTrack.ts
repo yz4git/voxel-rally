@@ -39,6 +39,7 @@ export interface RallyObstacle {
   halfWidth: number;
   halfDepth: number;
   rotationY: number;
+  pattern?: TrackObstacleDefinition["pattern"];
 }
 
 export interface RallyObstacleCollision extends RallyObstacle {
@@ -1311,9 +1312,18 @@ export class RallyTrack {
       fence: new THREE.MeshLambertMaterial({ color: 0xc48a4b, flatShading: true }),
       wall: new THREE.MeshLambertMaterial({ color: this.visualTheme.shortcut, emissive: this.visualTheme.shortcut, emissiveIntensity: 0.22, flatShading: true }),
     };
+    const crackedRockMaterial = new THREE.MeshLambertMaterial({
+      color: this.visualTheme.shortcut,
+      emissive: this.visualTheme.shortcut,
+      emissiveIntensity: 0.18,
+      flatShading: true,
+    });
     for (const obstacle of this.obstacles) {
       if (obstacle.kind === "safety-block") continue;
-      const mesh = new THREE.Mesh(geometryByKind[obstacle.kind], materialByKind[obstacle.kind]);
+      const material = obstacle.kind === "rock" && obstacle.destructible
+        ? crackedRockMaterial
+        : materialByKind[obstacle.kind];
+      const mesh = new THREE.Mesh(geometryByKind[obstacle.kind], material);
       mesh.position.set(
         obstacle.x,
         this.groundHeight(obstacle.x, obstacle.z)
@@ -1324,6 +1334,7 @@ export class RallyTrack {
       mesh.rotation.y = obstacle.rotationY;
       mesh.userData.obstacleId = obstacle.id;
       mesh.userData.destructible = obstacle.destructible;
+      mesh.userData.pattern = obstacle.pattern;
       this.obstacleMeshes.set(obstacle.id, mesh);
       this.group.add(mesh);
     }

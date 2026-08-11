@@ -184,6 +184,24 @@ export class RallyCanvasPreview implements RallyDemoHandle {
       }
       context.restore();
     }
+    if (this.car.boostActive) {
+      context.save();
+      context.globalAlpha = 0.24 + Math.min(0.18, this.car.boostChainCount * 0.03);
+      context.strokeStyle = rallyThemeCss(visualTheme.accent);
+      context.lineWidth = 3;
+      for (let index = 0; index < 3 + Math.min(3, this.car.boostChainCount); index += 1) {
+        const offset = 18 + index * 13;
+        context.beginPath();
+        context.moveTo(width / 2 - offset, height * 0.8 + index * 2);
+        context.lineTo(width / 2 - offset - 18 - this.car.boostChainCount * 3, height * 0.8 + index * 2);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(width / 2 + offset, height * 0.8 + index * 2);
+        context.lineTo(width / 2 + offset + 18 + this.car.boostChainCount * 3, height * 0.8 + index * 2);
+        context.stroke();
+      }
+      context.restore();
+    }
 
     const cameraDirectionX = this.chaseCamera.target.x - this.chaseCamera.position.x;
     const cameraDirectionZ = this.chaseCamera.target.z - this.chaseCamera.position.z;
