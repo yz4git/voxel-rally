@@ -1725,6 +1725,31 @@ test("race mode separates overlapping player and AI cars without a physics telep
   track.dispose();
 });
 
+test("boost ram preserves momentum even when both racers are boosted", () => {
+  const track = new RallyTrack();
+  const player = new RallyCar(track);
+  const mode = new RallyRaceMode(track, new RallyRace(track, player));
+  mode.start();
+  const ai = mode.aiCars[0];
+  player.setHoverMode(true);
+  player.setBoostChargeMode(true);
+  ai.setHoverMode(true);
+  ai.setBoostChargeMode(true);
+  player.boostCharges = 2;
+  ai.boostCharges = 2;
+  player.position.set(ai.position.x, player.position.y, ai.position.z);
+  player.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  ai.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  const playerSpeedBefore = player.speed;
+  const aiSpeedBefore = ai.speed;
+  mode.update({ throttle: 1, brake: 0, steer: 0 }, 1 / 60);
+  assert.ok(player.speed >= playerSpeedBefore * 0.97, `boosted player lost traffic momentum: ${player.speed}`);
+  assert.ok(ai.speed >= aiSpeedBefore * 0.97, `boosted AI lost traffic momentum: ${ai.speed}`);
+  mode.dispose();
+  player.dispose();
+  track.dispose();
+});
+
 test("AI visibility follows the selected race mode in both renderers", () => {
   assert.equal(rallyModeShowsAI("time-attack"), false);
   assert.equal(rallyModeShowsAI("race"), true);

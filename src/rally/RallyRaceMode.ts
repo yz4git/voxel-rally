@@ -209,8 +209,12 @@ export class RallyRaceMode {
         const normalX = distance > 0.0001 ? dx / distance : Math.sin(first.heading);
         const normalZ = distance > 0.0001 ? dz / distance : Math.cos(first.heading);
         const separation = minimumDistance - distance;
-        const firstBoostRam = first.boostActive && !second.boostActive;
-        const secondBoostRam = second.boostActive && !first.boostActive;
+        // A boosted racer keeps its momentum even when it meets another
+        // boosted racer.  The collision still separates both cars, but a
+        // boost-vs-boost contact must not silently apply the normal traffic
+        // speed penalty to the player.
+        const firstBoostRam = first.boostActive;
+        const secondBoostRam = second.boostActive;
         first.applyTrafficSeparation(-normalX * separation * 0.5, -normalZ * separation * 0.5, firstBoostRam);
         second.applyTrafficSeparation(normalX * separation * 0.5, normalZ * separation * 0.5, secondBoostRam);
         this.trafficCollisionCooldowns.set(pairKey, 0.08);
