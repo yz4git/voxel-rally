@@ -48,7 +48,7 @@ export class RallyRaceMode {
     const profile = RALLY_AI_PROFILES[difficulty];
     const personalities: AIPersonalityId[] = ["aggressive", "technical", "safe"];
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
-      const car = new RallyCar(track, index === 0 ? RALLY_VEHICLES.compact : index === 1 ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
+      const car = new RallyCar(track, index === 0 ? RALLY_VEHICLES.compact : index === 1 ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle, id);
       const race = new RallyRace(track, car, false, true, "off");
       race.setMobileArcadeInput(true);
       race.setMobileStrafeInput(true);
