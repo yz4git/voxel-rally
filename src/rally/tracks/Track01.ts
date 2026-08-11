@@ -56,6 +56,8 @@ export const TRACK_01: RallyTrackDefinition = {
     { id: "rock-02", x: 36, z: 84, radius: 2.4, kind: "rock" },
     { id: "tree-02", x: 6, z: 148, radius: 1.8, kind: "tree" },
     { id: "shortcut-wall-01", x: 23, z: 80, radius: 2.2, kind: "wall", destructible: true },
+    { id: "forest-voxel-gate", progress: 0.18, lateral: 0.72, radius: 2.0, kind: "wall", destructible: true },
+    { id: "forest-boost-wall", progress: 0.84, lateral: -0.68, radius: 2.0, kind: "wall", destructible: true },
   ],
   safetyBlockZones: [
     { id: "forest-brake-safety", startProgress: 0.28, endProgress: 0.36, side: "right", offset: 1.5, spacing: 2.8, blockType: "voxel-safety" },
