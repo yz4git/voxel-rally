@@ -126,7 +126,11 @@ export class RallyAIDriver {
     // the shared nearest-road sample before trying to resume the racing line.
     // Shortcut targets are allowed to remain off-road so personality and route
     // selection still have a visible effect.
-    if (outsideRoad && !shortcut) {
+    // During a checkpoint/finish approach, keep aiming at the shared gate
+    // target even when the car is wide. Replacing that target with the local
+    // nearest-road point can make a classic AI orbit an off-road self-crossing
+    // and miss the gate indefinitely.
+    if (outsideRoad && !shortcut && !checkpointApproach) {
       targetX = query.x;
       targetZ = query.z;
       targetHeading = query.heading;
@@ -165,9 +169,14 @@ export class RallyAIDriver {
     );
     const isSafetyBlock = obstacle?.source === "obstacle"
       && this.track.obstacles.some((candidate) => candidate.id === obstacle.id && candidate.kind === "safety-block");
-    if (obstacle && !isSafetyBlock) {
+    // The new hover-racer uses roadside blocks as readable lateral hazards.
+    // Keep the legacy wheel-steering AI's safety rows out of its target
+    // planning: those rows are deliberately outside the classic road line
+    // and should remain a forgiving collision fallback, not a new waypoint
+    // that can pull a classic driver off the track.
+    if (obstacle && (this.car.isHoverMode || !isSafetyBlock)) {
       targetSpeed *= isSafetyBlock ? 0.92 : obstacle.destructible ? this.personality.destructibleSpeedRatio : 0.35;
-      if (obstacle.destructible) {
+      if (obstacle.destructible && !isSafetyBlock) {
         // A destructible shortcut must be approached with enough momentum to
         // break it. Slowing below the shared break threshold leaves an AI
         // car circling the wall forever instead of choosing a valid route.
@@ -178,7 +187,7 @@ export class RallyAIDriver {
       // Safety rows are a forgiving roadside boundary, not a racing target.
       // Avoid them decisively while keeping the shared RallyCar collision as
       // the final fallback if a line still clips a block.
-      const avoidanceStrength = 0.9;
+      const avoidanceStrength = isSafetyBlock ? 1.15 : 0.9;
       if (this.car.isHoverMode) {
         targetLateral += obstacleSide >= 0 ? -query.roadHalfWidth * 0.42 : query.roadHalfWidth * 0.42;
       } else {
