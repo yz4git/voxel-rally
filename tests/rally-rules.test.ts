@@ -1402,6 +1402,38 @@ test("distributed hover pickups support charge chaining and one-press boost cons
   track.dispose();
 });
 
+test("race pickup ownership keeps AI chains independent from the player", () => {
+  const track = new RallyTrack();
+  const first = track.pickups[0];
+  const second = track.pickups[1];
+  assert.ok(first && second);
+  assert.equal(track.pickupAhead(0, track.length, "ai-01")?.id, first.id);
+  assert.equal(track.collectPickup(first.id, "ai-01"), true);
+  assert.equal(first.active, true, "AI collection must not remove the player visual pickup");
+  assert.equal(track.pickupAhead(0, track.length, "ai-01")?.id, second.id);
+
+  const ai = new RallyCar(track, RALLY_VEHICLES.compact, "ai-01");
+  ai.setHoverMode(true);
+  ai.setBoostChargeMode(true);
+  const aiDriver = new RallyAIDriver(ai, track, RALLY_AI_PROFILES.normal, RALLY_AI_PERSONALITIES.technical);
+  const pickupInput = aiDriver.update(1 / 60);
+  assert.ok(Math.abs(pickupInput.strafe ?? 0) > 0.05, "hover AI should select the upcoming pickup lane");
+  ai.position.set(first.x, track.groundHeight(first.x, first.z) + 1.48, first.z);
+  ai.update({ throttle: 1, brake: 0, steer: 0, strafe: 0 }, 1 / 60, true);
+  assert.equal(ai.pickupCount, 0, "an already collected AI pickup cannot be collected twice");
+
+  const player = new RallyCar(track);
+  player.setHoverMode(true);
+  player.setBoostChargeMode(true);
+  player.position.set(first.x, track.groundHeight(first.x, first.z) + 1.48, first.z);
+  player.update({ throttle: 1, brake: 0, steer: 0, strafe: 0 }, 1 / 60, true);
+  assert.equal(player.pickupCount, 1);
+  assert.equal(first.active, false);
+  ai.dispose();
+  player.dispose();
+  track.dispose();
+});
+
 test("four hover racers finish Track 03 without persistent traffic overlap", () => {
   const track = new RallyTrack(TRACK_03);
   const player = new RallyCar(track);
