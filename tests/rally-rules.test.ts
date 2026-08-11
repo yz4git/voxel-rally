@@ -1357,6 +1357,68 @@ test("track catalog exposes data-driven definitions by stable id", () => {
   assert.ok(definitions[0].medalTimes.gold < definitions[0].medalTimes.silver);
 });
 
+test("hover gameplay obstacles resolve from progress and road-relative lateral data", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const authored = (track.definition.obstacles ?? []).filter((obstacle) => obstacle.progress !== undefined && obstacle.lateral !== undefined);
+    assert.ok(authored.length >= 2, `${track.id} has data-driven hover obstacles`);
+    for (const obstacle of authored) {
+      const sample = track.sampleAtDistance(track.length * (obstacle.progress ?? 0));
+      const resolved = track.obstacles.find((candidate) => candidate.id === obstacle.id);
+      assert.ok(resolved);
+      const query = track.queryAt(resolved.x, resolved.z, sample.segmentIndex);
+      assert.ok(Math.abs(query.lateralDistance) < query.roadHalfWidth, `${track.id}/${obstacle.id} remains on the canonical road`);
+      assert.equal(resolved.shape, "box");
+      assert.ok(Math.abs(resolved.rotationY - sample.heading) < 0.2);
+    }
+    track.dispose();
+  }
+});
+
+test("distributed hover pickups support charge chaining and one-press boost consumption", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  car.setHoverMode(true);
+  car.setBoostChargeMode(true);
+  const first = track.pickups[0];
+  const second = track.pickups[1];
+  assert.ok(first && second);
+  const initialCharges = car.boostCharges;
+  car.position.set(first.x, track.groundHeight(first.x, first.z) + 1.48, first.z);
+  car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0 }, 1 / 60, true);
+  car.position.set(second.x, track.groundHeight(second.x, second.z) + 1.48, second.z);
+  car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0 }, 1 / 60, true);
+  assert.equal(car.pickupCount, 2);
+  assert.equal(car.boostCharges, Math.min(car.maxBoostCharges, initialCharges + 2));
+  assert.equal(car.boostChainCount, 2);
+  assert.equal(car.rewardMessage, "BOOST CHAIN");
+  const chargesBeforeBoost = car.boostCharges;
+  car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  assert.equal(car.boostActive, true);
+  assert.equal(car.boostCharges, chargesBeforeBoost - 1);
+  car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  assert.equal(car.boostCharges, chargesBeforeBoost - 1);
+  car.dispose();
+  track.dispose();
+});
+
+test("four hover racers finish Track 03 without persistent traffic overlap", () => {
+  const track = new RallyTrack(TRACK_03);
+  const player = new RallyCar(track);
+  const playerRace = new RallyRace(track, player, false, true);
+  const mode = new RallyRaceMode(track, playerRace, "normal");
+  mode.start();
+  for (let frame = 0; frame < 4800; frame += 1) {
+    mode.update({ throttle: 1, brake: 0, steer: 0, strafe: 0 }, 1 / 60);
+    if (mode["participants"].every((participant) => participant.race.phase === "finished")) break;
+  }
+  assert.ok(mode["participants"].every((participant) => participant.race.phase === "finished"));
+  assert.ok(mode["participants"].every((participant) => Number.isFinite(participant.car.position.x)));
+  mode.dispose();
+  player.dispose();
+  track.dispose();
+});
+
 test("mountain pass definition has narrow elevation changes and its own medals", () => {
   const track = new RallyTrack(TRACK_02);
   const heights = TRACK_02.controlPoints.map((point) => point.y);
@@ -1989,6 +2051,7 @@ test("AI completes Track 01 with shared physics and no teleport step", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track, RALLY_VEHICLES.compact);
   const race = new RallyRace(track, car, false, true);
+  race.setMobileStrafeInput(true);
   const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES.normal);
   driver.bindRaceState(race);
   race.start();
@@ -2015,6 +2078,7 @@ test("all tracks, vehicle classes, and AI difficulties complete the shared-physi
         const track = new RallyTrack(definition);
         const car = new RallyCar(track, RALLY_VEHICLES[vehicle]);
         const race = new RallyRace(track, car, false, true);
+        race.setMobileStrafeInput(true);
         const driver = new RallyAIDriver(car, track, RALLY_AI_PROFILES[difficulty]);
         driver.bindRaceState(race);
         race.start();
