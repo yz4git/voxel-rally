@@ -78,6 +78,7 @@ export class RallyCar {
   surface: RallySurface = "road";
 
   private readonly wheels: THREE.Mesh[] = [];
+  private readonly hoverPads: THREE.Mesh[] = [];
   private readonly frontWheelPivots: THREE.Group[] = [];
   private readonly wheelSuspensionPivots: Array<{ pivot: THREE.Group; front: boolean }> = [];
   private readonly visualRoot = new THREE.Group();
@@ -123,6 +124,7 @@ export class RallyCar {
   setHoverMode(enabled: boolean): void {
     if (this.hoverMode === enabled) return;
     this.hoverMode = enabled;
+    this.hoverPads.forEach((pad) => { pad.visible = enabled; });
     if (enabled) {
       this.drifting = false;
       this.boostChargeMode = true;
@@ -941,6 +943,7 @@ export class RallyCar {
     const accentMaterial = new THREE.MeshLambertMaterial({ color: this.definition.accentColor, flatShading: true });
     const glassMaterial = new THREE.MeshLambertMaterial({ color: this.definition.glassColor, emissive: 0x1e5360, emissiveIntensity: 0.35, flatShading: true });
     const tireMaterial = new THREE.MeshLambertMaterial({ color: 0x202933, flatShading: true });
+    const hoverPadMaterial = new THREE.MeshLambertMaterial({ color: this.definition.accentColor, emissive: this.definition.accentColor, emissiveIntensity: 0.72, flatShading: true });
     const headlightMaterial = new THREE.MeshLambertMaterial({ color: 0xfff3c4, emissive: 0xffd66e, emissiveIntensity: 0.8, flatShading: true });
     const tailLightMaterial = new THREE.MeshLambertMaterial({ color: 0xff4c4c, emissive: 0xd51f2d, emissiveIntensity: 0.45, flatShading: true });
     this.bodyMaterial = bodyMaterial;
@@ -1023,6 +1026,20 @@ export class RallyCar {
         addBox("fender", 0.28, profile.fenderHeight, 0.78, side * profile.wheelTrack / 2, profile.wheelRadius * 1.75, z, accentMaterial);
       }
     }
+
+    // The wheel silhouette remains useful in the classic/debug view, while
+    // these four low-poly pads make the mobile vehicle read as a hover racer.
+    // They share the physics root and never alter the road-follow transform.
+    for (const side of [-1, 1]) {
+      for (const z of [profile.frontWheelZ * 0.82, profile.rearWheelZ * 0.82]) {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.68), hoverPadMaterial);
+        pad.name = z > 0 ? `hover-pad-front-${side < 0 ? "left" : "right"}` : `hover-pad-rear-${side < 0 ? "left" : "right"}`;
+        pad.position.set(side * profile.bodyWidth * 0.38, 0.08, z);
+        pad.visible = this.hoverMode;
+        this.visualRoot.add(pad);
+        this.hoverPads.push(pad);
+      }
+    }
     addBox("spoiler", profile.spoilerWidth, 0.15, 0.24, 0, profile.spoilerY, -profile.bodyLength / 2 - 0.18, accentMaterial);
     addBox("spoiler-left", 0.12, profile.spoilerY - profile.wheelRadius, 0.12, -profile.spoilerWidth * 0.34, profile.spoilerY / 2 + profile.wheelRadius * 0.5, -profile.bodyLength / 2 - 0.18, accentMaterial);
     addBox("spoiler-right", 0.12, profile.spoilerY - profile.wheelRadius, 0.12, profile.spoilerWidth * 0.34, profile.spoilerY / 2 + profile.wheelRadius * 0.5, -profile.bodyLength / 2 - 0.18, accentMaterial);
@@ -1051,6 +1068,7 @@ export class RallyCar {
       this.visualRoot.remove(child);
     }
     this.wheels.length = 0;
+    this.hoverPads.length = 0;
     this.frontWheelPivots.length = 0;
     this.wheelSuspensionPivots.length = 0;
     this.bodyMaterial = null;
@@ -1081,6 +1099,11 @@ export class RallyCar {
     });
     const wheelSpin = this.forwardVelocity * delta * 2.8;
     this.wheels.forEach((wheel) => { wheel.rotation.x += wheelSpin; });
+    this.hoverPads.forEach((pad) => {
+      const thrustScale = this.boostActive ? 1.22 : 1;
+      pad.scale.set(1, thrustScale, thrustScale);
+      pad.rotation.y = this.hoverBank * 0.16;
+    });
     this.bodyMaterial?.color.setHex(this.definition.bodyColor).multiplyScalar(1 - this.bodyDamage * 0.32);
     this.accentMaterial?.color.setHex(this.definition.accentColor).multiplyScalar(1 - this.bodyDamage * 0.2);
   }
