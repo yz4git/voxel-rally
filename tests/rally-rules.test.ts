@@ -1239,6 +1239,11 @@ test("speed sensation stays bounded and activates only at racing speed", () => {
   assert.equal(material.opacity, 0);
   lines.update(28);
   assert.ok(material.opacity > 0);
+  lines.update(48, false, 0);
+  const normalLineCount = lines.activeCount;
+  lines.update(52, true, 3);
+  assert.ok(lines.activeCount > normalLineCount);
+  assert.equal(lines.boostPresentation, true);
   lines.dispose();
   car.dispose();
   track.dispose();
@@ -1426,9 +1431,67 @@ test("distributed hover pickups support charge chaining and one-press boost cons
   car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
   assert.equal(car.boostCharges, chargesBeforeBoost - 1);
   car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  const remainingBeforeChain = car.boostTimeRemaining;
   car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
   assert.equal(car.boostChainCount, 2, "a second press during the active window extends the boost chain");
+  assert.ok(car.boostTimeRemaining > remainingBeforeChain, "a chain press adds time instead of resetting the active boost");
   car.dispose();
+  track.dispose();
+});
+
+test("hover strafe uses velocity control and neutral holds the selected lateral line", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track);
+  car.setHoverMode(true);
+  car.setBoostChargeMode(true);
+  const sample = track.sampleAtDistance(track.length * 0.34);
+  const lateralOffset = 2.4;
+  car.position.set(
+    sample.x + sample.tangentZ * lateralOffset,
+    track.groundHeight(sample.x, sample.z) + 1.48,
+    sample.z - sample.tangentX * lateralOffset,
+  );
+  car.heading = sample.heading;
+  for (let frame = 0; frame < 45; frame += 1) {
+    car.update({ throttle: 1, brake: 0, steer: 0, strafe: -0.6, boost: false }, 1 / 60, true);
+  }
+  const selected = track.queryAt(car.position.x, car.position.z);
+  assert.ok(Math.abs(selected.lateralDistance) > 3, "the strafe command should change lateral position");
+  const selectedLateral = selected.lateralDistance;
+  for (let frame = 0; frame < 90; frame += 1) {
+    car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  }
+  const held = track.queryAt(car.position.x, car.position.z);
+  assert.ok(Math.abs(car.lateralVelocity) < 0.65, `neutral strafe should settle lateral velocity: ${car.lateralVelocity}`);
+  assert.ok(Math.abs(held.lateralDistance - selectedLateral) < 1.5, "neutral strafe must not recenter the racer");
+  car.dispose();
+  track.dispose();
+});
+
+test("hover boost has an immediate speed kick and a distinct higher cap", () => {
+  const track = new RallyTrack();
+  const normal = new RallyCar(track);
+  const boosted = new RallyCar(track);
+  normal.setHoverMode(true);
+  boosted.setHoverMode(true);
+  normal.setBoostChargeMode(true);
+  boosted.setBoostChargeMode(true);
+  normal.forwardVelocity = 32;
+  boosted.forwardVelocity = 32;
+  normal.speed = 32;
+  boosted.speed = 32;
+  normal.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  boosted.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  assert.equal(boosted.boostActive, true);
+  assert.ok(boosted.speed > normal.speed + 2, `${boosted.speed} should immediately exceed ${normal.speed}`);
+  boosted.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  for (let frame = 0; frame < 45; frame += 1) {
+    boosted.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  }
+  assert.ok(boosted.speed > boosted.definition.maxSpeed * 1.12, `boost should exceed normal cap: ${boosted.speed}`);
+  assert.ok(boosted.speed <= boosted.definition.maxSpeed * RALLY_CAR_CONSTANTS.boostTopSpeedRatio + 0.01);
+  normal.dispose();
+  boosted.dispose();
   track.dispose();
 });
 

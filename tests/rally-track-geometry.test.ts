@@ -87,6 +87,39 @@ test("upcoming turn query reads physical track curvature for mobile planning", (
   }
 });
 
+test("all hover tracks provide a long high-speed straight and authored destructible patterns", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const step = track.length / 192;
+    let straightRun = 0;
+    let longestStraight = 0;
+    for (let index = 0; index < 192; index += 1) {
+      const current = track.sampleAtDistance(step * index);
+      const next = track.sampleAtDistance(step * (index + 1));
+      const headingDelta = Math.abs(Math.atan2(
+        Math.sin(next.heading - current.heading),
+        Math.cos(next.heading - current.heading),
+      ));
+      if (headingDelta < 0.06) straightRun += step;
+      else {
+        longestStraight = Math.max(longestStraight, straightRun);
+        straightRun = 0;
+      }
+    }
+    longestStraight = Math.max(longestStraight, straightRun);
+    assert.ok(longestStraight >= 65, `${track.id} needs a readable high-speed straight, got ${longestStraight.toFixed(1)}m`);
+
+    const authored = track.definition.obstacles ?? [];
+    assert.ok(authored.length >= 8, `${track.id} needs a dense destructible decision set`);
+    assert.ok(authored.every((obstacle) => obstacle.kind !== "rock" || obstacle.destructible === true), `${track.id} has a non-destructible gameplay rock`);
+    const patterns = new Set(authored.map((obstacle) => obstacle.pattern).filter(Boolean));
+    assert.ok(patterns.has("wall-gate"), `${track.id} needs a readable wall gate pattern`);
+    assert.ok(patterns.has("smash-line"), `${track.id} needs a boost smash line pattern`);
+    assert.ok(patterns.has("slalom"), `${track.id} needs a strafe slalom pattern`);
+    track.dispose();
+  }
+});
+
 test("visual road width and terrain vertices use the physical track surface", () => {
   const track = new RallyTrack();
   const sample = track.sampleAtDistance(track.length * 0.27);
