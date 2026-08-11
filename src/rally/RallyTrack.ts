@@ -255,6 +255,8 @@ export class RallyTrack {
   private readonly scenerySolidCounts: number[] = [];
   private pickupMesh: THREE.InstancedMesh | null = null;
   private readonly pickupTransform = new THREE.Object3D();
+  /** Race participants collect the same authored route independently. */
+  private readonly pickupOwners = new Map<string, Set<string>>();
 
   constructor(definition: RallyTrackDefinition = TRACK_01) {
     this.definition = definition;
@@ -472,12 +474,16 @@ export class RallyTrack {
     return null;
   }
 
-  pickupCollision(x: number, z: number, radius: number): RallyPickup | null {
+  pickupCollision(x: number, z: number, radius: number, ownerId = "player"): RallyPickup | null {
     const maximum = Math.max(0, radius);
+    const collected = this.pickupOwners.get(ownerId);
     let nearest: RallyPickup | null = null;
     let nearestDistance = Number.POSITIVE_INFINITY;
     for (const pickup of this.pickups) {
-      if (!pickup.active) continue;
+      // `active` is the player-facing visual state. AI participants have
+      // their own collected set so one driver's route choice never removes a
+      // pickup from another driver's race.
+      if ((ownerId === "player" && !pickup.active) || collected?.has(pickup.id)) continue;
       const distance = Math.hypot(pickup.x - x, pickup.z - z);
       if (distance > maximum || distance >= nearestDistance) continue;
       nearest = pickup;
@@ -486,16 +492,46 @@ export class RallyTrack {
     return nearest;
   }
 
-  collectPickup(id: string): boolean {
+  collectPickup(id: string, ownerId = "player"): boolean {
     const pickup = this.pickups.find((candidate) => candidate.id === id);
-    if (!pickup || !pickup.active) return false;
-    pickup.active = false;
-    this.packPickupInstances();
+    if (!pickup) return false;
+    if (ownerId === "player") {
+      if (!pickup.active) return false;
+      pickup.active = false;
+      this.packPickupInstances();
+      return true;
+    }
+    let collected = this.pickupOwners.get(ownerId);
+    if (!collected) {
+      collected = new Set<string>();
+      this.pickupOwners.set(ownerId, collected);
+    }
+    if (collected.has(id)) return false;
+    collected.add(id);
     return true;
+  }
+
+  /** Find the nearest available pickup ahead of a participant on the loop. */
+  pickupAhead(progress: number, maxDistance: number, ownerId = "player"): RallyPickup | null {
+    const loopProgress = Number.isFinite(progress) ? ((progress % 1) + 1) % 1 : 0;
+    const maximum = Math.max(0, maxDistance);
+    const collected = this.pickupOwners.get(ownerId);
+    let nearest: RallyPickup | null = null;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const pickup of this.pickups) {
+      if ((ownerId === "player" && !pickup.active) || collected?.has(pickup.id)) continue;
+      const delta = ((pickup.progress - loopProgress) + 1) % 1;
+      const distance = delta * this.length;
+      if (distance > maximum || distance >= nearestDistance) continue;
+      nearest = pickup;
+      nearestDistance = distance;
+    }
+    return nearest;
   }
 
   resetPickups(): void {
     this.pickups.forEach((pickup) => { pickup.active = true; });
+    this.pickupOwners.clear();
     this.packPickupInstances();
   }
 
