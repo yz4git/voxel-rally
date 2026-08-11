@@ -55,6 +55,8 @@ export interface RallyRoadAssistResult extends RallySteeringAssistOutput {
   headingAssist: number;
   brakingDistance: number;
   targetCornerSpeed: number;
+  /** Road-follow heading target used by the hover-racer simulation. */
+  targetHeading: number;
 }
 
 const CENTER_FREE_RATIO = 0.52;
@@ -144,6 +146,7 @@ export function neutralRallyRoadAssist(playerSteer: number, turn: RallyUpcomingT
     headingAssist: 0,
     brakingDistance: turn.brakingDistance ?? 0,
     targetCornerSpeed: turn.recommendedSpeed,
+    targetHeading: finite(turn.targetHeading, turn.direction === 0 ? 0 : turn.targetHeading ?? 0),
   };
 }
 
@@ -264,6 +267,7 @@ export function evaluateRallyRoadAssist(input: RallyRoadAssistInput): RallyRoadA
     headingAssist,
     brakingDistance,
     targetCornerSpeed: recommendedSpeed,
+    targetHeading,
   };
 }
 
