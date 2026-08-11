@@ -1896,6 +1896,8 @@ interface HumanLikeMobileLap {
   safetyBlockHits: number;
   averageSpeed: number;
   autoDriftCount: number;
+  pickupCount: number;
+  boostCount: number;
 }
 
 /**
@@ -1909,13 +1911,17 @@ function runHumanLikeMobileLap(definition: RallyTrackDefinition | undefined): Hu
   const car = new RallyCar(track);
   const race = new RallyRace(track, car, false, false, "strong");
   race.setMobileArcadeInput(true);
+  race.setMobileStrafeInput(true);
   const input = new RallyInput({ onCameraMove: () => undefined });
+  input.setMobileStrafeEnabled(true);
   input.beginRelativeSteering(37, 400);
   race.start();
   const initialSafetyBlocks = track.obstacles.filter((obstacle) => obstacle.kind === "safety-block" && obstacle.active).length;
   const updateEveryFrames = 4; // 15 Hz input updates at a 60 Hz simulation.
   const delayedCommands = [0, 0, 0]; // 0.20 seconds of reaction delay.
   let delayedCommand = 0;
+  let command = 0;
+  let desiredLane = 0;
   let offRoadTime = 0;
   let maximumLateralRatio = 0;
   let recoveryCount = 0;
@@ -1926,22 +1932,38 @@ function runHumanLikeMobileLap(definition: RallyTrackDefinition | undefined): Hu
     const context = race.mobileDrivingContext();
     const query = track.queryAt(car.position.x, car.position.z);
     if (frame % updateEveryFrames === 0) {
-      const turn = track.upcomingTurnAt(query, Math.abs(car.speed), car.boostActive);
-      let requestedSteer = turn.direction * Math.min(0.18, 0.02 + turn.strength * 0.08);
+      // The mobile acceptance path chooses a broad lateral line, not a
+      // frame-perfect steering angle. A nearby pickup nudges the thumb toward
+      // its lane, while the fallback wander and delayed correction model a
+      // normal player looking ahead through the hover course.
+      const pickup = track.pickupAhead(
+        query.progress,
+        Math.max(24, Math.min(46, Math.abs(car.speed) * 1.9)),
+        car.pickupOwnerId,
+      );
+      desiredLane = pickup
+        ? pickup.lateral * 0.5
+        : Math.sin(frame * 0.021) * 0.22;
       const lateralRatio = Math.abs(query.lateralDistance) / Math.max(0.1, query.roadHalfWidth);
       if (lateralRatio > 0.8) {
         // Human correction is intentionally late and bounded; Road Follow is
         // responsible for the main curve, not this test controller.
-        requestedSteer = -Math.sign(query.lateralDistance) * Math.min(0.35, (lateralRatio - 0.8) * 1.8);
+        desiredLane = -Math.sign(query.lateralDistance) * 0.35;
       }
-      requestedSteer += Math.sin(frame * 0.71) * 0.015;
-      requestedSteer = Math.max(-0.5, Math.min(0.5, requestedSteer));
-      delayedCommands.push(requestedSteer);
+      command += (desiredLane - command) * 0.28;
+      command += Math.sin(frame * 0.71) * 0.018; // small thumb noise
+      command = Math.max(-0.65, Math.min(0.65, command));
+      delayedCommands.push(command);
       delayedCommand = delayedCommands.shift() ?? 0;
     }
-    // Relative touch steering is the real input path: a negative displacement
-    // produces a positive game steer after the mobile-only direction mapping.
-    input.updateRelativeSteering(37, 400 - delayedCommand * 125);
+    // Relative touch strafe is the real mobile path: the touch origin remains
+    // neutral and the signed displacement selects a continuous road lane.
+    input.updateRelativeSteering(37, 400 + delayedCommand * 125);
+    const boostWindow = race.phase === "racing"
+      && car.boostCharges > 0
+      && frame % 420 >= 24
+      && frame % 420 < 28;
+    input.setBoost(boostWindow);
     race.update(input.snapshot(1 / 60, context), 1 / 60);
     const after = track.queryAt(car.position.x, car.position.z);
     const lateralRatio = Math.abs(after.lateralDistance) / Math.max(0.1, after.roadHalfWidth);
@@ -1965,6 +1987,8 @@ function runHumanLikeMobileLap(definition: RallyTrackDefinition | undefined): Hu
     safetyBlockHits: initialSafetyBlocks - track.obstacles.filter((obstacle) => obstacle.kind === "safety-block" && obstacle.active).length,
     averageSpeed: speedTotal / Math.max(1, simulatedFrames),
     autoDriftCount: car.driftCount,
+    pickupCount: car.pickupCount,
+    boostCount: car.boostCount,
   };
   car.dispose();
   track.dispose();
@@ -2007,6 +2031,8 @@ test("Human-like Strong mobile input completes all three tracks without relying 
   assert.ok(forest.averageSpeed > 10, JSON.stringify(forest));
   assert.ok(mountain.averageSpeed > 10, JSON.stringify(mountain));
   assert.ok(badlandsSafe.averageSpeed > 10, JSON.stringify(badlandsSafe));
+  assert.ok(badlandsSafe.pickupCount >= 1, JSON.stringify(badlandsSafe));
+  assert.ok(forest.boostCount >= 1, JSON.stringify(forest));
 });
 
 test("road-follow simulation is deterministic at 30, 60, and 120 fps render cadence", () => {
@@ -2051,35 +2077,52 @@ test("real mobile RallyInput pipeline completes Track 01 and survives Track 02 h
     const car = new RallyCar(track);
     const race = new RallyRace(track, car, false, false, "strong");
     race.setMobileArcadeInput(true);
+    race.setMobileStrafeInput(true);
     const input = new RallyInput({ onCameraMove: () => undefined });
+    input.setMobileStrafeEnabled(true);
     input.beginRelativeSteering(21, 400);
     race.start();
     let command = 0;
+    let desiredLane = 0;
     let offRoadTime = 0;
     let maximumLateralRatio = 0;
-    const angleDifference = (target: number, current: number): number => Math.atan2(Math.sin(target - current), Math.cos(target - current));
+    let pickupCount = 0;
+    let boostCount = 0;
     for (let frame = 0; frame < frameLimit && race.phase !== "finished"; frame += 1) {
       const context = race.mobileDrivingContext();
       const query = track.queryAt(car.position.x, car.position.z);
-      const target = track.sampleAtDistance(query.distance + Math.max(6, Math.abs(car.speed) * 0.25));
-      const rightX = Math.cos(car.heading);
-      const rightZ = -Math.sin(car.heading);
-      const lateralTarget = (target.x - car.position.x) * rightX + (target.z - car.position.z) * rightZ;
-      const desiredSteer = Math.max(-1, Math.min(1, -(angleDifference(target.heading, car.heading) * 2 + lateralTarget * 0.04)));
-      // This small controller smoothing represents a thumb moving between
-      // successive line choices; the actual sampled value still comes from
-      // begin/updateRelativeSteering/snapshot rather than Race directly.
-      command += (desiredSteer - command) * 0.35;
-      input.updateRelativeSteering(21, 400 - command * 125);
+      if (frame % 4 === 0) {
+        const pickup = track.pickupAhead(
+          query.progress,
+          Math.max(24, Math.min(46, Math.abs(car.speed) * 1.9)),
+          car.pickupOwnerId,
+        );
+        desiredLane = pickup ? pickup.lateral * 0.5 : Math.sin(frame * 0.019) * 0.18;
+        if (Math.abs(query.lateralDistance) / Math.max(0.1, query.roadHalfWidth) > 0.82) {
+          desiredLane = -Math.sign(query.lateralDistance) * 0.35;
+        }
+        command += (desiredLane - command) * 0.26;
+        command += Math.sin(frame * 0.43) * 0.015;
+        command = Math.max(-0.65, Math.min(0.65, command));
+      }
+      input.updateRelativeSteering(21, 400 + command * 125);
+      input.setBoost(
+        race.phase === "racing"
+        && car.boostCharges > 0
+        && frame % 480 >= 24
+        && frame % 480 < 28,
+      );
       const state = input.snapshot(1 / 60, context);
       race.update(state, 1 / 60);
       const after = track.queryAt(car.position.x, car.position.z);
       const ratio = Math.abs(after.lateralDistance) / Math.max(0.1, after.roadHalfWidth);
       maximumLateralRatio = Math.max(maximumLateralRatio, ratio);
       if (ratio > 1) offRoadTime += 1 / 60;
+      pickupCount = car.pickupCount;
+      boostCount = car.boostCount;
       assert.ok(Number.isFinite(car.position.x) && Number.isFinite(car.position.z) && Number.isFinite(car.speed));
     }
-    const result = { phase: race.phase, checkpoints: race.nextCheckpoint, offRoadTime, maximumLateralRatio };
+    const result = { phase: race.phase, checkpoints: race.nextCheckpoint, offRoadTime, maximumLateralRatio, pickupCount, boostCount };
     car.dispose();
     track.dispose();
     return result;
@@ -2091,6 +2134,8 @@ test("real mobile RallyInput pipeline completes Track 01 and survives Track 02 h
   assert.equal(mountain.phase, "finished", JSON.stringify(mountain));
   assert.equal(badlands.phase, "finished", JSON.stringify(badlands));
   assert.equal(badlands.checkpoints, 3, JSON.stringify(badlands));
+  assert.ok(badlands.pickupCount >= 1, JSON.stringify(badlands));
+  assert.ok(forest.boostCount >= 1, JSON.stringify(forest));
 });
 
 test("AI completes Track 01 with shared physics and no teleport step", () => {
