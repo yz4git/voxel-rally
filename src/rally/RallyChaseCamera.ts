@@ -14,6 +14,26 @@ function wrapAngle(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
+export interface RallyRoadCameraAnchor {
+  x: number;
+  z: number;
+}
+
+/** Keep the road corridor stable while allowing lateral strafe to read. */
+export function roadCenteredCameraAnchor(
+  roadCenterX: number,
+  roadCenterZ: number,
+  playerX: number,
+  playerZ: number,
+  roadWeight = 0.65,
+): RallyRoadCameraAnchor {
+  const weight = clamp(roadWeight, 0, 1);
+  return {
+    x: roadCenterX * weight + playerX * (1 - weight),
+    z: roadCenterZ * weight + playerZ * (1 - weight),
+  };
+}
+
 export class RallyChaseCamera {
   readonly position = new THREE.Vector3();
   readonly target = new THREE.Vector3();
@@ -96,16 +116,19 @@ export class RallyChaseCamera {
     // Keep the physical road corridor stable in frame while allowing strafe
     // to visibly move the racer across it.  This avoids the old 100% player
     // follow that made every lane look like the screen center.
-    const anchorX = car.isHoverMode ? roadCenterX * 0.68 + car.position.x * 0.32 : car.position.x;
-    const anchorZ = car.isHoverMode ? roadCenterZ * 0.68 + car.position.z * 0.32 : car.position.z;
+    const anchor = car.isHoverMode
+      ? roadCenteredCameraAnchor(roadCenterX, roadCenterZ, car.position.x, car.position.z)
+      : { x: car.position.x, z: car.position.z };
+    const anchorX = anchor.x;
+    const anchorZ = anchor.z;
     this.desiredTarget.set(
       aheadX + car.velocity.x * (car.drifting ? 0.11 : 0.035),
       car.position.y + 1.1 + Math.sin(this.pitch) * 1.8,
       aheadZ + car.velocity.z * (car.drifting ? 0.11 : 0.035),
     );
     if (car.isHoverMode) {
-      this.desiredPosition.x += (anchorX - car.position.x) * 0.35;
-      this.desiredPosition.z += (anchorZ - car.position.z) * 0.35;
+      this.desiredPosition.x += anchorX - car.position.x;
+      this.desiredPosition.z += anchorZ - car.position.z;
     }
     const shake = this.shakeEnabled ? Math.min(1, car.landingImpact + car.collisionImpact) : 0;
     this.desiredPosition.x += Math.sin(this.elapsed * 67) * shake * 0.12;
