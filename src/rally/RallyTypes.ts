@@ -41,6 +41,7 @@ export interface RallyVehicleSnapshot {
   boostTimeRemaining: number;
   boostActive: boolean;
   boostCount: number;
+  boostChainCount: number;
   pickupCount: number;
   ramCount: number;
   hoverBank: number;
