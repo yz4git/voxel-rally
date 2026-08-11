@@ -9,5 +9,6 @@ export type {
   TrackShortcutDefinition,
   TrackSurfaceZone,
   TrackSafetyBlockZone,
+  TrackPickupDefinition,
 } from "./tracks/TrackDefinition";
 export { TRACK_01_CONTROL_POINTS as TRACK_01_DEFINITION } from "./tracks/Track01";
