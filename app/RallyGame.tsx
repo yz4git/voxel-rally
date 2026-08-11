@@ -345,16 +345,16 @@ export default function Home() {
     <main className="rally-shell">
       <section className="rally-stage" aria-label="Voxel Rally game">
         <div ref={viewportRef} className="rally-viewport" />
-        <p className="rally-brand">VOXEL RALLY <span>ARCADE TERRAIN RACING</span></p>
+        <p className="rally-brand">VOXEL RALLY <span>ANTI-GRAVITY ARCADE RACING</span></p>
 
         <div className="rally-hud" aria-live="polite">
           <div className="hud-card hud-speed">
             <span>SPEED</span>
             <strong>{stats.speedKph}<small> KM/H</small></strong>
           </div>
-          <div className="hud-card hud-boost">
-            <span>BOOST</span>
-            <strong>×{stats.vehicle.boostCharges}<small> / {stats.vehicle.maxBoostCharges}</small></strong>
+          <div className={`hud-card hud-boost${stats.vehicle.boostActive ? " active" : ""}`}>
+            <span>{stats.vehicle.boostActive ? "BOOST ACTIVE" : "BOOST"}</span>
+            <strong>×{stats.vehicle.boostCharges}<small>{stats.vehicle.boostActive ? ` ${stats.vehicle.boostTimeRemaining.toFixed(1)}S` : ` / ${stats.vehicle.maxBoostCharges}`}</small></strong>
           </div>
           {stats.vehicle.destructionCount > 0 && <div className="hud-card hud-smash">
             <span>SMASH</span>
@@ -493,6 +493,7 @@ export default function Home() {
               <div><span>LANDING</span><b>{stats.vehicle.landingCount}</b></div>
               <div><span>SMASH</span><b>{stats.vehicle.destructionCount}</b></div>
               <div><span>BOOST</span><b>{stats.vehicle.boostCount}</b></div>
+              <div><span>PICKUPS</span><b>{stats.vehicle.pickupCount}</b></div>
             </div>}
             {stats.phase === "finished" && raceMode === "championship" && <div className="championship-results" aria-label="Championship results">
               {championshipRun.results.map((result) => <span key={`${result.round}-${result.trackId}`}>R{result.round + 1} {result.trackId.replace("track-", "T")} · {result.position}TH · {result.points}P</span>)}
