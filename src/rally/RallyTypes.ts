@@ -12,6 +12,8 @@ export interface RallyInputState {
   throttle: number;
   brake: number;
   steer: number;
+  /** Mobile hover-racer lateral control. Classic steering remains optional. */
+  strafe?: number;
   boost?: boolean;
 }
 
@@ -34,8 +36,14 @@ export interface RallyVehicleSnapshot {
   driftScore: number;
   driftCount: number;
   boostEnergy: number;
+  boostCharges: number;
+  maxBoostCharges: number;
+  boostTimeRemaining: number;
   boostActive: boolean;
   boostCount: number;
+  pickupCount: number;
+  ramCount: number;
+  hoverBank: number;
   destructionCount: number;
   lastDestructionKind: RallyDestructionKind | null;
   rewardMessage: RallySmashReward;
@@ -74,6 +82,10 @@ export interface RallyTelemetry {
   headingAssist: number;
   brakingDistance: number;
   targetCornerSpeed: number;
+  strafe: number;
+  lateralTarget: number;
+  boostCharges: number;
+  boostTimeRemaining: number;
 }
 
 export interface RallyStats {
