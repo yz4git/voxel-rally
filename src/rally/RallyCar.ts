@@ -459,7 +459,11 @@ export class RallyCar {
     const targetGroundY = suspension.averageGround + CAR_HEIGHT + (hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0);
     const heightError = targetGroundY - this.position.y;
     const wasGrounded = this.grounded;
-    if (this.grounded && suspension.groundedRatio === 0 && heightError < -RALLY_CONFIG.vehicle.takeoffGap) {
+    // A crest can unload both front wheels while the rear pair is still
+    // touching the surface. Treat that half-contact state as a real takeoff
+    // when the body is already above the falling terrain; waiting for a zero
+    // contact ratio incorrectly glues the machine to a steep jump face.
+    if (this.grounded && suspension.groundedRatio <= 0.5 && heightError < -RALLY_CONFIG.vehicle.takeoffGap) {
       this.grounded = false;
       this.verticalVelocity = Math.min(this.verticalVelocity, 0);
     }
@@ -488,6 +492,10 @@ export class RallyCar {
           }
           this.landingTimer = 1.15;
         }
+        // airTime describes the current airborne interval. Clear it as soon
+        // as the wheels reconnect so telemetry and the landing result do not
+        // report a stale flight duration until the next render step.
+        this.airTime = 0;
       }
     } else {
       this.airTime = 0;
