@@ -37,6 +37,7 @@ export class RallyRaceMode {
   private previousPlayerPosition = 1;
   private playerPositionChange = 0;
   private playerPositionChangeTimer = 0;
+  private readonly trafficCollisionCooldowns = new Map<string, number>();
 
   constructor(
     readonly track: RallyTrack,
@@ -88,6 +89,7 @@ export class RallyRaceMode {
 
   start(): void {
     this.simulationClock.reset();
+    this.trafficCollisionCooldowns.clear();
     this.participants.forEach((participant) => {
       participant.finishTime = null;
       participant.position = 1;
@@ -115,6 +117,7 @@ export class RallyRaceMode {
 
   reset(): void {
     this.simulationClock.reset();
+    this.trafficCollisionCooldowns.clear();
     this.participants.forEach((participant) => {
       participant.finishTime = null;
       participant.race.reset();
@@ -133,6 +136,10 @@ export class RallyRaceMode {
       // 30 Hz render frame from updating the player twice before the AI sees
       // the first of those positions, which otherwise changes traffic and
       // overtake decisions at different render cadences.
+      for (const [key, remaining] of this.trafficCollisionCooldowns) {
+        if (remaining <= fixedDelta) this.trafficCollisionCooldowns.delete(key);
+        else this.trafficCollisionCooldowns.set(key, remaining - fixedDelta);
+      }
       this.participants[0].race.updateFixed(playerInput, fixedDelta);
       for (let index = 1; index < this.participants.length; index += 1) {
         const participant = this.participants[index];
@@ -192,6 +199,8 @@ export class RallyRaceMode {
       for (let secondIndex = firstIndex + 1; secondIndex < this.participants.length; secondIndex += 1) {
         const first = this.participants[firstIndex].car;
         const second = this.participants[secondIndex].car;
+        const pairKey = `${firstIndex}:${secondIndex}`;
+        if ((this.trafficCollisionCooldowns.get(pairKey) ?? 0) > 0) continue;
         const dx = second.position.x - first.position.x;
         const dz = second.position.z - first.position.z;
         const distance = Math.hypot(dx, dz);
@@ -203,6 +212,7 @@ export class RallyRaceMode {
         const secondBoostRam = second.boostActive && !first.boostActive;
         first.applyTrafficSeparation(-normalX * separation * 0.5, -normalZ * separation * 0.5, firstBoostRam);
         second.applyTrafficSeparation(normalX * separation * 0.5, normalZ * separation * 0.5, secondBoostRam);
+        this.trafficCollisionCooldowns.set(pairKey, 0.08);
       }
     }
   }
