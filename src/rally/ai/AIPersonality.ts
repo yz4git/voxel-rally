@@ -10,6 +10,8 @@ export interface AIPersonality {
   overtakeRatio: number;
   destructibleSpeedRatio: number;
   boostBias: number;
+  /** How strongly this driver moves off its normal line for a pickup chain. */
+  pickupBias?: number;
   boostCooldown: number;
 }
 
@@ -24,6 +26,7 @@ export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonal
     overtakeRatio: 1.24,
     destructibleSpeedRatio: 0.92,
     boostBias: 1.1,
+    pickupBias: 1.15,
     boostCooldown: 0.7,
   },
   technical: {
@@ -36,6 +39,7 @@ export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonal
     overtakeRatio: 1,
     destructibleSpeedRatio: 0.78,
     boostBias: 0.86,
+    pickupBias: 1.35,
     boostCooldown: 0.95,
   },
   safe: {
@@ -48,6 +52,7 @@ export const RALLY_AI_PERSONALITIES: Readonly<Record<AIPersonalityId, AIPersonal
     overtakeRatio: 0.65,
     destructibleSpeedRatio: 0.58,
     boostBias: 0.55,
+    pickupBias: 0.72,
     boostCooldown: 1.2,
   },
 };
