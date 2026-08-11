@@ -8,7 +8,7 @@ export interface RallyDestructionProfile {
   color: number;
 }
 
-export type RallySmashReward = "NONE" | "SMASH" | "BOOST SMASH";
+export type RallySmashReward = "NONE" | "SMASH" | "BOOST SMASH" | "BOOST +1";
 
 const PROFILES: Record<RallyDestructionKind, RallyDestructionProfile> = {
   tree: { fragmentCount: 14, dustCount: 10, fragmentStrength: 0.95, boostReward: 0.16, color: 0xb47a42 },
