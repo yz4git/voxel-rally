@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import { RallyCar, RALLY_CAR_CONSTANTS } from "../src/rally/RallyCar";
+import { RALLY_CONFIG } from "../src/rally/RallyConfig";
 import { RallyAIDriver } from "../src/rally/ai/RallyAIDriver";
 import { RALLY_AI_PROFILES } from "../src/rally/ai/AIDriverProfile";
 import { RALLY_AI_PERSONALITIES } from "../src/rally/ai/AIPersonality";
@@ -11,7 +12,7 @@ import { rallyAudioChannelVolumes, RallyAudio } from "../src/rally/RallyAudio";
 import { loadTrackProgress, medalForLapTime, rallyProgressStorageKey, saveTrackProgress } from "../src/rally/RallyProgress";
 import { rallyGhostStorageKey, RallyGhostPlayback, RALLY_GHOST_DATA_VERSION } from "../src/rally/RallyGhost";
 import { createRallyRenderer } from "../src/rally/RallyRenderer";
-import { automaticThrottleForPhase, invertSteering, relativeSteeringConfigForViewport, relativeSteeringValue, relativeTouchSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
+import { automaticThrottleForPhase, invertSteering, relativeSteeringConfigForViewport, relativeSteeringValue, relativeStrafeValue, relativeTouchSteeringValue, RallyInput, RALLY_INPUT_CONSTANTS } from "../src/rally/RallyInput";
 import { RallyRace } from "../src/rally/RallyRace";
 import { rallyModeShowsAI, rallyPositionChange, RallyRaceMode } from "../src/rally/RallyRaceMode";
 import { RallyFixedStepClock } from "../src/rally/RallySimulation";
@@ -650,6 +651,88 @@ test("boost input is independent from throttle and brake controls", () => {
   assert.equal(input.snapshot().brake, 1);
   input.clear();
   assert.equal(input.snapshot().throttle, 0);
+});
+
+test("mobile hover input maps a floating touch origin to continuous strafe", () => {
+  assert.equal(relativeStrafeValue(0), 0);
+  assert.ok(relativeStrafeValue(-120) < -0.8);
+  assert.ok(relativeStrafeValue(120) > 0.8);
+  const input = new RallyInput({ onCameraMove: () => undefined });
+  input.setMobileStrafeEnabled(true);
+  assert.equal(input.beginRelativeSteering(17, 100), true);
+  input.updateRelativeSteering(17, 100);
+  assert.equal(input.snapshot(1 / 60, { phase: "racing" }).strafe, 0);
+  input.updateRelativeSteering(17, 160);
+  const right = input.snapshot(1 / 60, { phase: "racing" });
+  assert.ok((right.strafe ?? 0) > 0);
+  input.endRelativeSteering(17);
+  const released = input.snapshot(1 / 60, { phase: "racing" });
+  assert.ok((released.strafe ?? 0) < (right.strafe ?? 0));
+});
+
+test("hover boost is a one-press charge with a timed attack state", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track, RALLY_VEHICLES.compact);
+  car.setHoverMode(true);
+  car.setBoostChargeMode(true);
+  car.reset();
+  const initialCharges = car.boostCharges;
+  car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  assert.equal(car.boostCharges, initialCharges - 1);
+  assert.equal(car.boostActive, true);
+  const remaining = car.boostTimeRemaining;
+  for (let frame = 0; frame < 20; frame += 1) {
+    car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: true }, 1 / 60, true);
+  }
+  assert.equal(car.boostCharges, initialCharges - 1, "holding the button cannot spend another charge");
+  assert.ok(car.boostTimeRemaining < remaining);
+  car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  for (let frame = 0; frame < 180; frame += 1) car.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  assert.equal(car.boostActive, false);
+  car.dispose();
+  track.dispose();
+});
+
+test("hover pickup adds one charge and reset restores the pickup", () => {
+  const track = new RallyTrack();
+  const car = new RallyCar(track, RALLY_VEHICLES.compact);
+  car.setHoverMode(true);
+  car.reset();
+  const pickup = track.pickups[0];
+  assert.ok(pickup);
+  const before = car.boostCharges;
+  car.position.set(pickup.x, pickup.y + RALLY_CONFIG.vehicle.hoverHeight, pickup.z);
+  car.update({ throttle: 0, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60, true);
+  assert.equal(car.pickupCount, 1);
+  assert.equal(car.boostCharges, Math.min(car.maxBoostCharges, before + 1));
+  assert.equal(pickup.active, false);
+  track.resetObstacles();
+  assert.equal(pickup.active, true);
+  car.dispose();
+  track.dispose();
+});
+
+test("mobile hover race follows all three tracks with neutral strafe", () => {
+  for (const definition of [undefined, TRACK_02, TRACK_03]) {
+    const track = new RallyTrack(definition);
+    const car = new RallyCar(track, RALLY_VEHICLES.compact);
+    const race = new RallyRace(track, car, false, false, "strong");
+    race.setMobileArcadeInput(true);
+    race.setMobileStrafeInput(true);
+    race.start();
+    let offRoadTime = 0;
+    for (let frame = 0; frame < 6000 && race.phase !== "finished"; frame += 1) {
+      race.update({ throttle: 1, brake: 0, steer: 0, strafe: 0, boost: false }, 1 / 60);
+      const query = track.queryAt(car.position.x, car.position.z);
+      if (!query.onRoad) offRoadTime += 1 / 60;
+      assert.ok(Number.isFinite(car.position.x) && Number.isFinite(car.position.z));
+    }
+    assert.equal(race.phase, "finished", `${track.id} should complete with road follow`);
+    assert.ok(offRoadTime < 0.5, `${track.id} left the road for ${offRoadTime.toFixed(2)}s`);
+    assert.equal(car.respawnCount, 0, `${track.id} should not need recovery for neutral hover driving`);
+    car.dispose();
+    track.dispose();
+  }
 });
 
 test("car accelerates, steers, and follows the terrain height", () => {
