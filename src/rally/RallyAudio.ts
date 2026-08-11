@@ -117,7 +117,7 @@ export class RallyAudio {
       this.collisionCooldown = 0.25;
     }
     if (car.shortcutBreakImpact > 0.45 && this.shortcutCooldown === 0) {
-      this.beep(car.rewardMessage === "BOOST SMASH" ? 260 : 180, 0.08, 0.055);
+      this.beep(car.rewardMessage === "BOOST SMASH" ? 260 : car.rewardMessage === "BOOST CHAIN" ? 520 : 180, 0.08, 0.055);
       this.shortcutCooldown = 0.25;
     }
     if (car.landingImpact > 0.25 && this.landingCooldown === 0) {
