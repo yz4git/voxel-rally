@@ -76,6 +76,8 @@ export const TRACK_03: RallyTrackDefinition = {
     { id: "badlands-wall-01", x: -38, z: 84, radius: 2.5, kind: "wall", destructible: true },
     { id: "badlands-wall-02", x: 34, z: 65, radius: 2.3, kind: "wall", destructible: true },
     { id: "badlands-wall-03", x: 15, z: 132, radius: 2.6, kind: "wall", destructible: true },
+    { id: "badlands-boost-gate", progress: 0.34, lateral: 0.64, radius: 2.4, kind: "wall", destructible: true },
+    { id: "badlands-smash-return", progress: 0.63, lateral: -0.62, radius: 2.4, kind: "wall", destructible: true },
   ],
   safetyBlockZones: [
     { id: "badlands-opening-safety", startProgress: 0.05, endProgress: 0.11, side: "right", offset: 1.8, spacing: 3, blockType: "voxel-safety" },
