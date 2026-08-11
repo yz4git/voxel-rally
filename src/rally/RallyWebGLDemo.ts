@@ -88,6 +88,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     this.raceMode.setMode(this.mode);
     this.raceMode.aiCars.forEach((aiCar) => { aiCar.group.visible = rallyModeShowsAI(this.mode); this.scene.add(aiCar.group); });
     this.input = new RallyInput({ onCameraMove: this.handleCameraMove });
+    this.input.setMobileStrafeEnabled(true);
     this.input.attach(window, this.renderer.domElement);
 
     this.resize();
@@ -248,6 +249,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
     if (!this.paused) {
       const input = this.input.snapshot(delta, this.race.mobileDrivingContext());
       this.race.setMobileArcadeInput(this.input.isMobileArcadeActive());
+      this.race.setMobileStrafeInput(this.input.isMobileStrafeEnabled() && this.input.isMobileArcadeActive());
       if (this.mode !== "time-attack") this.raceMode.update(input, delta);
       else this.race.update(input, delta);
       this.ghostRecorder.update(this.car, this.race.phase, this.race.lapTime, this.race.bestLap, this.race.progress);
