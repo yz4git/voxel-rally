@@ -49,6 +49,8 @@ export class RallyRaceMode {
     const ai = ["ai-01", "ai-02", "ai-03"].map((id, index) => {
       const car = new RallyCar(track, index === 0 ? RALLY_VEHICLES.compact : index === 1 ? RALLY_VEHICLES.buggy : RALLY_VEHICLES.muscle);
       const race = new RallyRace(track, car, false, true, "off");
+      race.setMobileArcadeInput(true);
+      race.setMobileStrafeInput(true);
       const personality = personalities[index] ?? "safe";
       const driver = new RallyAIDriver(car, track, profile, RALLY_AI_PERSONALITIES[personality]);
       return { id, car, race, driver, finishTime: null, position: index + 2, personality };
@@ -103,7 +105,7 @@ export class RallyRaceMode {
       const distanceBack = 3.8 * Math.ceil(index / 2);
       participant.car.position.set(
         start.x - start.tangentX * distanceBack + sideX * lane,
-        start.y + 0.62,
+        start.y + 0.62 + RALLY_CONFIG.vehicle.hoverHeight,
         start.z - start.tangentZ * distanceBack + sideZ * lane,
       );
       participant.car.heading = start.heading;
@@ -197,8 +199,10 @@ export class RallyRaceMode {
         const normalX = distance > 0.0001 ? dx / distance : Math.sin(first.heading);
         const normalZ = distance > 0.0001 ? dz / distance : Math.cos(first.heading);
         const separation = minimumDistance - distance;
-        first.applyTrafficSeparation(-normalX * separation * 0.5, -normalZ * separation * 0.5);
-        second.applyTrafficSeparation(normalX * separation * 0.5, normalZ * separation * 0.5);
+        const firstBoostRam = first.boostActive && !second.boostActive;
+        const secondBoostRam = second.boostActive && !first.boostActive;
+        first.applyTrafficSeparation(-normalX * separation * 0.5, -normalZ * separation * 0.5, firstBoostRam);
+        second.applyTrafficSeparation(normalX * separation * 0.5, normalZ * separation * 0.5, secondBoostRam);
       }
     }
   }
