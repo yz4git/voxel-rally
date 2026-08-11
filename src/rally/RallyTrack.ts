@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RALLY_CONFIG } from "./RallyConfig";
 import { TRACK_01 } from "./tracks/Track01";
-import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat, TrackPickupDefinition, TrackSafetyBlockZone } from "./tracks/TrackDefinition";
+import type { RallyTrackDefinition, TrackControlPoint, TrackGameplayBeat, TrackObstacleDefinition, TrackPickupDefinition, TrackSafetyBlockZone } from "./tracks/TrackDefinition";
 import type { RallySurface } from "./RallyTypes";
 import { RallyRouteGraph } from "./RallyRouteGraph";
 import type { RallyEnvironmentVariant } from "./RallySurface";
@@ -263,17 +263,23 @@ export class RallyTrack {
     this.segments = definition.segments ?? DEFAULT_SEGMENTS;
     this.width = definition.roadWidth;
     this.checkpoints = [...definition.checkpoints];
+    const sampleData = this.createSamples();
+    this.samples = sampleData.samples;
+    this.segmentLengths = sampleData.segmentLengths;
+    this.length = sampleData.totalLength;
     const baseObstacles = (definition.obstacles ?? []).map((obstacle) => {
+      const placement = this.resolveObstaclePlacement(obstacle);
       const isBoxObstacle = obstacle.kind === "barrier" || obstacle.kind === "fence" || obstacle.kind === "wall" || obstacle.kind === "safety-block";
       const visualScale = obstacle.radius / 1.7;
       return {
         ...obstacle,
+        ...placement,
         destructible: obstacle.destructible ?? false,
         active: true,
         shape: isBoxObstacle ? "box" : "circle",
         halfWidth: isBoxObstacle ? (obstacle.kind === "wall" ? 1.8 : obstacle.kind === "safety-block" ? 1 : 1.4) * visualScale : obstacle.radius,
         halfDepth: isBoxObstacle ? (obstacle.kind === "wall" ? 0.5 : obstacle.kind === "safety-block" ? 0.72 : 0.325) * visualScale : obstacle.radius,
-        rotationY: obstacle.rotationY ?? 0,
+        rotationY: placement.rotationY,
       };
     });
     this.shortcutZones = [...(definition.shortcutZones ?? [])];
@@ -281,10 +287,6 @@ export class RallyTrack {
     this.routeGraph = definition.routeGraph ? new RallyRouteGraph(definition.routeGraph) : null;
     this.environmentVariant = definition.environmentVariant ?? "dry";
     this.visualTheme = getRallyVisualTheme(this.id, this.environmentVariant);
-    const sampleData = this.createSamples();
-    this.samples = sampleData.samples;
-    this.segmentLengths = sampleData.segmentLengths;
-    this.length = sampleData.totalLength;
     this.obstacles = [...baseObstacles, ...this.createSafetyBlockObstacles(definition.safetyBlockZones ?? [], baseObstacles)];
     this.pickups = this.createPickups(definition.pickups ?? []);
     this.guidance = this.createGuidanceMarkers();
@@ -672,6 +674,30 @@ export class RallyTrack {
       distance += segmentLength;
     }
     return { samples, segmentLengths, totalLength: distance };
+  }
+
+  private resolveObstaclePlacement(obstacle: TrackObstacleDefinition): { x: number; z: number; rotationY: number } {
+    const hasRoadPlacement = typeof obstacle.progress === "number"
+      && Number.isFinite(obstacle.progress)
+      && typeof obstacle.lateral === "number"
+      && Number.isFinite(obstacle.lateral);
+    if (hasRoadPlacement) {
+      const sample = this.sampleAtDistance(this.length * Math.max(0, Math.min(1, obstacle.progress ?? 0)));
+      const sideX = -sample.tangentZ;
+      const sideZ = sample.tangentX;
+      const lateral = Math.max(-0.92, Math.min(0.92, obstacle.lateral ?? 0));
+      const usableHalfWidth = Math.max(1, sample.roadWidth * 0.5 - 1.2);
+      return {
+        x: sample.x + sideX * usableHalfWidth * lateral,
+        z: sample.z + sideZ * usableHalfWidth * lateral,
+        rotationY: obstacle.rotationY ?? sample.heading,
+      };
+    }
+    return {
+      x: obstacle.x ?? 0,
+      z: obstacle.z ?? 0,
+      rotationY: obstacle.rotationY ?? 0,
+    };
   }
 
   private buildVisuals(): void {
