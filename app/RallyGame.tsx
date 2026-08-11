@@ -71,9 +71,9 @@ function championshipTrackForRound(round: number): string {
 }
 
 const TRACK_CARD_COPY: Record<string, { title: string; description: string; accent: string }> = {
-  "track-01": { title: "FOREST CIRCUIT", description: "Jump · Drift · Smash shortcut", accent: "forest" },
-  "track-02": { title: "MOUNTAIN PASS", description: "Hairpins · Climb · Descent", accent: "mountain" },
-  "track-03": { title: "VOXEL BADLANDS", description: "Routes · Ruins · Destruction", accent: "badlands" },
+  "track-01": { title: "FOREST CIRCUIT", description: "Wide lines · Pickup chain · Smash", accent: "forest" },
+  "track-02": { title: "MOUNTAIN PASS", description: "Rock gates · Climb · Descent", accent: "mountain" },
+  "track-03": { title: "VOXEL BADLANDS", description: "Routes · Boost chain · Destruction", accent: "badlands" },
 };
 
 const VEHICLE_CARD_COPY: Record<RallyVehicleId, { title: string; description: string; accent: string }> = {
@@ -437,7 +437,7 @@ export default function Home() {
         </div>
 
         <div className="pedal-controls">
-          <span className="auto-drive-badge">AUTO DRIVE</span>
+          <span className="auto-drive-badge">AUTO ROAD FOLLOW</span>
           <button
             className={`pedal-button boost-button${stats.vehicle.boostActive ? " active" : ""}${stats.vehicle.boostCharges <= 0 ? " empty" : ""}`}
             onPointerDown={pressBoost}
@@ -536,7 +536,7 @@ export default function Home() {
                 <label className="settings-toggle"><input type="checkbox" checked={settings.debugTelemetry} onChange={(event) => updateSettings({ debugTelemetry: event.target.checked })} /> DEBUG TELEMETRY</label>
               </div>
               <label className="settings-range">CAMERA SENSITIVITY <input type="range" min="0.5" max="1.6" step="0.1" value={settings.cameraSensitivity} onChange={(event) => updateSettings({ cameraSensitivity: Number(event.target.value) })} /></label>
-              <label className="settings-range">RELATIVE STEERING <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
+              <label className="settings-range">RELATIVE STRAFE <input type="range" min="0.6" max="1.5" step="0.1" value={settings.touchSteeringSensitivity} onChange={(event) => updateSettings({ touchSteeringSensitivity: Number(event.target.value) })} /></label>
               <div className="settings-choice"><span>KEYBOARD STEERING</span><button className={settings.steeringDirection === "inverted" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "inverted" })}>INVERTED</button><button className={settings.steeringDirection === "normal" ? "selected" : ""} onClick={() => updateSettings({ steeringDirection: "normal" })}>NORMAL</button></div>
               <div className="settings-choice"><span>ROAD ASSIST <small>Strong: Road Follow + Lane Steering</small></span>{(["normal", "strong", "off"] as const).map((assist) => <button key={assist} className={settings.steeringAssist === assist ? "selected" : ""} onClick={() => updateSettings({ steeringAssist: assist })}>{assist.toUpperCase()}</button>)}</div>
               <div className="settings-choice"><span>GRAPHICS</span>{(["low", "normal", "high"] as const).map((quality) => <button key={quality} className={settings.graphicsQuality === quality ? "selected" : ""} onClick={() => updateSettings({ graphicsQuality: quality })}>{quality.toUpperCase()}</button>)}</div>
