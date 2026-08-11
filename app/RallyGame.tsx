@@ -34,7 +34,7 @@ const INITIAL_STATS: RallyStats = {
   ghostDelta: null,
   ghostState: "near",
   environmentVariant: "dry",
-  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0, roadAssistStrength: 0, edgePressure: 0, turnAheadStrength: 0, autoThrottle: 1, autoDrift: false, targetLane: 0, desiredLateralDistance: 0, crossTrackVelocity: 0, roadFollowSteer: 0, laneSteer: 0, headingAssist: 0, brakingDistance: 0, targetCornerSpeed: 0 },
+  telemetry: { speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, steer: 0, throttle: 0, brake: 0, grounded: true, surface: "road", drifting: false, driftGrade: "NONE", driftDuration: 0, boostEnergy: 0, boostActive: false, airTime: 0, roadAssistStrength: 0, edgePressure: 0, turnAheadStrength: 0, autoThrottle: 1, autoDrift: false, targetLane: 0, desiredLateralDistance: 0, crossTrackVelocity: 0, roadFollowSteer: 0, laneSteer: 0, headingAssist: 0, brakingDistance: 0, targetCornerSpeed: 0, strafe: 0, lateralTarget: 0, boostCharges: 2, boostTimeRemaining: 0 },
   mode: "time-attack",
   position: 1,
   positionChange: 0,
@@ -42,7 +42,7 @@ const INITIAL_STATS: RallyStats = {
   bestSplits: [],
   message: "STARTを押して出走",
   grounded: true,
-  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostActive: false, boostCount: 0, destructionCount: 0, lastDestructionKind: null, rewardMessage: "NONE", landingGrade: "NONE", landingCount: 0, grounded: true },
+  vehicle: { vehicleId: "compact", x: 0, y: 0, z: 0, heading: 0, speed: 0, lateralSpeed: 0, slipAngle: 0, drifting: false, groundedRatio: 1, airborne: false, collisionImpact: 0, bodyDamage: 0, smokeLevel: 0, driftGrade: "NONE", driftScore: 0, driftCount: 0, boostEnergy: 0, boostCharges: 2, maxBoostCharges: 4, boostTimeRemaining: 0, boostActive: false, boostCount: 0, pickupCount: 0, ramCount: 0, hoverBank: 0, destructionCount: 0, lastDestructionKind: null, rewardMessage: "NONE", landingGrade: "NONE", landingCount: 0, grounded: true },
   vehicleId: "compact",
   renderer: "webgl",
 };
@@ -274,7 +274,7 @@ export default function Home() {
 
   const pressBoost = (event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    if (stats.vehicle.boostEnergy <= 0.02) return;
+    if (stats.vehicle.boostCharges <= 0) return;
     const pointers = boostPointersRef.current;
     if (pointers.size === 0) {
       demoRef.current?.setBoost(true);
@@ -354,7 +354,7 @@ export default function Home() {
           </div>
           <div className="hud-card hud-boost">
             <span>BOOST</span>
-            <strong>{Math.round(stats.vehicle.boostEnergy * 100)}<small>%</small></strong>
+            <strong>×{stats.vehicle.boostCharges}<small> / {stats.vehicle.maxBoostCharges}</small></strong>
           </div>
           {stats.vehicle.destructionCount > 0 && <div className="hud-card hud-smash">
             <span>SMASH</span>
@@ -428,7 +428,7 @@ export default function Home() {
           aria-valuemax={1}
           aria-valuenow={0}
         >
-          <div className="steer-control" aria-hidden="true">SLIDE TO STEER</div>
+          <div className="steer-control" aria-hidden="true">SLIDE TO STRAFE</div>
           <div ref={steerGuideRef} className="steer-guide" aria-hidden="true">
             <span ref={steerGuideLineRef} className="steer-guide-line" />
             <span ref={steerGuideOriginRef} className="steer-guide-origin" />
@@ -439,15 +439,15 @@ export default function Home() {
         <div className="pedal-controls">
           <span className="auto-drive-badge">AUTO DRIVE</span>
           <button
-            className={`pedal-button boost-button${stats.vehicle.boostActive ? " active" : ""}${stats.vehicle.boostEnergy <= 0.02 ? " empty" : ""}`}
+            className={`pedal-button boost-button${stats.vehicle.boostActive ? " active" : ""}${stats.vehicle.boostCharges <= 0 ? " empty" : ""}`}
             onPointerDown={pressBoost}
             onPointerUp={releaseBoost}
             onPointerCancel={releaseBoost}
-            aria-label={`Boost ${Math.round(stats.vehicle.boostEnergy * 100)} percent`}
-            aria-disabled={stats.vehicle.boostEnergy <= 0.02}
+            aria-label={`Boost ${stats.vehicle.boostCharges} charges`}
+            aria-disabled={stats.vehicle.boostCharges <= 0}
           >
             <strong>BOOST</strong>
-            <small>{Math.round(stats.vehicle.boostEnergy * 100)}%</small>
+            <small>×{stats.vehicle.boostCharges}</small>
           </button>
         </div>
 
@@ -507,7 +507,7 @@ export default function Home() {
         )}
         {!settings.onboardingSeen && stats.phase === "ready" && <div className="tutorial-card">
           <strong>QUICK START</strong>
-          <span><b>STEER</b> touch anywhere on the left and slide · <b>DRIFT</b> slide farther and hold · <b>BOOST</b> use your right thumb</span>
+          <span><b>STRAFE</b> touch anywhere on the left and slide · <b>BOOST</b> use your right thumb</span>
           <button onClick={() => updateSettings({ onboardingSeen: true })}>GOT IT</button>
         </div>}
 
@@ -523,8 +523,8 @@ export default function Home() {
               <button onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button>
             </div>
             <div className="settings-content">
-              <p>アクセルは自動です。左側の好きな場所へ親指を置き、置いた地点から左右へスライドして曲がります。大きく倒して保持すると自動でドリフトします。</p>
-              <p>右親指の<b>BOOST</b>でエネルギーを使って加速します。ドリフト、ジャンプの着地、破壊でエネルギーを獲得できます。</p>
+              <p>前進と道路追従は自動です。左側の好きな場所へ親指を置き、置いた地点から左右へスライドしてコース内を横移動します。</p>
+              <p>右親指の<b>BOOST</b>を1回押すとチャージを1つ使って加速します。コース上の発光Pickupを取るとチャージが増えます。</p>
               <p>コース上の黄色いゲートを3つ通過してから、緑のSTART/GOALゲートへ戻ると1周クリアです。</p>
               <p className="settings-note">キーボードでは W / ↑ がアクセル、S / ↓ がブレーキ、A・D / ←・→ がステアリング。3D画面右側のドラッグでカメラを回せます。</p>
               <div className="settings-grid">
