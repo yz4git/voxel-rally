@@ -131,7 +131,12 @@ export class RallyAIDriver {
       targetZ = query.z;
       targetHeading = query.heading;
     }
-    const targetLateral = (targetX - this.car.position.x) * rightX + (targetZ - this.car.position.z) * rightZ;
+    let targetLateral = (targetX - this.car.position.x) * rightX + (targetZ - this.car.position.z) * rightZ;
+    if (this.car.isHoverMode) {
+      const roadRightX = query.tangentZ;
+      const roadRightZ = -query.tangentX;
+      targetLateral = (targetX - this.car.position.x) * roadRightX + (targetZ - this.car.position.z) * roadRightZ;
+    }
     const directTargetHeading = Math.atan2(targetX - this.car.position.x, targetZ - this.car.position.z);
     const headingError = angleDifference(checkpointApproach ? directTargetHeading : targetHeading, this.car.heading);
     let steer = clamp(
@@ -174,7 +179,11 @@ export class RallyAIDriver {
       // Avoid them decisively while keeping the shared RallyCar collision as
       // the final fallback if a line still clips a block.
       const avoidanceStrength = 0.9;
-      steer += obstacleSide >= 0 ? -avoidanceStrength : avoidanceStrength;
+      if (this.car.isHoverMode) {
+        targetLateral += obstacleSide >= 0 ? -query.roadHalfWidth * 0.42 : query.roadHalfWidth * 0.42;
+      } else {
+        steer += obstacleSide >= 0 ? -avoidanceStrength : avoidanceStrength;
+      }
     }
 
     for (const other of this.traffic) {
@@ -185,9 +194,15 @@ export class RallyAIDriver {
       if (forwardDistance <= 0 || forwardDistance > 10 || Math.abs(lateralDistance) > 3.5) continue;
       // Move to the open side of a nearby car. This creates a visible
       // overtake offset without changing either car's physical speed.
-      steer += lateralDistance >= 0
-        ? -this.profile.overtakeOffset * this.personality.overtakeRatio
-        : this.profile.overtakeOffset * this.personality.overtakeRatio;
+      if (this.car.isHoverMode) {
+        targetLateral += lateralDistance >= 0
+          ? -this.profile.overtakeOffset * this.personality.overtakeRatio
+          : this.profile.overtakeOffset * this.personality.overtakeRatio;
+      } else {
+        steer += lateralDistance >= 0
+          ? -this.profile.overtakeOffset * this.personality.overtakeRatio
+          : this.profile.overtakeOffset * this.personality.overtakeRatio;
+      }
       targetSpeed *= 0.94;
     }
 
@@ -195,7 +210,8 @@ export class RallyAIDriver {
     this.stuckTime = Math.abs(this.car.speed) < 1.5 && progressDelta < 0.01 ? this.stuckTime + delta : 0;
     this.lastProgress = query.progress;
     if (this.stuckTime > 1.2) {
-      steer = clamp(angleDifference(query.heading, this.car.heading) * 2.5);
+      if (this.car.isHoverMode) targetLateral = 0;
+      else steer = clamp(angleDifference(query.heading, this.car.heading) * 2.5);
       targetSpeed = this.profile.targetSpeed * this.personality.targetSpeedRatio * 0.8;
     }
     const needsRecovery = Math.abs(query.lateralDistance) > query.roadHalfWidth * 2
@@ -241,8 +257,9 @@ export class RallyAIDriver {
       && speed > 8;
     const boostWindow = straightWindow || destructionWindow || (jumpAhead && speed < 18 && desiredBrake < 0.08);
     const boostSkill = this.profile.boostUsage * this.personality.boostBias;
+    const availableBoost = this.car.isHoverMode ? this.car.boostCharges > 0 : this.car.boostEnergy > 0.18;
     const wantsBoost = this.car.boostActive || (
-      this.car.boostEnergy > 0.18
+      availableBoost
       && this.boostCooldown <= 0
       && boostSkill > 0.18
       && boostWindow
@@ -250,10 +267,14 @@ export class RallyAIDriver {
     );
     if (wantsBoost && !this.car.boostActive) this.boostCooldown = this.personality.boostCooldown;
     const response = clamp(delta / this.profile.reactionTime, 0.08, 1);
+    const desiredStrafe = this.car.isHoverMode
+      ? clamp(targetLateral / Math.max(1, query.roadHalfWidth - RALLY_CONFIG.vehicle.bodyWidth * 0.6))
+      : undefined;
     this.lastInput = {
       throttle: this.approach(this.lastInput.throttle, desiredThrottle, response),
       brake: this.approach(this.lastInput.brake, desiredBrake, response),
-      steer: this.approach(this.lastInput.steer, clamp(steer), response),
+      steer: this.car.isHoverMode ? 0 : this.approach(this.lastInput.steer, clamp(steer), response),
+      ...(desiredStrafe === undefined ? {} : { strafe: this.approach(this.lastInput.strafe ?? 0, desiredStrafe, response) }),
       boost: wantsBoost,
     };
     return this.lastInput;
