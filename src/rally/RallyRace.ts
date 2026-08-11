@@ -39,6 +39,7 @@ export class RallyRace {
   private readonly simulationClock = new RallyFixedStepClock();
   private steeringAssistMode: RallySteeringAssistMode = "off";
   private mobileArcadeInput = false;
+  private mobileStrafeInput = false;
   private appliedAssistSteer = 0;
   private outwardSteerHoldSeconds = 0;
   private targetLane = 0;
@@ -203,6 +204,13 @@ export class RallyRace {
     this.mobileArcadeInput = enabled;
   }
 
+  /** Enable the anti-gravity player control path without changing AI/classic input. */
+  setMobileStrafeInput(enabled: boolean): void {
+    this.mobileStrafeInput = enabled;
+    this.car.setHoverMode(enabled);
+    this.car.setBoostChargeMode(enabled);
+  }
+
   mobileDrivingContext(): RallyInputFrameContext {
     const current = this.track.queryAt(this.car.position.x, this.car.position.z, this.progressSegmentHint);
     const predicted = predictedTrackQuery(
@@ -356,14 +364,21 @@ export class RallyRace {
       predictedSpeed,
     );
     const upcomingTurn = this.track.upcomingTurnAt(current, predictedSpeed, this.car.boostActive || input.boost === true);
-    const laneInputEnabled = this.mobileArcadeInput && this.steeringAssistMode !== "off";
-    const requestedLane = laneInputEnabled ? Math.max(-1, Math.min(1, input.steer)) : 0;
+    const hoverMode = this.mobileStrafeInput && input.strafe !== undefined;
+    // Hover/AI participants still need their continuous lateral target when
+    // player Road Assist is set to OFF. OFF disables the helper forces; it must
+    // not turn a strafe input into a no-op.
+    const laneInputEnabled = hoverMode || (this.mobileArcadeInput && this.steeringAssistMode !== "off");
+    const requestedLane = laneInputEnabled
+      ? Math.max(-1, Math.min(1, hoverMode ? (input.strafe ?? 0) : input.steer))
+      : 0;
     const laneRate = this.steeringAssistMode === "strong" ? 3.8 : 4.8;
     const laneDelta = Math.max(-laneRate * delta, Math.min(laneRate * delta, requestedLane - this.targetLane));
     this.targetLane = Math.max(-1, Math.min(1, this.targetLane + laneDelta));
-    const shortcutIntent = this.isShortcutIntent(input.steer, current.progress);
+    const shortcutIntent = this.isShortcutIntent(hoverMode ? (input.strafe ?? 0) : input.steer, current.progress);
     const predictedSide = Math.sign(predicted.lateralDistance);
-    const outwardInput = predictedSide !== 0 && predictedSide * input.steer > 0.42 && Math.abs(input.steer) >= 0.72;
+    const outwardInputValue = hoverMode ? (input.strafe ?? 0) : input.steer;
+    const outwardInput = predictedSide !== 0 && predictedSide * outwardInputValue > 0.42 && Math.abs(outwardInputValue) >= 0.72;
     this.outwardSteerHoldSeconds = outwardInput
       ? Math.min(1, this.outwardSteerHoldSeconds + delta)
       : Math.max(0, this.outwardSteerHoldSeconds - delta * 2.5);
@@ -403,7 +418,7 @@ export class RallyRace {
     const outwardLateral = lateralSide !== 0 && lateralSide * crossTrackVelocity > 0.08;
     const roadRecovery = edgePressure > 0.62 && (outwardLateral || (!predicted.onRoad && outwardInput));
     const output = evaluateRallyRoadAssist({
-      playerSteer: input.steer,
+      playerSteer: hoverMode ? 0 : input.steer,
       throttle: input.throttle,
       lateralDistance: current.lateralDistance,
       roadHalfWidth: current.roadHalfWidth,
@@ -430,8 +445,15 @@ export class RallyRace {
       maxSpeed: this.car.definition.maxSpeed,
       mode: this.steeringAssistMode,
     });
-    this.roadAssistState = output;
-    this.autoDriftActive = this.mobileArcadeInput
+    const resolvedOutput = hoverMode && this.steeringAssistMode === "off"
+      ? {
+        ...output,
+        targetLane: requestedLane,
+        desiredLateralDistance: requestedLane * safeLaneHalfWidth(current.roadHalfWidth, RALLY_CONFIG.vehicle.bodyWidth / 2),
+      }
+      : output;
+    this.roadAssistState = resolvedOutput;
+    this.autoDriftActive = !hoverMode && this.mobileArcadeInput
       && input.brake >= 0.3
       && Math.abs(input.steer) >= 0.25
       && upcomingTurn.strength >= 0.18
@@ -441,18 +463,26 @@ export class RallyRace {
       : RALLY_STEERING_ASSIST_CONSTANTS.normalMaxStrength * 16;
     const maximumChange = assistRate * Math.max(0, delta);
     this.appliedAssistSteer += Math.max(-maximumChange, Math.min(maximumChange, output.assistSteer - this.appliedAssistSteer));
-    const preparedInput = output.assistSteer === 0
-      && output.playerSteerScale === 1
-      && output.autoThrottleScale === 1
-      && output.virtualBrake === 0
+    const preparedInput = hoverMode
+      ? {
+        ...input,
+        steer: 0,
+        strafe: requestedLane,
+        throttle: Math.max(0, Math.min(1, input.throttle * resolvedOutput.autoThrottleScale)),
+        brake: 0,
+      }
+      : resolvedOutput.assistSteer === 0
+      && resolvedOutput.playerSteerScale === 1
+      && resolvedOutput.autoThrottleScale === 1
+      && resolvedOutput.virtualBrake === 0
       ? input
       : {
         ...input,
-        steer: Math.max(-1, Math.min(1, input.steer * output.playerSteerScale + this.appliedAssistSteer)),
-        throttle: Math.max(0, Math.min(1, input.throttle * output.autoThrottleScale)),
-        brake: Math.max(input.brake, output.virtualBrake),
+        steer: Math.max(-1, Math.min(1, input.steer * resolvedOutput.playerSteerScale + this.appliedAssistSteer)),
+        throttle: Math.max(0, Math.min(1, input.throttle * resolvedOutput.autoThrottleScale)),
+        brake: Math.max(input.brake, resolvedOutput.virtualBrake),
       };
-    return { input: preparedInput, roadAssist: output };
+    return { input: preparedInput, roadAssist: resolvedOutput };
   }
 
   private isShortcutIntent(playerSteer: number, progress: number): boolean {
