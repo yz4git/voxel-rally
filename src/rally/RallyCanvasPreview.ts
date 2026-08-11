@@ -163,13 +163,14 @@ export class RallyCanvasPreview implements RallyDemoHandle {
     context.fillRect(0, 0, width, height);
     context.fillStyle = rallyThemeCss(visualTheme.terrain);
     context.fillRect(0, height * 0.48, width, height * 0.52);
-    const speedFactor = Math.max(0, Math.min(1, Math.abs(this.car.speed) / 28));
+    const speedFactor = Math.max(0, Math.min(1, Math.abs(this.car.speed) / 56));
     if (speedFactor > 0.42) {
       context.save();
       context.strokeStyle = rallyThemeCss(visualTheme.accent);
-      context.globalAlpha = (speedFactor - 0.36) * 0.22;
+      context.globalAlpha = Math.min(0.72, (speedFactor - 0.36) * (this.car.boostActive ? 0.5 : 0.22));
       context.lineWidth = 2;
-      for (let index = 0; index < 8; index += 1) {
+      const lineCount = this.car.boostActive ? 16 : 8;
+      for (let index = 0; index < lineCount; index += 1) {
         const side = index % 2 === 0 ? -1 : 1;
         const band = Math.floor(index / 2);
         const y = height * (0.32 + (band % 3) * 0.12);

@@ -579,7 +579,16 @@ export class RallyTrack {
     const searchRadius = radius ?? 0;
     const candidateCount = hintSegment === undefined ? this.segments : searchRadius * 2 + 1;
     for (let offset = 0; offset < candidateCount; offset += 1) {
-      const raw = hintSegment === undefined ? offset : hintSegment + offset - searchRadius;
+      // Search the hinted segment first, then expand in both directions. A
+      // sequential wrapped window used to inspect `hint - radius` first; at
+      // the start vertex that made the closing segment win an exact-distance
+      // tie over segment zero and flipped a hover racer backwards during the
+      // countdown. The centered order keeps temporal locality while the
+      // existing distance fallback still handles real jumps/teleports.
+      const localOffset = hintSegment === undefined
+        ? offset
+        : offset === 0 ? 0 : offset % 2 === 1 ? (offset + 1) / 2 : -(offset / 2);
+      const raw = hintSegment === undefined ? localOffset : hintSegment + localOffset;
       const index = (raw % this.segments + this.segments) % this.segments;
       const current = this.samples[index];
       const next = this.samples[(index + 1) % this.segments];

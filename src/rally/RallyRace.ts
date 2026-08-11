@@ -51,6 +51,9 @@ export class RallyRace {
     recommendedSpeed: RALLY_CONFIG.vehicle.maxSpeed,
   });
   private autoDriftActive = false;
+  /** Set after the final checkpoint so a fast hover lap can arm the finish
+   * line even when one fixed step skips across the narrow gate. */
+  private finishGateArmed = false;
 
   constructor(
     readonly track: RallyTrack,
@@ -100,6 +103,7 @@ export class RallyRace {
       recommendedSpeed: RALLY_CONFIG.vehicle.maxSpeed,
     });
     this.autoDriftActive = false;
+    this.finishGateArmed = false;
     this.simulationClock.reset();
     this.message = "READY";
   }
@@ -136,6 +140,7 @@ export class RallyRace {
       recommendedSpeed: RALLY_CONFIG.vehicle.maxSpeed,
     });
     this.autoDriftActive = false;
+    this.finishGateArmed = false;
     this.simulationClock.reset();
     this.message = "STARTを押して出走";
   }
@@ -253,12 +258,17 @@ export class RallyRace {
 
   /** Shared camera hint: keep the next physical road bend readable without
    * putting gameplay rules into either renderer. */
-  roadHeadingForCamera(): { heading: number; strength: number } {
+  roadHeadingForCamera(): { heading: number; strength: number; centerX: number; centerZ: number; aheadX: number; aheadZ: number } {
     const current = this.track.queryAt(this.car.position.x, this.car.position.z, this.progressSegmentHint);
     const turn = this.track.upcomingTurnAt(current, Math.abs(this.car.speed), this.car.boostActive);
+    const ahead = this.track.sampleAtDistance(current.distance + Math.max(12, Math.abs(this.car.speed) * (this.car.boostActive ? 0.82 : 0.62)));
     return {
       heading: turn.targetHeading ?? current.heading,
       strength: turn.strength,
+      centerX: current.x,
+      centerZ: current.z,
+      aheadX: ahead.x,
+      aheadZ: ahead.z,
     };
   }
 
@@ -286,7 +296,6 @@ export class RallyRace {
     const active = this.phase === "racing";
     const previousX = this.previousX;
     const previousZ = this.previousZ;
-    const previousProgress = this.progress;
     const prepared = active ? this.applySteeringAssist(input, delta) : { input, roadAssist: undefined };
     this.car.update(prepared.input, delta, active, prepared.roadAssist);
     if (!active) return;
@@ -307,15 +316,21 @@ export class RallyRace {
     }
     const signedVelocity = this.car.velocity.x * query.tangentX + this.car.velocity.z * query.tangentZ;
     this.wrongWay = Math.abs(this.car.speed) > RALLY_CONFIG.race.wrongWaySpeed && signedVelocity < -1;
+    if (this.nextCheckpoint === this.track.checkpoints.length && this.progress > 0.72) {
+      this.finishGateArmed = true;
+    }
     const next = this.track.sampleCheckpoint(this.nextCheckpoint);
     const crossing = this.crossedGate(previousX, previousZ, this.car.position.x, this.car.position.z, next);
     const finishProgressWrap = this.nextCheckpoint === this.track.checkpoints.length
-      && previousProgress > 0.9
-      && this.progress < 0.1
-      && signedVelocity > 0
-      && this.withinGate(this.car.position.x, this.car.position.z, next);
+      && this.finishGateArmed
+      && this.progress < 0.35
+      // At hover-racer speeds a fixed gate radius is less reliable than the
+      // canonical progress wrap.  Checkpoint order has already been verified;
+      // accepting the physical loop crossing here prevents a fast racer from
+      // missing the finish line between fixed samples.
+      && signedVelocity > -1;
     if (crossing.crossed || finishProgressWrap) {
-      if (!crossing.forward) {
+      if (!crossing.forward && !finishProgressWrap) {
         this.missedCheckpoint = true;
         this.message = "MISS CHECKPOINT";
       } else if (this.nextCheckpoint < this.track.checkpoints.length) {

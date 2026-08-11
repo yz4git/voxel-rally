@@ -119,7 +119,7 @@ export class RallyAIDriver {
       targetHeading = Math.atan2(shortcut.exitX - shortcut.entryX, shortcut.exitZ - shortcut.entryZ);
     }
     const pickup = this.car.isHoverMode && !shortcut
-      ? this.track.pickupAhead(query.progress, Math.max(24, Math.min(46, Math.abs(this.car.speed) * 1.9)), this.car.pickupOwnerId)
+      ? this.track.pickupAhead(query.progress, Math.max(72, Math.min(132, 72 + Math.abs(this.car.speed) * 2.3)), this.car.pickupOwnerId)
       : null;
     if (pickup && (this.personality.pickupBias ?? 0) > 0.35) {
       // Pickup collection is a lateral race decision. Keep the shared road
@@ -167,9 +167,18 @@ export class RallyAIDriver {
     // physics brakes before the vehicle runs wide.
     targetSpeed *= Math.max(0.5, 1 - Math.abs(headingError) * 0.45);
     if (outsideRoad && !shortcut) targetSpeed *= severeOffRoad ? 0.48 : 0.72;
-    if (checkpointApproach) targetSpeed = Math.min(targetSpeed, 8.5);
-    if (query.surface === "grass") targetSpeed *= 0.72;
-    else if (query.surface === "gravel") targetSpeed *= 0.86;
+    // Hover gates are wide progress markers, not hairpins. The classic
+    // driver may crawl into a checkpoint to line up a narrow wheel gate, but
+    // slowing a hover racer to 8.5 m/s creates an artificial stop before the
+    // next gate and destroys the high-speed rhythm.
+    if (checkpointApproach && !this.car.isHoverMode) targetSpeed = Math.min(targetSpeed, 8.5);
+    // Hover racers skim above the surface. Surface identity still drives
+    // visuals/audio, but classic rally slowdown would erase pickup and
+    // strafe decisions.
+    if (!this.car.isHoverMode) {
+      if (query.surface === "grass") targetSpeed *= 0.72;
+      else if (query.surface === "gravel") targetSpeed *= 0.86;
+    }
 
     const obstacle = this.track.staticColliderAhead(
       this.car.position.x,

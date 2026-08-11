@@ -55,6 +55,10 @@ const RELATIVE_STEERING_DEAD_ZONE_PX = 8;
 const RELATIVE_STEERING_FULL_DISTANCE_PX = 96;
 const RELATIVE_STEERING_CURVE = 1.25;
 const RELATIVE_TOUCH_STEERING_DIRECTION = -1;
+// Mobile hover strafe intentionally uses the opposite thumb mapping from the
+// legacy wheel-steering gesture.  Keep this at the touch boundary so the
+// keyboard, AI and physics coordinate conventions remain unchanged.
+const RELATIVE_STRAFE_DIRECTION = -1;
 const AUTO_DRIFT_STEER_THRESHOLD = 0.75;
 const AUTO_DRIFT_EXIT_STEER = 0.24;
 const AUTO_DRIFT_HOLD_SECONDS = 0.14;
@@ -114,9 +118,9 @@ export function relativeTouchSteeringValue(
 }
 
 /**
- * Hover-racer input keeps the physical screen direction: slide left to move
- * left and slide right to move right. The legacy touch-steering inversion is
- * intentionally not reused for this control mode.
+ * Hover-racer input reverses only the mobile relative strafe gesture.  This is
+ * the user-facing thumb mapping; it must not leak into keyboard, AI or world
+ * axis calculations.
  */
 export function relativeStrafeValue(
   displacementX: number,
@@ -124,7 +128,8 @@ export function relativeStrafeValue(
   fullDistancePx = RELATIVE_STEERING_FULL_DISTANCE_PX,
   curveExponent = RELATIVE_STEERING_CURVE,
 ): number {
-  return relativeSteeringValue(displacementX, deadZonePx, fullDistancePx, curveExponent);
+  const value = relativeSteeringValue(displacementX, deadZonePx, fullDistancePx, curveExponent);
+  return value === 0 ? 0 : RELATIVE_STRAFE_DIRECTION * value;
 }
 
 /** Use CSS pixels and a bounded viewport ratio so landscape phones get a
@@ -478,6 +483,7 @@ export const RALLY_INPUT_CONSTANTS = {
   relativeStrafeValue,
   relativeSteeringCurve: RELATIVE_STEERING_CURVE,
   relativeTouchSteeringDirection: RELATIVE_TOUCH_STEERING_DIRECTION,
+  relativeStrafeDirection: RELATIVE_STRAFE_DIRECTION,
   relativeSteeringViewportRatio: 0.14,
   autoDriftSteerThreshold: AUTO_DRIFT_STEER_THRESHOLD,
   autoDriftHoldSeconds: AUTO_DRIFT_HOLD_SECONDS,

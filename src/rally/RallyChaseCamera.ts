@@ -40,7 +40,14 @@ export class RallyChaseCamera {
   setSensitivity(value: number): void { this.sensitivity = clamp(value, 0.5, 1.6); }
   setShakeEnabled(enabled: boolean): void { this.shakeEnabled = enabled; }
 
-  update(car: RallyCar, deltaSeconds: number, roadHint?: { heading: number; strength: number }): void {
+  update(car: RallyCar, deltaSeconds: number, roadHint?: {
+    heading: number;
+    strength: number;
+    centerX?: number;
+    centerZ?: number;
+    aheadX?: number;
+    aheadZ?: number;
+  }): void {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
     this.elapsed += delta;
     this.returnDelay = Math.max(0, this.returnDelay - delta);
@@ -49,7 +56,7 @@ export class RallyChaseCamera {
       this.pitch = approach(this.pitch, 0.28, delta * 0.28);
     }
 
-    const speedFactor = Math.min(1, Math.abs(car.speed) / 28);
+    const speedFactor = Math.min(1, Math.abs(car.speed) / 56);
     const speedChange = delta > 0 ? (Math.abs(car.speed) - this.previousSpeed) / delta : 0;
     this.previousSpeed = Math.abs(car.speed);
     const accelerationPull = clamp(speedChange * 0.025, -0.65, 0.9);
@@ -69,21 +76,37 @@ export class RallyChaseCamera {
     // The hover racer needs a little more reaction distance than the old
     // wheel-steering camera: pickups, voxel walls, and traffic are lateral
     // decisions, so they must enter the frame before the player reaches them.
-    const distance = 9.6 + speedFactor * 4.2 + accelerationPull + (car.drifting ? 0.8 : 0)
-      + (hoverMode ? 2.1 + speedFactor * 1.8 : 0);
-    const height = 4.2 + speedFactor * 1.6 + (hoverMode ? 0.35 : 0);
+    const boostPullback = car.boostActive ? 4.2 : 0;
+    const distance = 12 + speedFactor * 4 + accelerationPull + boostPullback + (car.drifting ? 0.8 : 0)
+      + (hoverMode ? 1.2 : 0);
+    const height = 4.35 + speedFactor * 1.35 + (hoverMode ? 0.2 : 0) - (car.boostActive ? 0.18 : 0);
     this.desiredPosition.set(
       car.position.x - this.forward.x * distance,
       car.position.y + height + Math.sin(this.pitch) * 2,
       car.position.z - this.forward.z * distance,
     );
-    const lookAhead = 3.1 + speedFactor * 2.8 + clamp(speedChange * 0.015, -0.35, 0.6)
-      + (hoverMode ? 2.4 + speedFactor * 3.4 : 0);
+    const lookAheadSeconds = car.boostActive ? 0.82 : 0.62;
+    const lookAhead = Math.max(8, Math.abs(car.speed) * lookAheadSeconds)
+      + clamp(speedChange * 0.015, -0.35, 0.8)
+      + (hoverMode ? 4.5 : 0);
+    const roadCenterX = roadHint?.centerX ?? car.position.x;
+    const roadCenterZ = roadHint?.centerZ ?? car.position.z;
+    const aheadX = roadHint?.aheadX ?? (roadCenterX + sinHeading * lookAhead);
+    const aheadZ = roadHint?.aheadZ ?? (roadCenterZ + cosHeading * lookAhead);
+    // Keep the physical road corridor stable in frame while allowing strafe
+    // to visibly move the racer across it.  This avoids the old 100% player
+    // follow that made every lane look like the screen center.
+    const anchorX = car.isHoverMode ? roadCenterX * 0.68 + car.position.x * 0.32 : car.position.x;
+    const anchorZ = car.isHoverMode ? roadCenterZ * 0.68 + car.position.z * 0.32 : car.position.z;
     this.desiredTarget.set(
-      car.position.x + sinHeading * lookAhead + car.velocity.x * (car.drifting ? 0.11 : 0.035),
+      aheadX + car.velocity.x * (car.drifting ? 0.11 : 0.035),
       car.position.y + 1.1 + Math.sin(this.pitch) * 1.8,
-      car.position.z + cosHeading * lookAhead + car.velocity.z * (car.drifting ? 0.11 : 0.035),
+      aheadZ + car.velocity.z * (car.drifting ? 0.11 : 0.035),
     );
+    if (car.isHoverMode) {
+      this.desiredPosition.x += (anchorX - car.position.x) * 0.35;
+      this.desiredPosition.z += (anchorZ - car.position.z) * 0.35;
+    }
     const shake = this.shakeEnabled ? Math.min(1, car.landingImpact + car.collisionImpact) : 0;
     this.desiredPosition.x += Math.sin(this.elapsed * 67) * shake * 0.12;
     this.desiredPosition.y += Math.cos(this.elapsed * 53) * shake * 0.07;
@@ -96,6 +119,11 @@ export class RallyChaseCamera {
       this.position.lerp(this.desiredPosition, blend);
       this.target.lerp(this.desiredTarget, blend);
     }
-    this.fov = clamp(58 + speedFactor * 13 + clamp(speedChange * 0.02, -1.2, 1.8), 55, 72);
+    this.fov = clamp(
+      (car.boostActive ? 72 : 58) + speedFactor * (car.boostActive ? 10 : 11)
+        + clamp(speedChange * 0.02, -1.2, 2.2),
+      55,
+      car.boostActive ? 82 : 70,
+    );
   }
 }

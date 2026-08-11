@@ -18,8 +18,11 @@ const HALF_BODY_WIDTH = RALLY_CONFIG.vehicle.bodyWidth / 2;
 const HALF_BODY_LENGTH = RALLY_CONFIG.vehicle.bodyLength / 2;
 const VISUAL_WHEEL_RADIUS = RALLY_VEHICLES.compact.visual.wheelRadius;
 const BOOST_DRAIN_PER_SECOND = 0.42;
-const BOOST_ACCELERATION_MULTIPLIER = 1.42;
-const BOOST_TOP_SPEED_RATIO = 1.18;
+const BOOST_ACCELERATION_MULTIPLIER = 2.05;
+const BOOST_TOP_SPEED_RATIO = 1.4;
+const BOOST_SPEED_KICK = RALLY_CONFIG.vehicle.boostSpeedKick;
+const BOOST_MAX_ACCUMULATED_TIME = RALLY_CONFIG.vehicle.boostMaxAccumulatedTime;
+const BOOST_CHAIN_WINDOW = RALLY_CONFIG.vehicle.boostChainWindow;
 
 export interface RallySuspensionState {
   averageGround: number;
@@ -164,8 +167,14 @@ export class RallyCar {
 
   reset(): void {
     const start = this.track.sampleCheckpoint(this.track.checkpoints.length);
+    // The race query uses the physical segment chord as its canonical tangent.
+    // At distance zero a Catmull-Rom sample's centered derivative can point
+    // toward the closing segment instead, which is especially visible on a
+    // wide hover track with a long opening straight. Start from the same
+    // tangent the simulation will use on its first fixed step.
+    const startQuery = this.track.queryAt(start.x, start.z);
     this.position.set(start.x, start.y + CAR_HEIGHT + (this.hoverMode ? RALLY_CONFIG.vehicle.hoverHeight : 0), start.z);
-    this.heading = start.heading;
+    this.heading = startQuery.heading;
     this.speed = 0;
     this.forwardVelocity = 0;
     this.lateralVelocity = 0;
@@ -220,7 +229,10 @@ export class RallyCar {
     this.landingTimer = 0;
     this.velocity.set(0, 0, 0);
     this.grounded = true;
-    this.nearestSegmentHint = 0;
+    // Keep the first local search window away from the closing segment. Both
+    // segments share the start vertex, and a wrapped hint window otherwise
+    // picks the closing tangent on the first countdown frame.
+    this.nearestSegmentHint = Math.min(this.track.segments - 1, 6);
     this.lastTrackProgress = 0;
     this.lastSafeTransform.x = this.position.x;
     this.lastSafeTransform.y = this.position.y;
@@ -244,9 +256,17 @@ export class RallyCar {
     if (this.boostChargeMode || hoverMode) {
       const boostPressed = active && input.boost === true && throttle > 0.02;
       if (boostPressed && !this.boostInputHeld && this.consumeBoostCharge()) {
+        const isChainActivation = this.boostActive || this.boostChainTimer > 0;
         this.boostActive = true;
-        this.boostTimeRemaining = RALLY_CONFIG.vehicle.boostDuration;
+        this.boostTimeRemaining = Math.min(
+          BOOST_MAX_ACCUMULATED_TIME,
+          (isChainActivation ? this.boostTimeRemaining : 0) + RALLY_CONFIG.vehicle.boostDuration,
+        );
         this.boostCount += 1;
+        this.boostChainCount = isChainActivation ? Math.min(9, this.boostChainCount + 1) : 1;
+        this.boostChainTimer = BOOST_CHAIN_WINDOW;
+        const boostCap = this.definition.maxSpeed * BOOST_TOP_SPEED_RATIO;
+        this.forwardVelocity = Math.min(boostCap, Math.max(0, this.forwardVelocity) + BOOST_SPEED_KICK);
       }
       this.boostInputHeld = boostPressed;
       if (this.boostActive) {
@@ -331,7 +351,8 @@ export class RallyCar {
     let rightZ = -Math.sin(this.heading);
     if (hoverMode) {
       // Hover racers follow the physical road tangent automatically. The
-      // touch value is a continuous lateral target, never a wheel angle.
+      // touch value is a continuous velocity command, never a wheel angle or
+      // a lane target. Neutral therefore holds the current lateral position.
       const targetHeading = roadAssist && (Math.abs(roadAssist.roadFollowSteer) + Math.abs(roadAssist.headingAssist) > 0.001)
         ? roadAssist.targetHeading
         : currentQuery.heading;
@@ -355,28 +376,32 @@ export class RallyCar {
       // sharp bend. The public assist query still uses world-space velocity;
       // this internal state transition keeps that velocity physically stable
       // while the road frame turns beneath it.
-      const currentCrossTrack = this.lateralVelocity;
       const safeHalfWidth = hoverSafeHalfWidth(currentQuery.roadHalfWidth, this.definition.visual.bodyWidth / 2, RALLY_CONFIG.vehicle.hoverBoundaryMargin);
-      const requestedLateral = roadAssist?.desiredLateralDistance ?? strafe * safeHalfWidth;
-      const normalizedTarget = Math.max(-1, Math.min(1, requestedLateral / Math.max(0.5, safeHalfWidth)));
-      this.lateralTarget = normalizedTarget;
+      this.lateralTarget = strafe;
       const edgeRatio = Math.min(1, Math.abs(currentQuery.lateralDistance) / Math.max(0.5, safeHalfWidth));
       const edgePressure = Math.max(0, Math.min(1, (edgeRatio - 0.62) / 0.38));
       const maxStrafeSpeed = RALLY_CONFIG.vehicle.hoverMaxStrafeSpeed * Math.max(0.82, this.definition.handling);
       const currentSide = Math.sign(currentQuery.lateralDistance);
-      const laneError = requestedLateral - currentQuery.lateralDistance;
-      // The target is a position in the road frame, not a permanent velocity.
-      // This keeps a selected left/right line stable instead of sliding forever
-      // and gives the boundary a real return force when the player overshoots.
-      let desiredCrossTrack = Math.max(-maxStrafeSpeed, Math.min(maxStrafeSpeed,
-        laneError * (RALLY_CONFIG.vehicle.hoverLateralPositionGain
-          + edgePressure * RALLY_CONFIG.vehicle.hoverBoundaryRecoveryGain)));
+      let desiredCrossTrack = strafe * maxStrafeSpeed;
       const outwardTarget = currentSide !== 0 && currentSide * desiredCrossTrack > 0;
       if (outwardTarget) desiredCrossTrack *= 1 - edgePressure * 0.86;
+      // A hover racer should not be able to keep accelerating through the
+      // soft boundary while the thumb is still held outward. Once the safe
+      // envelope is under pressure, convert that outward command into a
+      // bounded return velocity. This is still velocity control (no lane
+      // teleport or center snap), and the player can immediately choose a new
+      // line after re-entering the road.
+      const outwardInput = currentSide !== 0 && currentSide * strafe > 0;
+      if (outwardInput && edgePressure > 0.55) {
+        desiredCrossTrack = -currentSide * maxStrafeSpeed * (0.28 + edgePressure * 0.5);
+      }
+      const lateralResponse = Math.abs(strafe) > 0.02
+        ? RALLY_CONFIG.vehicle.hoverLateralAcceleration * Math.max(0.82, this.definition.handling)
+        : RALLY_CONFIG.vehicle.hoverLateralDeceleration;
       let crossTrack = approach(
-        currentCrossTrack,
+        this.lateralVelocity,
         desiredCrossTrack,
-        RALLY_CONFIG.vehicle.hoverLateralAcceleration * Math.max(0.82, this.definition.handling) * delta,
+        lateralResponse * delta,
       );
       const outwardMotion = currentSide !== 0 && currentSide * crossTrack > 0;
       if (outwardMotion && roadAssist && roadAssist.lateralVelocityScale < 0.9999) {
@@ -525,7 +550,10 @@ export class RallyCar {
       ? 1
       : this.definition.offRoadSpeedRatio / RALLY_VEHICLES.compact.offRoadSpeedRatio;
     const surfaceSpeedRatio = Math.min(1, surfaceProfile.speedRatio * vehicleSurfaceRatio);
-    if (surfaceSpeedRatio < 1) {
+    // Hover racers skim over the surface.  Dirt, gravel and mud still feed
+    // visual/audio effects, but the old rally speed penalties would erase the
+    // high-speed strafe gameplay.
+    if (!hoverMode && surfaceSpeedRatio < 1) {
       this.forwardVelocity = approach(
         this.forwardVelocity,
         this.forwardVelocity * surfaceSpeedRatio,
@@ -610,11 +638,7 @@ export class RallyCar {
       if (pickup && this.track.collectPickup(pickup.id, this.pickupOwnerId)) {
         this.addBoostCharge(1);
         this.pickupCount += 1;
-        this.boostChainCount = this.boostChainTimer > 0 || this.boostActive
-          ? Math.min(9, this.boostChainCount + 1)
-          : 1;
-        this.boostChainTimer = 2.8;
-        this.rewardMessage = this.boostChainCount >= 2 ? "BOOST CHAIN" : "BOOST +1";
+        this.rewardMessage = "BOOST +1";
         this.rewardTimer = 0.9;
       }
     }
@@ -1168,4 +1192,7 @@ export const RALLY_CAR_CONSTANTS = {
   boostDrainPerSecond: BOOST_DRAIN_PER_SECOND,
   boostAccelerationMultiplier: BOOST_ACCELERATION_MULTIPLIER,
   boostTopSpeedRatio: BOOST_TOP_SPEED_RATIO,
+  boostSpeedKick: BOOST_SPEED_KICK,
+  boostMaxAccumulatedTime: BOOST_MAX_ACCUMULATED_TIME,
+  boostChainWindow: BOOST_CHAIN_WINDOW,
 };

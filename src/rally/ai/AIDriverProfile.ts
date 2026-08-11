@@ -19,7 +19,7 @@ export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverP
   easy: {
     id: "easy",
     lookAhead: 8,
-    targetSpeed: 19,
+    targetSpeed: 31,
     steerGain: 1.7,
     lateralGain: 0.07,
     brakingMargin: 3.5,
@@ -35,7 +35,7 @@ export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverP
   normal: {
     id: "normal",
     lookAhead: 11,
-    targetSpeed: 23,
+    targetSpeed: 36,
     steerGain: 2.05,
     lateralGain: 0.09,
     brakingMargin: 2.5,
@@ -51,7 +51,7 @@ export const RALLY_AI_PROFILES: Readonly<Record<AIDriverProfile["id"], AIDriverP
   hard: {
     id: "hard",
     lookAhead: 14,
-    targetSpeed: 26,
+    targetSpeed: 40,
     steerGain: 2.35,
     lateralGain: 0.11,
     brakingMargin: 1.8,

@@ -257,7 +257,7 @@ export class RallyWebGLDemo implements RallyDemoHandle {
       this.effects.update(this.car, this.race.nextCheckpoint, delta);
       this.audio.update(this.car, this.race.phase, delta, this.race.nextCheckpoint);
       this.updateCamera(delta);
-      this.speedLines.update(this.car.speed);
+      this.speedLines.update(this.car.speed, this.car.boostActive, this.car.boostChainCount);
       this.renderer.render(this.scene, this.camera);
       this.statsTimer += delta;
       if (this.statsTimer >= 0.2) {

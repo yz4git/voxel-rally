@@ -236,9 +236,9 @@ test("Voxel Badlands exposes safe, fast, and destruction route choices", () => {
   assert.ok(kinds.includes("jump"));
   assert.ok(kinds.includes("off-road"));
   assert.equal(track.shortcutZones.length, 3);
-  assert.equal(
-    track.obstacles.filter((obstacle) => obstacle.destructible && obstacle.kind !== "safety-block").length,
-    5,
+  assert.ok(
+    track.obstacles.filter((obstacle) => obstacle.destructible && obstacle.kind !== "safety-block").length >= 10,
+    "Badlands keeps a dense set of destructible gameplay obstacles",
   );
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "normal"));
   assert.ok(track.routeGraph?.edges.some((edge) => edge.kind === "jump"));

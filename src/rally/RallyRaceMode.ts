@@ -99,18 +99,19 @@ export class RallyRaceMode {
     this.playerPositionChange = 0;
     this.playerPositionChangeTimer = 0;
     const start = this.track.sampleCheckpoint(this.track.checkpoints.length);
-    const sideX = -start.tangentZ;
-    const sideZ = start.tangentX;
+    const startQuery = this.track.queryAt(start.x, start.z);
+    const sideX = -startQuery.tangentZ;
+    const sideZ = startQuery.tangentX;
     this.participants.forEach((participant, index) => {
       if (index === 0) return;
       const lane = index % 2 === 0 ? -1.5 : 1.5;
       const distanceBack = 3.8 * Math.ceil(index / 2);
       participant.car.position.set(
-        start.x - start.tangentX * distanceBack + sideX * lane,
+        start.x - startQuery.tangentX * distanceBack + sideX * lane,
         start.y + 0.62 + RALLY_CONFIG.vehicle.hoverHeight,
-        start.z - start.tangentZ * distanceBack + sideZ * lane,
+        start.z - startQuery.tangentZ * distanceBack + sideZ * lane,
       );
-      participant.car.heading = start.heading;
+      participant.car.heading = startQuery.heading;
     });
     this.updatePositions();
   }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { RallyGraphicsQuality } from "./RallySettings";
 
-const MAX_SPEED_LINES = 12;
+const MAX_SPEED_LINES = 32;
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -22,6 +22,7 @@ export class RallySpeedLines {
   private readonly lines: THREE.LineSegments;
   private enabled = true;
   private intensity = 1;
+  private activeLineCount = 0;
 
   constructor() {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
@@ -38,20 +39,25 @@ export class RallySpeedLines {
     if (!this.enabled) this.material.opacity = 0;
   }
 
-  update(speed: number): void {
-    const speedFactor = clamp(Math.abs(speed) / 28, 0, 1);
+  update(speed: number, boostActive = false, boostChain = 0): void {
+    const speedFactor = clamp(Math.abs(speed) / 56, 0, 1);
     if (!this.enabled || speedFactor < 0.42) {
       this.material.opacity = 0;
+      this.activeLineCount = 0;
+      this.geometry.setDrawRange(0, 0);
       return;
     }
-    this.material.opacity = (speedFactor - 0.36) * 0.22 * this.intensity;
-    for (let index = 0; index < MAX_SPEED_LINES; index += 1) {
+    const chainBonus = Math.min(8, Math.max(0, Math.floor(boostChain)) * 2);
+    this.activeLineCount = boostActive ? Math.min(MAX_SPEED_LINES, 24 + chainBonus) : 12;
+    const presentationFactor = boostActive ? 1.55 + Math.min(0.28, Math.max(0, boostChain) * 0.04) : 1;
+    this.material.opacity = Math.min(0.72, (speedFactor - 0.36) * 0.32 * this.intensity * presentationFactor);
+    for (let index = 0; index < this.activeLineCount; index += 1) {
       const side = index % 2 === 0 ? -1 : 1;
       const band = Math.floor(index / 2);
-      const y = -1.05 + (band % 3) * 0.72;
-      const outer = 1.55 + (band % 2) * 0.32;
+      const y = -1.05 + (band % 8) * 0.32;
+      const outer = 1.45 + (band % 4) * 0.26;
       const startX = side * outer;
-      const endX = side * (outer - (0.12 + speedFactor * 0.52));
+      const endX = side * (outer - (0.12 + speedFactor * (boostActive ? 0.86 : 0.52)));
       const start = index * 6;
       this.positions[start] = startX;
       this.positions[start + 1] = y;
@@ -60,8 +66,12 @@ export class RallySpeedLines {
       this.positions[start + 4] = y + (band % 2 === 0 ? 0.02 : -0.02);
       this.positions[start + 5] = this.positions[start + 2] - 0.05;
     }
+    this.geometry.setDrawRange(0, this.activeLineCount * 2);
     (this.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   }
+
+  get activeCount(): number { return this.activeLineCount; }
+  get boostPresentation(): boolean { return this.activeLineCount > 12; }
 
   dispose(): void {
     this.geometry.dispose();
