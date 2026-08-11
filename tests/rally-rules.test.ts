@@ -1193,6 +1193,24 @@ test("chase camera follows speed, drift, and impact state", () => {
   track.dispose();
 });
 
+test("hover chase camera gives lateral hazards more reaction distance", () => {
+  const track = new RallyTrack();
+  const classicCar = new RallyCar(track);
+  const hoverCar = new RallyCar(track);
+  hoverCar.setHoverMode(true);
+  classicCar.speed = hoverCar.speed = 28;
+  classicCar.forwardVelocity = hoverCar.forwardVelocity = 28;
+  const classicCamera = new RallyChaseCamera();
+  const hoverCamera = new RallyChaseCamera();
+  classicCamera.update(classicCar, 1 / 60);
+  hoverCamera.update(hoverCar, 1 / 60, { heading: hoverCar.heading, strength: 0.8 });
+  assert.ok(hoverCamera.position.distanceTo(hoverCar.position) > classicCamera.position.distanceTo(classicCar.position));
+  assert.ok(hoverCamera.target.distanceTo(hoverCar.position) > classicCamera.target.distanceTo(classicCar.position));
+  classicCar.dispose();
+  hoverCar.dispose();
+  track.dispose();
+});
+
 test("speed sensation stays bounded and activates only at racing speed", () => {
   const track = new RallyTrack();
   const car = new RallyCar(track);
