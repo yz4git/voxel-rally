@@ -1,4 +1,5 @@
 import type { RallyTrackQuery } from "./RallyTrack";
+import { RALLY_CONFIG } from "./RallyConfig";
 
 export type RallySteeringAssistMode = "off" | "normal" | "strong";
 
@@ -130,7 +131,7 @@ export function predictedTrackQuery(
   boostActive: boolean,
   speed = Math.hypot(velocityX, velocityZ),
 ): RallyTrackQuery {
-  const speedRatio = clamp(Math.abs(finite(speed, 0)) / 28, 0, 1);
+  const speedRatio = clamp(Math.abs(finite(speed, 0)) / RALLY_CONFIG.vehicle.maxSpeed, 0, 1);
   const lookAheadTime = boostActive ? 0.55 + speedRatio * 0.2 : 0.25 + speedRatio * 0.3;
   return queryAt(
     positionX + finite(velocityX, 0) * lookAheadTime,

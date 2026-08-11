@@ -6,6 +6,7 @@ import { rallyDestructionProfile, type RallyDestructionKind } from "./RallyDestr
 
 const MAX_PARTICLES = 96;
 const MAX_SKID_MARKS = 72;
+const MAX_BOOST_TRAIL = 24;
 type ParticleKind = "dust" | "smoke" | "spray" | "fragment";
 
 export class RallyEffects {
@@ -25,6 +26,17 @@ export class RallyEffects {
   private readonly skidGeometry = new THREE.BufferGeometry();
   private readonly skidLines: THREE.LineSegments;
   private readonly skidMaterial: THREE.LineBasicMaterial;
+  private readonly boostTrailPositions = new Float32Array(MAX_BOOST_TRAIL * 2 * 3);
+  private readonly boostTrailLife = new Float32Array(MAX_BOOST_TRAIL);
+  private readonly boostTrailGeometry = new THREE.BufferGeometry();
+  private readonly boostTrailMaterial = new THREE.LineBasicMaterial({
+    color: 0x8cf5ff,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    depthTest: false,
+  });
+  private readonly boostTrailLines: THREE.LineSegments;
   private cursor = 0;
   private skidCursor = 0;
   private emissionTimer = 0;
@@ -36,6 +48,8 @@ export class RallyEffects {
   private previousShortcutBreak = 0;
   private effectScale = 1;
   private destructionPulse = 0;
+  private boostTrailCursor = 0;
+  private boostTrailTimer = 0;
   private readonly destructionRing: THREE.Mesh;
   private readonly destructionRingMaterial: THREE.MeshBasicMaterial;
 
@@ -55,6 +69,11 @@ export class RallyEffects {
     this.skidLines = new THREE.LineSegments(this.skidGeometry, this.skidMaterial);
     this.skidGeometry.setDrawRange(0, MAX_SKID_MARKS * 2);
     this.group.add(this.skidLines);
+    this.boostTrailGeometry.setAttribute("position", new THREE.BufferAttribute(this.boostTrailPositions, 3));
+    this.boostTrailLines = new THREE.LineSegments(this.boostTrailGeometry, this.boostTrailMaterial);
+    this.boostTrailLines.frustumCulled = false;
+    this.boostTrailLines.renderOrder = 5;
+    this.group.add(this.boostTrailLines);
     this.destructionRingMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
     this.destructionRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.42, 8), this.destructionRingMaterial);
     this.destructionRing.rotation.x = -Math.PI / 2;
@@ -66,11 +85,19 @@ export class RallyEffects {
       this.skidPositions[index * 6 + 1] = -100;
       this.skidPositions[index * 6 + 4] = -100;
     }
+    for (let index = 0; index < MAX_BOOST_TRAIL; index += 1) {
+      this.boostTrailLife[index] = 0;
+      this.boostTrailPositions[index * 6 + 1] = -100;
+      this.boostTrailPositions[index * 6 + 4] = -100;
+    }
+    this.boostTrailGeometry.setDrawRange(0, MAX_BOOST_TRAIL * 2);
   }
 
   setQuality(quality: RallyGraphicsQuality): void {
     this.effectScale = quality === "low" ? 0.45 : quality === "high" ? 1 : 0.75;
     this.skidLines.visible = quality !== "low";
+    this.boostTrailLines.visible = quality !== "low";
+    this.boostTrailMaterial.opacity = quality === "high" ? 0.86 : 0.68;
     (this.points.material as THREE.PointsMaterial).size = quality === "high" ? 0.48 : 0.42;
   }
 
@@ -78,6 +105,7 @@ export class RallyEffects {
     const delta = Math.min(0.05, Math.max(0, deltaSeconds));
     this.emissionTimer -= delta;
     this.skidEmissionTimer -= delta;
+    this.boostTrailTimer -= delta;
     for (let index = 0; index < MAX_PARTICLES; index += 1) {
       if (this.life[index] <= 0) continue;
       this.life[index] -= delta * 1.8;
@@ -100,8 +128,19 @@ export class RallyEffects {
       this.emissionTimer = car.drifting ? 0.045 : 0.12;
     }
     if (car.boostActive && this.emissionTimer <= 0) {
-      this.emit(car, 5, 0.85, "fragment");
+      this.emit(car, 5 + Math.min(5, car.boostChainCount), 0.85 + Math.min(0.25, car.boostChainCount * 0.03), "fragment");
       this.emissionTimer = 0.07;
+    }
+    if (car.boostActive && this.boostTrailLines.visible && this.boostTrailTimer <= 0) {
+      this.emitBoostTrail(car, Math.min(3, 1 + Math.floor(car.boostChainCount / 2)));
+      this.boostTrailTimer = 0.045;
+    }
+    for (let index = 0; index < MAX_BOOST_TRAIL; index += 1) {
+      this.boostTrailLife[index] = Math.max(0, this.boostTrailLife[index] - delta * 5.4);
+      if (this.boostTrailLife[index] <= 0) {
+        this.boostTrailPositions[index * 6 + 1] = -100;
+        this.boostTrailPositions[index * 6 + 4] = -100;
+      }
     }
     if (this.skidEmissionTimer <= 0 && car.drifting && Math.abs(car.speed) > 6 && (car.surface === "road" || car.surface === "asphalt" || car.surface === "gravel")) {
       this.emitSkidMark(car);
@@ -147,6 +186,7 @@ export class RallyEffects {
     }
     (this.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.getAttribute("color") as THREE.BufferAttribute).needsUpdate = true;
+    (this.boostTrailGeometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   }
 
   dispose(): void {
@@ -154,6 +194,8 @@ export class RallyEffects {
     (this.points.material as THREE.Material).dispose();
     this.skidGeometry.dispose();
     this.skidMaterial.dispose();
+    this.boostTrailGeometry.dispose();
+    this.boostTrailMaterial.dispose();
     this.destructionRing.geometry.dispose();
     this.destructionRingMaterial.dispose();
   }
@@ -195,6 +237,28 @@ export class RallyEffects {
       this.velocityX[index] = (Math.random() - 0.5) * 0.45;
       this.velocityY[index] = 0.5 + Math.random() * 0.35;
       this.velocityZ[index] = (Math.random() - 0.5) * 0.45;
+    }
+  }
+
+  private emitBoostTrail(car: RallyCar, count: number): void {
+    const forwardX = Math.sin(car.heading);
+    const forwardZ = Math.cos(car.heading);
+    const rightX = Math.cos(car.heading);
+    const rightZ = -Math.sin(car.heading);
+    for (let offset = 0; offset < count; offset += 1) {
+      const index = this.boostTrailCursor;
+      this.boostTrailCursor = (this.boostTrailCursor + 1) % MAX_BOOST_TRAIL;
+      const side = offset % 2 === 0 ? -0.42 : 0.42;
+      const rearX = car.position.x - forwardX * (1.25 + offset * 0.18) + rightX * side;
+      const rearZ = car.position.z - forwardZ * (1.25 + offset * 0.18) + rightZ * side;
+      const start = index * 6;
+      this.boostTrailPositions[start] = rearX;
+      this.boostTrailPositions[start + 1] = car.position.y - 0.48;
+      this.boostTrailPositions[start + 2] = rearZ;
+      this.boostTrailPositions[start + 3] = rearX - forwardX * (0.8 + car.boostChainCount * 0.08);
+      this.boostTrailPositions[start + 4] = car.position.y - 0.48;
+      this.boostTrailPositions[start + 5] = rearZ - forwardZ * (0.8 + car.boostChainCount * 0.08);
+      this.boostTrailLife[index] = 1;
     }
   }
 

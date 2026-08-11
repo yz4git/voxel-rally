@@ -356,19 +356,27 @@ export default function Home() {
             <span>{stats.vehicle.boostActive ? "BOOST ACTIVE" : "BOOST"}</span>
             <strong>×{stats.vehicle.boostCharges}<small>{stats.vehicle.boostActive ? ` ${stats.vehicle.boostTimeRemaining.toFixed(1)}S` : ` / ${stats.vehicle.maxBoostCharges}`}</small></strong>
           </div>
+          {stats.vehicle.boostChainCount > 1 && <div className="hud-card hud-chain">
+            <span>BOOST CHAIN</span>
+            <strong>×{stats.vehicle.boostChainCount}</strong>
+          </div>}
+          {stats.vehicle.pickupCount > 0 && <div className="hud-card hud-pickups">
+            <span>PICKUPS</span>
+            <strong>{stats.vehicle.pickupCount}</strong>
+          </div>}
           {stats.vehicle.destructionCount > 0 && <div className="hud-card hud-smash">
             <span>SMASH</span>
             <strong>{stats.vehicle.destructionCount}</strong>
+          </div>}
+          {stats.vehicle.ramCount > 0 && <div className="hud-card hud-ram">
+            <span>RAM</span>
+            <strong>{stats.vehicle.ramCount}</strong>
           </div>}
           {stats.vehicle.rewardMessage !== "NONE" && <div className="rally-reward" key={`${stats.vehicle.destructionCount}-${stats.vehicle.rewardMessage}`}>
             {stats.vehicle.rewardMessage}
           </div>}
           {stats.vehicle.landingGrade !== "NONE" && <div className="rally-reward rally-landing" key={`${stats.vehicle.landingCount}-${stats.vehicle.landingGrade}`}>
             {stats.vehicle.landingGrade}
-          </div>}
-          {(stats.vehicle.drifting || stats.vehicle.driftGrade !== "NONE") && <div className="hud-card hud-drift">
-            <span>DRIFT</span>
-            <strong>{stats.vehicle.driftGrade === "NONE" ? "DRIFT" : stats.vehicle.driftGrade}</strong>
           </div>}
           <div className="hud-card hud-lap">
             <span>LAP TIME</span>
@@ -489,11 +497,12 @@ export default function Home() {
               <div><span>POSITION</span><b>{stats.mode === "time-attack" ? "TIME ATTACK" : `${stats.position} / ${stats.racers}`}</b></div>
               <div><span>TIME</span><b>{formatTime(stats.lapTime)}</b></div>
               <div><span>BEST</span><b>{formatTime(stats.bestLap ?? stats.lapTime)}</b></div>
-              <div><span>DRIFT</span><b>{stats.vehicle.driftCount}</b></div>
               <div><span>LANDING</span><b>{stats.vehicle.landingCount}</b></div>
               <div><span>SMASH</span><b>{stats.vehicle.destructionCount}</b></div>
               <div><span>BOOST</span><b>{stats.vehicle.boostCount}</b></div>
+              <div><span>BOOST CHAIN</span><b>×{stats.vehicle.boostChainCount}</b></div>
               <div><span>PICKUPS</span><b>{stats.vehicle.pickupCount}</b></div>
+              <div><span>RAM</span><b>{stats.vehicle.ramCount}</b></div>
             </div>}
             {stats.phase === "finished" && raceMode === "championship" && <div className="championship-results" aria-label="Championship results">
               {championshipRun.results.map((result) => <span key={`${result.round}-${result.trackId}`}>R{result.round + 1} {result.trackId.replace("track-", "T")} · {result.position}TH · {result.points}P</span>)}

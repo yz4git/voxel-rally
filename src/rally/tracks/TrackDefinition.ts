@@ -30,7 +30,10 @@ export interface TrackObstacleDefinition {
   kind: RallyObstacleKind;
   destructible?: boolean;
   rotationY?: number;
+  pattern?: RallyObstaclePattern;
 }
+
+export type RallyObstaclePattern = "wall-gate" | "double-gap" | "offset-wall" | "smash-line" | "pickup-behind-wall" | "slalom" | "enemy-wall";
 
 export interface TrackShortcutDefinition {
   id: string;

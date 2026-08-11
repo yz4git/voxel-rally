@@ -32,6 +32,12 @@ button { font: inherit; cursor: pointer; }
 .hud-boost.active strong { color: #ffe36b; }
 .hud-smash { border-color: rgba(255, 193, 92, .62); }
 .hud-smash strong { color: #ffd36a; }
+.hud-chain { border-color: rgba(126, 246, 255, .78); box-shadow: 0 0 16px rgba(61, 221, 255, .18); }
+.hud-chain strong { color: #9ff7ff; }
+.hud-pickups { border-color: rgba(155, 255, 183, .62); }
+.hud-pickups strong { color: #a8ffbd; }
+.hud-ram { border-color: rgba(255, 119, 88, .68); }
+.hud-ram strong { color: #ff9c7e; }
 .hud-position.final-sprint { border-color: rgba(255, 103, 91, .72); box-shadow: 0 0 18px rgba(255, 82, 70, .24); }
 .position-change { position: absolute; top: 18%; left: 50%; z-index: 5; color: #d8ff9a; font-size: 18px; font-style: italic; font-weight: 1000; letter-spacing: .08em; pointer-events: none; text-shadow: 0 3px 18px rgba(103, 255, 113, .8); transform: translateX(-50%) skew(-8deg); animation: position-pop 1.1s ease-out both; }
 .position-change.loss { color: #ff9e8d; text-shadow: 0 3px 18px rgba(255, 80, 80, .75); }

@@ -113,6 +113,7 @@ export class RallyCar {
   private bodyMaterial: THREE.MeshLambertMaterial | null = null;
   private accentMaterial: THREE.MeshLambertMaterial | null = null;
   private glassMaterial: THREE.MeshLambertMaterial | null = null;
+  private hoverPadMaterial: THREE.MeshLambertMaterial | null = null;
 
   constructor(
     private readonly track: RallyTrack,
@@ -973,6 +974,7 @@ export class RallyCar {
     this.bodyMaterial = bodyMaterial;
     this.accentMaterial = accentMaterial;
     this.glassMaterial = glassMaterial;
+    this.hoverPadMaterial = hoverPadMaterial;
     this.visualRoot.position.y = -CAR_HEIGHT;
     if (!this.visualRoot.parent) this.group.add(this.visualRoot);
 
@@ -1098,6 +1100,7 @@ export class RallyCar {
     this.bodyMaterial = null;
     this.accentMaterial = null;
     this.glassMaterial = null;
+    this.hoverPadMaterial = null;
   }
 
   private syncVisual(steer: number, delta: number, suspension?: RallySuspensionState): void {
@@ -1124,10 +1127,16 @@ export class RallyCar {
     const wheelSpin = this.forwardVelocity * delta * 2.8;
     this.wheels.forEach((wheel) => { wheel.rotation.x += wheelSpin; });
     this.hoverPads.forEach((pad) => {
-      const thrustScale = this.boostActive ? 1.22 : 1;
+      const chainGlow = Math.min(0.45, Math.max(0, this.boostChainCount - 1) * 0.06);
+      const thrustScale = this.boostActive ? 1.22 + chainGlow : 1;
       pad.scale.set(1, thrustScale, thrustScale);
       pad.rotation.y = this.hoverBank * 0.16;
     });
+    if (this.hoverPadMaterial) {
+      this.hoverPadMaterial.emissiveIntensity = this.boostActive
+        ? 1.55 + Math.min(0.7, Math.max(0, this.boostChainCount - 1) * 0.12)
+        : 0.72;
+    }
     this.bodyMaterial?.color.setHex(this.definition.bodyColor).multiplyScalar(1 - this.bodyDamage * 0.32);
     this.accentMaterial?.color.setHex(this.definition.accentColor).multiplyScalar(1 - this.bodyDamage * 0.2);
   }
