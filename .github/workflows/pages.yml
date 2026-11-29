@@ -1,0 +1,68 @@
+name: Deploy Voxel Rally to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build static Pages artifact
+        shell: bash
+        run: |
+          # Prevent a worker update from resetting a race already in progress.
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('app/RallyGame.tsx')
+          s=p.read_text()
+          assert 'window.location.reload();' in s
+          p.write_text(s.replace('window.location.reload();','// Apply the new release on the next launch.'))
+          PY
+          npm run build:pages
+          node --test tests/rendered-html.test.mjs
+          # Pages builds have distinct immutable release directories.
+          if test -f out/sw.js; then
+            sed -i "s/const CACHE_VERSION = \"[^\"]*\";/const CACHE_VERSION = \"$GITHUB_SHA\";/" out/sw.js
+          fi
+      - name: Package immutable release and latest launcher
+        shell: bash
+        run: |
+          test -s out/index.html
+          mkdir -p "_site/releases/$GITHUB_SHA"
+          cp -R out/. "_site/releases/$GITHUB_SHA/"
+          printf '{"build":"%s"}\n' "$GITHUB_SHA" > _site/version.json
+          cat > _site/index.html <<'HTML'
+          <!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache"><title>Voxel Rally</title><body><p id="status">最新バージョンを確認中…</p><button onclick="start()">再試行</button><script>
+          async function start(){try{const r=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('version');const {build}=await r.json();if(!/^[a-f0-9]{40}$/.test(build))throw Error('build');const u=new URL('./releases/'+build+'/index.html',location.href);u.search=location.search;u.hash=location.hash;location.replace(u.href);}catch(e){document.getElementById('status').textContent='最新版を確認できません。通信を確認して再試行してください。';}}start();
+          </script></body></html>
+          HTML
+          cp _site/index.html _site/latest.html
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
